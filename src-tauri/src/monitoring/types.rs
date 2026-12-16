@@ -38,8 +38,10 @@ pub struct ProcessInfo {
     /// Windows: dedicated GPU memory in bytes (PDH GPU Process Memory).
     /// None when the counter is unavailable and on other platforms.
     pub gpu_memory: Option<u64>,
+    pub gpu_shared_memory: Option<u64>,
     pub pid: u32,
     pub ppid: u32,
+    pub app_root_pid: u32,
     pub name: String,
     pub cpu_usage: Option<f32>,
     pub memory_usage: u64,

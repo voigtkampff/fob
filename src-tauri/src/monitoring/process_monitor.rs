@@ -19,6 +19,7 @@ pub struct ProcessMonitor {
     /// reused pid never shows the old process's name or command. Entries for
     /// processes that are gone are dropped every collection.
     process_cache: HashMap<(u32, u64), ProcessStaticInfo>,
+    app_groups: super::app_groups::AppGroups,
     io: IoRates,
     /// Owner names by SID, looked up once per owner.
     accounts: AccountNames,
@@ -30,6 +31,7 @@ impl ProcessMonitor {
     pub fn new() -> Self {
         Self {
             process_cache: HashMap::new(),
+            app_groups: Default::default(),
             io: IoRates::default(),
             accounts: AccountNames::default(),
             #[cfg(target_os = "windows")]
@@ -44,7 +46,9 @@ impl ProcessMonitor {
     ) -> Result<Vec<ProcessInfo>, String> {
         let current_time = Self::get_current_time()?;
         let processes_data = self.collect_process_data(sys, current_time, max_window);
-        Ok(self.build_process_info(processes_data, Instant::now(), max_window))
+        let mut infos = self.build_process_info(processes_data, Instant::now(), max_window);
+        self.app_groups.assign(sys, &mut infos);
+        Ok(infos)
     }
 
     pub fn kill_process(sys: &sysinfo::System, pid: u32) -> bool {
@@ -215,9 +219,11 @@ impl ProcessMonitor {
                 ProcessInfo {
                     gpu_usage: None,
                     gpu_memory: None,
+                    gpu_shared_memory: None,
                     ports: vec![],
                     pid: data.pid,
                     ppid: data.ppid.unwrap_or(0),
+                    app_root_pid: data.pid,
                     name: cached.name.clone(),
                     cpu_usage: data.cpu_usage,
                     memory_usage: data.memory,

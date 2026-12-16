@@ -57,7 +57,15 @@ export let column_definitions: Column[] = [
   },
   {
     id: "gpu_memory",
-    label: "Dedicated VRAM",
+    label: "Dedicated GPU memory",
+    visible: false,
+    numeric: true,
+    nullable: true,
+    format: (v) => (v == null ? "—" : `${(v / (1024 * 1024)).toFixed(0)} MB`),
+  },
+  {
+    id: "gpu_shared_memory",
+    label: "Shared GPU memory",
     visible: false,
     numeric: true,
     nullable: true,

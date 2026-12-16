@@ -17,6 +17,8 @@ export interface Process {
   disk_read: number | null;
   disk_write: number | null;
   gpu_memory: number | null;
+  gpu_shared_memory: number | null;
+  app_root_pid: number;
   session_id?: number;
   ports: number[];
 }
@@ -106,9 +108,10 @@ export interface ProcessTreeRow {
   childCount: number;
   expanded: boolean;
   rootIndex: number;
-  familyCpuUsage: number | null;
-  familyMemoryUsage: number;
-  familyProcessCount: number;
+  summary: {
+    values: Partial<Record<keyof Process, number | null>>;
+    partial: Set<keyof Process>;
+  } | null;
 }
 
 export interface Column {

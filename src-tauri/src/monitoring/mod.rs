@@ -1,4 +1,5 @@
 mod accounts;
+mod app_groups;
 mod cpu_clock;
 #[cfg(any(target_os = "windows", test))]
 mod cpu_rates;

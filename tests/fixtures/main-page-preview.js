@@ -40,6 +40,8 @@ const proc = (pid, ppid, name, cpu, mem, user = "sample-user") => ({
   disk_read: 0,
   disk_write: null,
   gpu_memory: null,
+  gpu_shared_memory: null,
+  app_root_pid: [101, 102].includes(pid) ? 100 : pid,
   session_id: 1,
   ports: [],
 });

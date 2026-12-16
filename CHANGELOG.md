@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.29
+
+### 中文
+
+- 在主窗「视图」中分别显示或隐藏专用GPU内存和共享GPU内存。原专用显存列的设置继续生效，两列均使用 Windows 每进程计数。
+- 进程表可按应用分组。折叠时显示应用的 CPU、内存、专用和共享 GPU 内存等合计，展开可查看各进程并在同层排序。部分进程缺少读数时标记已知小计。
+
+### English
+
+- Show or hide dedicated and shared GPU memory independently from the main window’s View menu. Both columns use Windows per-process counters. Existing dedicated-memory column settings carry over.
+- Group processes by app to see CPU, memory, dedicated and shared GPU memory, and other totals. Expand an app to see its processes and sort within each level. Incomplete readings are marked as subtotals.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.8.28
 
 ### 中文
