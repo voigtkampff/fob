@@ -184,14 +184,16 @@ static class WireTests
         Check(Math.Abs(report[0].FrameMs.Value - 6.94) < 0.01, "game: frame latency is the mean interval");
         Check(report[0].Low1.HasValue && Math.Abs(report[0].Low1.Value - 144.0) < 1.0,
             "game: 1% Low of uniform frames equals fps");
-        // DXGI/D3D9 present within 2 s suppresses DxgKrnl 184/166 for the pid.
+        // DXGI/D3D9 presents and kernel presents count the same frame on
+        // separate streams; when the rates match the report keeps the app
+        // stream, so a frame is never doubled.
         var dedup = new GameStats();
         dedup.Pulse(7, 1000, GamePulse.Direct);
         dedup.Pulse(7, 1006.94, GamePulse.Direct);
-        dedup.Pulse(7, 1003, GamePulse.KrnlFrame); // within 2 s of a Direct pulse: ignored
-        dedup.Pulse(7, 1010, GamePulse.KrnlFlip);  // completion reference, not a frame
+        dedup.Pulse(7, 1003, GamePulse.KrnlPresent);    // same frame, kernel side
+        dedup.Pulse(7, 1009.94, GamePulse.KrnlPresent);
         Check(dedup.Report(2000)[0].Frames == 2,
-            "game: DxgKrnl pulses skipped while DXGI presents, flips are not frames");
+            "game: kernel presents at the app rate do not double the frame count");
         // Input -> present pairing: event 72 refines, >250 ms drops, 3 s idle nulls.
         var input = new GameStats();
         input.Pulse(9, 500, GamePulse.Device);  // hardware read
@@ -216,12 +218,168 @@ static class WireTests
         var idle = stale.Report(4000);
         Check(idle.Count == 1 && !idle[0].InputMs.HasValue && idle[0].Frames > 0,
             "game: input latency null after 3 s without input");
-        // Duplicate pulses closer than 0.25 ms are not frames.
+        // Duplicate pulses closer than 0.02 ms are not frames; 0.05 ms
+        // apart is (a Streamline-style generated frame behind its real one).
         var dup = new GameStats();
         dup.Pulse(5, 100, GamePulse.Direct);
-        dup.Pulse(5, 100.1, GamePulse.Direct);
+        dup.Pulse(5, 100.01, GamePulse.Direct); // < 0.02 ms: duplicate
+        dup.Pulse(5, 100.05, GamePulse.Direct); // >= 0.02 ms: a frame
         dup.Pulse(5, 106.94, GamePulse.Direct);
-        Check(dup.Report(200)[0].Frames == 2, "game: sub-0.25 ms duplicate pulses ignored");
+        Check(dup.Report(200)[0].Frames == 3, "game: sub-0.02 ms duplicate pulses ignored, 0.05 ms apart kept");
+        // Win32k keyword set: MessagePump (0x400000) is what actually
+        // delivers event 63; the old 0x4800000 set missed it, so input
+        // latency always read "—".
+        Check((InputMessages.Win32kKeywords & 0x400000) != 0
+            && (InputMessages.Win32kKeywords & 0x800000) != 0
+            && (InputMessages.Win32kKeywords & 0x4000000) != 0,
+            "game: Win32k keyword covers MessagePump, internal input and pointer input");
+        Check(InputMessages.IsUserInput(0x0100) && InputMessages.IsUserInput(0x0102)
+            && InputMessages.IsUserInput(0x0104) && InputMessages.IsUserInput(0x0105)
+            && InputMessages.IsUserInput(0x0200) && InputMessages.IsUserInput(0x0203)
+            && InputMessages.IsUserInput(0x0207) && InputMessages.IsUserInput(0x020E)
+            && InputMessages.IsUserInput(0x0245) && InputMessages.IsUserInput(0x0247),
+            "game: keyboard, mouse and pointer messages pass the filter");
+        Check(!InputMessages.IsUserInput(0x0001) && !InputMessages.IsUserInput(0x000F)
+            && !InputMessages.IsUserInput(0x0020) && !InputMessages.IsUserInput(0x0113)
+            && !InputMessages.IsUserInput(0x0312) && !InputMessages.IsUserInput(0x00FF),
+            "game: WM_CREATE / WM_PAINT / WM_SETCURSOR / WM_TIMER and friends are filtered out");
+        // Frame generation: the app submits 60 fps, the display flips at
+        // 120 Hz because 266 (independent flip) is active and 386 confirms
+        // it — the reported rate must include the generated frames.
+        var fg = new GameStats();
+        for (var i = 0; i < 120; i++)
+        {
+            var t = i * 8.33;
+            if (i % 2 == 0) fg.Pulse(1234, t, GamePulse.Direct);          // app: 60 fps
+            fg.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);        // 266 marker
+            fg.Pulse(1234, t, GamePulse.Flip386, monitor: 1);             // real flip
+        }
+        var fgr = fg.Report(119 * 8.33);
+        Check(fgr.Count == 1 && fgr[0].Frames == 120
+            && fgr[0].Fps.HasValue && Math.Abs(fgr[0].Fps.Value - 120) < 1.0
+            && fgr[0].FrameMs.HasValue && Math.Abs(fgr[0].FrameMs.Value - 8.33) < 0.1
+            && fgr[0].Low1.HasValue && Math.Abs(fgr[0].Low1.Value - 120) < 1.0,
+            "game: display flips upgrade the rate — FG on, generated frames included in fps/1%-low/latency");
+        // FG off, native 90: app and flips run at the same rate, nothing inflates.
+        var native = new GameStats();
+        for (var i = 0; i < 90; i++)
+        {
+            var t = i * 11.11;
+            native.Pulse(8, t, GamePulse.Direct);
+            native.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            native.Pulse(8, t, GamePulse.Flip386, monitor: 1);
+        }
+        var nr = native.Report(89 * 11.11);
+        Check(nr.Count == 1 && nr[0].Fps.HasValue && Math.Abs(nr[0].Fps.Value - 90) < 1.0,
+            "game: native 90 Hz stays 90 with independent flip active");
+        // Small window: a 60 fps windowed game on a 144 Hz desktop must not
+        // be reported at the desktop rate — no 266 means no upgrade.
+        var windowed = new GameStats();
+        for (var i = 0; i < 60; i++) windowed.Pulse(6, i * 16.67, GamePulse.Direct);
+        for (var i = 0; i < 144; i++) windowed.Pulse(6, i * 6.94, GamePulse.Flip386, monitor: 2);
+        var wr = windowed.Report(1000);
+        Check(wr.Count == 1 && wr[0].Fps.HasValue && wr[0].Fps.Value < 61 && wr[0].Frames == 60,
+            "game: desktop-rate flips without 266 do not upgrade a 60 fps windowed game");
+        // 386/259/116 are three paths to the same flip: while 386 is active
+        // the others must not add a second frame for the same VSync instant.
+        var noDouble = new GameStats();
+        for (var i = 0; i < 100; i++)
+        {
+            var t = i * 6.94;
+            noDouble.Pulse(9, t, GamePulse.Direct);
+            noDouble.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            noDouble.Pulse(9, t, GamePulse.Flip386, monitor: 1);
+            noDouble.Pulse(9, t + 0.6, GamePulse.Flip259, monitor: 1); // past merge, suppressed
+            noDouble.Pulse(9, t + 0.7, GamePulse.Flip116, monitor: 1); // past merge, suppressed
+        }
+        var ndr = noDouble.Report(100 * 6.94);
+        Check(ndr.Count == 1 && ndr[0].Fps.HasValue && Math.Abs(ndr[0].Fps.Value - 144) < 1.5,
+            "game: 259/116 do not double-count while 386 is active");
+        // FlipDoNotFlip: the flip moved no pixels — seen, never counted.
+        var dnf = new GameStats();
+        for (var i = 0; i < 60; i++) dnf.Pulse(9, i * 16.67, GamePulse.Direct);
+        for (var i = 0; i < 120; i++)
+        {
+            var t = i * 8.33;
+            dnf.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            dnf.Pulse(9, t, GamePulse.Flip386, monitor: 1, doNotFlip: true);
+        }
+        var dnr = dnf.Report(1000);
+        Check(dnr.Count == 1 && dnr[0].Fps.HasValue && Math.Abs(dnr[0].Fps.Value - 60) < 1.0 && dnr[0].Frames == 60,
+            "game: FlipDoNotFlip pulses are never counted as frames");
+        // Monitors are isolated: a process associated with monitor 1 must
+        // not be upgraded by monitor 2's independent flips.
+        var iso = new GameStats();
+        for (var i = 0; i < 60; i++)
+        {
+            var t = i * 16.67;
+            iso.Pulse(9, t, GamePulse.Direct);
+            iso.Pulse(9, t, GamePulse.KrnlPresent, monitor: 1); // associates pid 9 with monitor 1
+        }
+        for (var i = 0; i < 144; i++)
+        {
+            var t = i * 6.94;
+            iso.Pulse(0, t, GamePulse.IndependentFlip, monitor: 2);
+            iso.Pulse(9, t, GamePulse.Flip386, monitor: 2);
+        }
+        var ir = iso.Report(1000);
+        Check(ir.Count == 1 && ir[0].Fps.HasValue && Math.Abs(ir[0].Fps.Value - 60) < 1.0,
+            "game: another monitor's flips do not upgrade this process");
+        // Kernel-side frame generation: the kernel present stream runs at
+        // 2x the app rate and is promoted above the app stream.
+        var promo = new GameStats();
+        for (var i = 0; i < 60; i++)
+        {
+            var t = i * 16.67;
+            promo.Pulse(8, t, GamePulse.Direct);
+            promo.Pulse(8, t, GamePulse.KrnlPresent);        // real frame
+            promo.Pulse(8, t + 8.33, GamePulse.KrnlPresent); // generated frame
+        }
+        var pr = promo.Report(61 * 16.67);
+        Check(pr.Count == 1 && pr[0].Fps.HasValue && Math.Abs(pr[0].Fps.Value - 120) < 2,
+            "game: a kernel stream at 2x the app rate is promoted");
+        // Streamline-style FG: the app submits the generated frame right
+        // behind the real one (0.05 ms apart); both are counted.
+        var sb = new GameStats();
+        for (var i = 0; i < 60; i++)
+        {
+            var t = i * 16.67;
+            sb.Pulse(5, t, GamePulse.Direct);
+            sb.Pulse(5, t + 0.05, GamePulse.Direct);
+        }
+        var sbr = sb.Report(61 * 16.67);
+        Check(sbr.Count == 1 && sbr[0].Frames >= 100 && sbr[0].Fps.HasValue && sbr[0].Fps.Value > 110,
+            "game: back-to-back Streamline presents are counted, not deduplicated away");
+        // A 1000 Hz mouse: a hardware read every millisecond, arriving as
+        // reads arrive. Consecutive inputs must each take a different read
+        // — the old Peek-based pairing could hand the same read to several
+        // inputs. Expected deltas: 510-468=42, 525-501=24, 532-516=16;
+        // median 24. If a read were reused, the median would be 57.
+        var hz = new GameStats();
+        for (var t = 400; t <= 500; t++) hz.Pulse(3, t, GamePulse.Device);
+        hz.Pulse(3, 500, GamePulse.Input);   // start: oldest read in the 32 ms window = 468
+        for (var t = 501; t <= 520; t++) hz.Pulse(3, t, GamePulse.Device);
+        hz.Pulse(3, 510, GamePulse.Direct);  // completes input 1: delta 42
+        hz.Pulse(3, 515, GamePulse.Input);   // reads <= 500 consumed; start = 501
+        for (var t = 521; t <= 532; t++) hz.Pulse(3, t, GamePulse.Device);
+        hz.Pulse(3, 525, GamePulse.Direct);  // completes input 2: delta 24
+        hz.Pulse(3, 528, GamePulse.Input);   // reads <= 515 consumed; start = 516
+        hz.Pulse(3, 532, GamePulse.Direct);  // completes input 3: delta 16
+        var hr = hz.Report(600);
+        Check(hr.Count == 1 && hr[0].InputMs.HasValue && Math.Abs(hr[0].InputMs.Value - 24) < 0.01,
+            "game: 1000 Hz reads advance per input; the same read is never reused");
+        // In independent flip, the app's present is not when the frame
+        // reached the display: the pending input completes on the
+        // monitor's actual flips instead.
+        var flipPair = new GameStats();
+        flipPair.Pulse(9, 0, GamePulse.KrnlPresent, monitor: 1);      // associates pid 9 with monitor 1
+        flipPair.Pulse(0, 100, GamePulse.IndependentFlip, monitor: 1); // 266: exclusive flip active
+        flipPair.Pulse(9, 100, GamePulse.Input);                       // input at 100
+        flipPair.Pulse(9, 110, GamePulse.Direct);                      // app present: must NOT complete
+        flipPair.Pulse(9, 125, GamePulse.Flip386, monitor: 1);         // real flip at 125: delta 25
+        var fr = flipPair.Report(200);
+        Check(fr.Count == 1 && fr[0].InputMs.HasValue && Math.Abs(fr[0].InputMs.Value - 25) < 0.001,
+            "game: in independent flip, input completes on the display flip, not the app present");
         // fob-game wire: invariant numbers, nulls, and the unavailable marker.
         Check(Wire.GameLine(1793612400000, new[] { new GameProc
             { Pid = 1234, Fps = 144.09, Low1 = 112.5, FrameMs = 6.94, InputMs = 19, Frames = 100 } })

@@ -52,6 +52,7 @@ namespace WinperfSensors
         static GameTrace game;
         static int gameClients;
         static long gameBackoffUntil; // ETW blocked (anti-cheat): retry no sooner
+        static long gameDiagAt;       // next diagnostics line; 0 = armed for the next running tick
         const int MaxGameProcs = 64;
         static readonly GameProc[] NoProcs = new GameProc[0];
 
@@ -363,16 +364,33 @@ namespace WinperfSensors
         {
             if (Volatile.Read(ref gameClients) > 0)
             {
-                if (game.Running) return;
-                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                if (now < Volatile.Read(ref gameBackoffUntil)) return;
-                if (!game.Start()) gameBackoffUntil = now + 10_000;
-                else gameBackoffUntil = 0;
+                if (game.Running)
+                {
+                    // One diagnostics line 5 s after the session starts
+                    // collecting, then every 60 s: how many events of each
+                    // kind arrived and which frame source the busiest
+                    // process ended up on. Answers "did the provider
+                    // deliver this event at all" on a real machine, where
+                    // the unit tests cannot go.
+                    var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    if (gameDiagAt == 0) gameDiagAt = now + 5000;
+                    else if (now >= gameDiagAt)
+                    {
+                        Log("game diag: " + game.Diagnostics());
+                        gameDiagAt = now + 60_000;
+                    }
+                    return;
+                }
+                var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (ts < Volatile.Read(ref gameBackoffUntil)) return;
+                if (!game.Start()) gameBackoffUntil = ts + 10_000;
+                else { gameBackoffUntil = 0; gameDiagAt = 0; } // armed: first line 5 s after start
             }
-            else if (game.Running)
+            else
             {
-                game.Stop();
+                if (game.Running) game.Stop();
                 gameBackoffUntil = 0;
+                gameDiagAt = 0;
             }
         }
 

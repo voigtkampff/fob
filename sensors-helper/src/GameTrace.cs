@@ -1,11 +1,14 @@
 // Real-time ETW session for the game block: frame pulses (DXGI / D3D9 /
-// DxgKrnl presents) and input events (Win32k), via raw advapi32 P/Invoke —
-// same zero-dependency pattern and x64-only layouts as NetTrace. Only the
-// EVENT_HEADER is read (ProcessId, TimeStamp, ProviderId, EventDescriptor.Id):
-// no payload is decoded, no graphics API is hooked, nothing is injected into
-// any game process. Runs only while a fob-game pipe client is connected; the
-// session is stopped on disconnect and on exit, and a stale one (helper
-// killed) is stopped before starting.
+// DxgKrnl presents, display flips) and input events (Win32k), via raw
+// advapi32 P/Invoke — same zero-dependency pattern and x64-only layouts as
+// NetTrace. The EVENT_HEADER is always read (ProcessId, TimeStamp,
+// ProviderId, EventDescriptor.Id); a few payload fields (VidPnSourceId,
+// LayerIndex, FlipDoNotFlip, Win32k message) are decoded through tdh.dll
+// with a one-time per-(provider, id, version) layout cache — no graphics
+// API is hooked, nothing is injected into any game process, no game memory
+// is read. Runs only while a fob-game pipe client is connected; the session
+// is stopped on disconnect and on exit, and a stale one (helper killed) is
+// stopped before starting.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -19,17 +22,28 @@ namespace WinperfSensors
         // Providers, verified registered on Windows 11 with wevtutil:
         //  - Microsoft-Windows-DXGI,   keyword 0x2:       42/55 present start, 43/56 present stop
         //  - Microsoft-Windows-D3D9,   keyword 0x1:       1 present start, 2 present stop
-        //  - Microsoft-Windows-DxgKrnl, keyword 0x8000001 (Present | Base):
-        //        184 present / 166 blit (Vulkan/OpenGL frame fallback),
-        //        116/259 MMIOFlip (completion reference)
-        //  - Microsoft-Windows-Win32k, keyword 0x4800000 (MessagePumpInternalAndInput | PointerInput):
-        //        72 input device read, 63 retrieve / 88 queue / 234 mouse APC
+        //  - Microsoft-Windows-DxgKrnl, keyword 0x8000001 (Base | Present):
+        //        184/251 kernel presents (app + frame-generation submits),
+        //        215/171 present history (215 preferred, 171 only when 215
+        //        is absent), 166 blit (Vulkan/OpenGL fallback),
+        //        266 independent-flip marker, 386/259/116 display flips
+        //        (386 primary; 259 per layer, dropped while 386 is active;
+        //        116 legacy, only while both are quiet)
+        //  - Microsoft-Windows-Win32k, keyword 0x4C00000 (MessagePump |
+        //        MessagePumpInternalAndInput | PointerInput): 63 retrieve
+        //        (filtered to real user messages), 234 mouse APC, 72 input
+        //        device read. Event 88 is not used: it fires for the same
+        //        pump traffic with no extra signal.
+        // Event versions below were confirmed against live manifests with
+        // TdhGetManifestEventInformation; TDH resolves payloads by the
+        // record's own descriptor, so a version mismatch degrades to
+        // "field unknown", never to a wrong value.
         static readonly Guid Dxgi = new Guid("ca11c036-0102-4a2d-a6ad-f03cfed5d3c9");
         static readonly Guid D3d9 = new Guid("783aca0a-790e-4d7f-8451-aa850511c6b9");
         static readonly Guid DxgKrnl = new Guid("802ec45a-1e99-4b83-9920-87c98277ba9d");
         static readonly Guid Win32k = new Guid("8c416c79-d49b-4f01-a467-e56d3aa8234c");
         static readonly Guid[] Providers = { Dxgi, D3d9, DxgKrnl, Win32k };
-        static readonly ulong[] Keywords = { 0x2, 0x1, 0x8000001, 0x4800000 };
+        static readonly ulong[] Keywords = { 0x2, 0x1, 0x8000001, InputMessages.Win32kKeywords };
         // The same provider GUIDs as the two 64-bit halves OnEvent compares
         // against, read straight out of the record: no byte[], no Guid, no
         // heap allocation per event — a 144 fps game raises thousands per
@@ -90,6 +104,13 @@ namespace WinperfSensors
         ulong session, trace = INVALID_PROCESSTRACE_HANDLE;
         IntPtr logfile, loggerName;
         Thread pump;
+
+        // Diagnostics counters: how many events of each kind actually
+        // arrived since Start(). They answer "did the provider deliver this
+        // event at all" on a real machine, where the unit tests cannot go.
+        long cDxgi, cD3d9, cKrnl, cHist215, cHist171, cBlit;
+        long cIndFlip, cFlip386, cFlip386Skip, cFlip259, cFlip116;
+        long cW63, cW63Drop, cW234, cW72;
 
         // One monotonic ms clock for the whole process (QPC-based, ClientContext 1),
         // so a session restart does not rewind the stats windows. Initialised in
@@ -155,6 +176,16 @@ namespace WinperfSensors
         {
             if (Running) return true;
             EnsureClock();
+            // Fresh session, fresh counters: the diagnostics line must
+            // describe this session only.
+            Interlocked.Exchange(ref cDxgi, 0); Interlocked.Exchange(ref cD3d9, 0);
+            Interlocked.Exchange(ref cKrnl, 0); Interlocked.Exchange(ref cHist215, 0);
+            Interlocked.Exchange(ref cHist171, 0); Interlocked.Exchange(ref cBlit, 0);
+            Interlocked.Exchange(ref cIndFlip, 0); Interlocked.Exchange(ref cFlip386, 0);
+            Interlocked.Exchange(ref cFlip386Skip, 0); Interlocked.Exchange(ref cFlip259, 0);
+            Interlocked.Exchange(ref cFlip116, 0);
+            Interlocked.Exchange(ref cW63, 0); Interlocked.Exchange(ref cW63Drop, 0);
+            Interlocked.Exchange(ref cW234, 0); Interlocked.Exchange(ref cW72, 0);
             var props = NewProperties();
             try
             {
@@ -208,49 +239,159 @@ namespace WinperfSensors
         void OnEvent(IntPtr record)
         {
             // EVENT_HEADER (x64): ProcessId at 12, TimeStamp at 16 (QPC ticks,
-            // ClientContext = 1), ProviderId at 24, EventDescriptor.Id at 40.
-            // No payload is read, so no undocumented event layout is relied on.
-            // The provider is matched by its GUID's two 64-bit halves read
-            // straight out of the record — zero allocation per event.
+            // ClientContext = 1), ProviderId at 24, EventDescriptor at 40
+            // (Id at 40, Version at 42). The provider is matched by its GUID's
+            // two 64-bit halves read straight out of the record — zero
+            // allocation per event. Payload fields come from TdhLayout, which
+            // queries tdh.dll once per (provider, id, version) and caches the
+            // field offsets; a failed query leaves offsets at -1 and the
+            // affected field is simply not used.
             var id = (ushort)Marshal.ReadInt16(record, 40);
             var pid = (uint)Marshal.ReadInt32(record, 12);
             var lo = Marshal.ReadInt64(record, 24);
             var hi = Marshal.ReadInt64(record, 32);
             var ms = (Marshal.ReadInt64(record, 16) - qpcBase) * qpcMsPerTick;
             GamePulse kind;
+            var monitor = GameStats.NoMonitor;
+            var layer = GameStats.NoLayer;
+            var doNotFlip = false;
             if (lo == DxgiLo && hi == DxgiHi)
             {
                 if (id != 43 && id != 56) return; // 42/55 are present starts
                 kind = GamePulse.Direct;
+                Interlocked.Increment(ref cDxgi);
             }
             else if (lo == D3d9Lo && hi == D3d9Hi)
             {
                 if (id != 2) return; // 1 is the present start
                 kind = GamePulse.Direct;
+                Interlocked.Increment(ref cD3d9);
             }
             else if (lo == DxgKrnlLo && hi == DxgKrnlHi)
             {
-                if (id == 184 || id == 166) kind = GamePulse.KrnlFrame;
-                else if (id == 116 || id == 259) kind = GamePulse.KrnlFlip;
-                else return;
+                var layout = TdhLayout.Get(record, DxgKrnl);
+                monitor = layout.VidPnSourceId;
+                switch (id)
+                {
+                    case 184:
+                    case 251:
+                        kind = GamePulse.KrnlPresent;
+                        Interlocked.Increment(ref cKrnl);
+                        break;
+                    case 215:
+                        kind = GamePulse.PresentHistory215;
+                        Interlocked.Increment(ref cHist215);
+                        break;
+                    case 171:
+                        kind = GamePulse.PresentHistory171;
+                        Interlocked.Increment(ref cHist171);
+                        break;
+                    case 166:
+                        kind = GamePulse.Blit;
+                        Interlocked.Increment(ref cBlit);
+                        break;
+                    case 266:
+                        kind = GamePulse.IndependentFlip;
+                        Interlocked.Increment(ref cIndFlip);
+                        break;
+                    case 386:
+                        doNotFlip = PayloadInt32(record, layout.FlipDoNotFlip) != 0;
+                        kind = GamePulse.Flip386;
+                        if (doNotFlip) Interlocked.Increment(ref cFlip386Skip);
+                        else Interlocked.Increment(ref cFlip386);
+                        break;
+                    case 259:
+                        layer = PayloadInt32(record, layout.LayerIndex);
+                        kind = GamePulse.Flip259;
+                        Interlocked.Increment(ref cFlip259);
+                        break;
+                    case 116:
+                        kind = GamePulse.Flip116;
+                        Interlocked.Increment(ref cFlip116);
+                        break;
+                    default:
+                        return;
+                }
             }
             else if (lo == Win32kLo && hi == Win32kHi)
             {
-                if (id == 63 || id == 88 || id == 234) kind = GamePulse.Input;
-                else if (id == 72)
+                if (id == 72)
                 {
                     // A hardware input read belongs to no game: csrss raises
                     // it under its own pid, or under none. It refines
                     // whatever input is pending, so it never needs this
                     // event's pid — hence before the pid == 0 drop below.
+                    Interlocked.Increment(ref cW72);
                     stats.Pulse(pid, ms, GamePulse.Device);
                     return;
+                }
+                if (id == 234)
+                {
+                    kind = GamePulse.Input;
+                    Interlocked.Increment(ref cW234);
+                }
+                else if (id == 63)
+                {
+                    // Event 63 fires for every message pulled from a pump
+                    // queue, WM_TIMER and WM_PAINT included. Pairing those
+                    // with presents would report meaningless latencies, so
+                    // only real keyboard/mouse/pointer messages are counted.
+                    // If the manifest query failed (offset -1), nothing is
+                    // filtered: the old behaviour, better than none.
+                    var layout = TdhLayout.Get(record, Win32k);
+                    if (layout.Message >= 0 && !InputMessages.IsUserInput(PayloadUInt32(record, layout.Message)))
+                    {
+                        Interlocked.Increment(ref cW63Drop);
+                        return;
+                    }
+                    kind = GamePulse.Input;
+                    Interlocked.Increment(ref cW63);
                 }
                 else return;
             }
             else return;
-            if (pid == 0) return; // System/DPC events carry no game
-            stats.Pulse(pid, ms, kind);
+            // 266 may be raised by System (pid 0/4): it still marks its
+            // monitor, so it is passed through. Every other kind with pid 0
+            // is a System/DPC event and carries no game.
+            if (pid == 0 && kind != GamePulse.IndependentFlip) return;
+            stats.Pulse(pid, ms, kind, monitor, layer, doNotFlip);
+        }
+
+        // Payload field read from the record's UserData (pointer at 96,
+        // length at 86 on x64). Bounds-checked against the real payload
+        // length; a missing or out-of-range field reads as 0.
+        static int PayloadInt32(IntPtr record, int offset)
+        {
+            if (offset < 0) return 0;
+            var len = (ushort)Marshal.ReadInt16(record, 86);
+            if (len < offset + 4) return 0;
+            var data = Marshal.ReadIntPtr(record, 96);
+            if (data == IntPtr.Zero) return 0;
+            return Marshal.ReadInt32(data, offset);
+        }
+
+        static uint PayloadUInt32(IntPtr record, int offset) => unchecked((uint)PayloadInt32(record, offset));
+
+        /// One line for the diagnostics log: which events arrived and which
+        /// frame source the busiest process ended up on.
+        public string Diagnostics()
+        {
+            return "dxgi=" + Volatile.Read(ref cDxgi) +
+                " d3d9=" + Volatile.Read(ref cD3d9) +
+                " krnl=" + Volatile.Read(ref cKrnl) +
+                " h215=" + Volatile.Read(ref cHist215) +
+                " h171=" + Volatile.Read(ref cHist171) +
+                " blit=" + Volatile.Read(ref cBlit) +
+                " indFlip=" + Volatile.Read(ref cIndFlip) +
+                " f386=" + Volatile.Read(ref cFlip386) +
+                " skip386=" + Volatile.Read(ref cFlip386Skip) +
+                " f259=" + Volatile.Read(ref cFlip259) +
+                " f116=" + Volatile.Read(ref cFlip116) +
+                " w63=" + Volatile.Read(ref cW63) +
+                " w63drop=" + Volatile.Read(ref cW63Drop) +
+                " w234=" + Volatile.Read(ref cW234) +
+                " w72=" + Volatile.Read(ref cW72) +
+                " top=" + stats.TopSource();
         }
 
         public void Stop()
