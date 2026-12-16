@@ -1149,7 +1149,7 @@ export const zh = {
   "stats.noTemp": "暂无温度读数",
   "stats.fans": "风扇",
   "stats.gpuUtilOf": "{name} 占用",
-  "stats.gpuMemory": "专用GPU内存",
+  "stats.gpuMemory": "显存",
   "trend.collecting": "正在收集历史…",
   "trend.unavailable": "暂时无法更新",
   "trend.noCounter": "驱动未提供计数",

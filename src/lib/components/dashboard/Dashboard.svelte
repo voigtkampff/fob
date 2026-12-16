@@ -1,6 +1,7 @@
 <script lang="ts">
   import Spark from "$lib/components/charts/Spark.svelte";
   import { SERIES_COLOR } from "$lib/utils/chart-style.js";
+  import { formatBytes } from "$lib/utils";
   import CardDetail from "./CardDetail.svelte";
   import type { DetailKind } from "./detail";
   import type {
@@ -130,8 +131,12 @@
   $: pickGpu = (s: ResourceSample) =>
     gpuId ? (s.gpus?.[gpuId] ?? null) : null;
   $: pickGpuMemory = (s: ResourceSample) =>
-    gpuId ? (s.gpu_memories?.[gpuId] ?? null) : null;
+    gpuId ? (s.gpu_memories?.[gpuId]?.percent ?? null) : null;
   $: hasGpuMemory = history.some((s) => pickGpuMemory(s) != null);
+  const gpuMemoryFormat = (_v: number, s: ResourceSample) => {
+    const m = gpuId ? s.gpu_memories?.[gpuId] : null;
+    return m ? formatBytes(m.used) : $t("chart.noReading");
+  };
   $: netMax = chartMax([series(history, "received"), series(history, "sent")]);
   const rateText = (v: number) => {
     const r = formatRate(v);
@@ -313,6 +318,7 @@
                       pick: pickGpuMemory,
                       color: SERIES_COLOR.gpu_memory,
                       label: $t("stats.gpuMemory"),
+                      format: gpuMemoryFormat,
                     },
                   ]
                 : [{ pick: pickGpu, color: SERIES_COLOR.gpu }]}

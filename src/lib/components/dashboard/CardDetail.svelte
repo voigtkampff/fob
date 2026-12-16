@@ -1,6 +1,7 @@
 <script lang="ts">
   import Spark from "$lib/components/charts/Spark.svelte";
   import { SERIES_COLOR } from "$lib/utils/chart-style.js";
+  import { formatBytes } from "$lib/utils";
   import CoreGrid from "$lib/components/stats/CoreGrid.svelte";
   import { cpuGroups } from "$lib/utils/cpu-groups.js";
   import type {
@@ -152,7 +153,11 @@
     total > 0 ? Math.min(100, Math.max(0, (part / total) * 100)) : 0;
   const gpuPick = (id: string) => (s: ResourceSample) => s.gpus?.[id] ?? null;
   const gpuMemoryPick = (id: string) => (s: ResourceSample) =>
-    s.gpu_memories?.[id] ?? null;
+    s.gpu_memories?.[id]?.percent ?? null;
+  const gpuMemoryFormat = (id: string) => (_v: number, s: ResourceSample) => {
+    const m = s.gpu_memories?.[id];
+    return m ? formatBytes(m.used) : $t("chart.noReading");
+  };
   const rate = (v: number | null | undefined) => {
     const r = formatRate(v);
     return `${r.value} ${r.unit}`.trim();
@@ -255,6 +260,7 @@
                   pick: gpuMemoryPick(g.id),
                   color: SERIES_COLOR.gpu_memory,
                   label: $t("stats.gpuMemory"),
+                  format: gpuMemoryFormat(g.id),
                 },
               ]
             : [{ pick: gpuPick(g.id), color: SERIES_COLOR.gpu }]}

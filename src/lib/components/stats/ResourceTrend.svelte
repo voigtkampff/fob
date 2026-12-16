@@ -54,7 +54,8 @@
     rawHistory.map((p) => ({
       ...p,
       gpu: p.gpus?.[gpuId] ?? null,
-      gpu_memory: p.gpu_memories?.[gpuId] ?? null,
+      gpu_memory: p.gpu_memories?.[gpuId]?.percent ?? null,
+      gpu_memory_used: p.gpu_memories?.[gpuId]?.used ?? null,
     })),
   );
   let selectedStamp = $state<number | null>(null);
@@ -162,7 +163,17 @@
           : `${n.toFixed(1)}%`;
   const describe = (p: ResourceSample | undefined) =>
     p
-      ? `${time(p.timestamp)} · ${series.map((s) => `${s.label} ${value(p[s.key] ?? null)}`).join(" · ")}`
+      ? `${time(p.timestamp)} · ${series
+          .map((s) =>
+            s.key === "gpu_memory"
+              ? `${s.label} ${
+                  p.gpu_memory_used != null
+                    ? formatBytes(p.gpu_memory_used)
+                    : $t("common.na")
+                }`
+              : `${s.label} ${value(p[s.key] ?? null)}`,
+          )
+          .join(" · ")}`
       : $t("trend.collecting");
   const caption = $derived(
     selectedStamp !== null
@@ -226,6 +237,13 @@
     lines={series.map((s) => ({
       pick: (p: ResourceSample) => p[s.key] ?? null,
       color: s.color,
+      format:
+        s.key === "gpu_memory"
+          ? (_n: number, p: ResourceSample) =>
+              p.gpu_memory_used != null
+                ? formatBytes(p.gpu_memory_used)
+                : $t("chart.noReading")
+          : undefined,
       label:
         metric === "network"
           ? s.key === "received"
