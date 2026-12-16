@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.32
+
+### 中文
+
+- 进程页 GPU 卡片、进程页侧边 GPU 详情抽屉、主窗口仪表盘与迷你托盘窗口 GPU 卡片及逐卡详情页的历史曲线中，为支持专用显存读数的显卡叠加一条虚线显存曲线，与 GPU 利用率共用 0–100% 纵轴；进程页显存读数旁增加虚线色标，仅专用显存可用时不再误判为无计数；共享显存的核显保持单线。
+- 图表悬停浮层与键盘步进说明中，显存标签显示为「显存」（英文 VRAM），并直接显示采样时刻的真实已用容量（如 GB/MB）而非百分比；桌面状态栏 GPU 迷你曲线保持单线不叠加。
+
+### English
+
+- GPU history curves in the process-page GPU card, the process-page GPU details drawer, the main-window dashboard, and the mini tray window's GPU card and per-card detail pages now overlay a dashed VRAM curve for GPUs that report dedicated memory, sharing the 0–100% axis with GPU utilization; the process page adds a dashed color key next to the VRAM reading and no longer reports missing counters when only dedicated memory is available. iGPUs with shared memory keep the single line.
+- Chart hover tooltips and keyboard-step hints label the memory series 显存 (VRAM in English) and show the actual used capacity at the sample time (e.g. GB/MB) instead of a percentage; the status bar's GPU mini curve stays a single line with no overlay.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.8.31
 
 ### 中文
