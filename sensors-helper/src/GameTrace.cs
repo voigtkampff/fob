@@ -30,6 +30,27 @@ namespace WinperfSensors
         static readonly Guid Win32k = new Guid("8c416c79-d49b-4f01-a467-e56d3aa8234c");
         static readonly Guid[] Providers = { Dxgi, D3d9, DxgKrnl, Win32k };
         static readonly ulong[] Keywords = { 0x2, 0x1, 0x8000001, 0x4800000 };
+        // The same provider GUIDs as the two 64-bit halves OnEvent compares
+        // against, read straight out of the record: no byte[], no Guid, no
+        // heap allocation per event — a 144 fps game raises thousands per
+        // second. Guid.ToByteArray() yields the in-memory layout and
+        // BitConverter reads it back little-endian, exactly like
+        // Marshal.ReadInt64 does on x64 (this helper is win-x64 only).
+        static readonly long DxgiLo, DxgiHi, D3d9Lo, D3d9Hi;
+        static readonly long DxgKrnlLo, DxgKrnlHi, Win32kLo, Win32kHi;
+        static GameTrace()
+        {
+            Halves(Dxgi, out DxgiLo, out DxgiHi);
+            Halves(D3d9, out D3d9Lo, out D3d9Hi);
+            Halves(DxgKrnl, out DxgKrnlLo, out DxgKrnlHi);
+            Halves(Win32k, out Win32kLo, out Win32kHi);
+        }
+        static void Halves(Guid g, out long lo, out long hi)
+        {
+            var b = g.ToByteArray();
+            lo = BitConverter.ToInt64(b, 0);
+            hi = BitConverter.ToInt64(b, 8);
+        }
 
         const uint WNODE_FLAG_TRACED_GUID = 0x00020000;
         const uint EVENT_TRACE_REAL_TIME_MODE = 0x00000100;
@@ -189,38 +210,47 @@ namespace WinperfSensors
             // EVENT_HEADER (x64): ProcessId at 12, TimeStamp at 16 (QPC ticks,
             // ClientContext = 1), ProviderId at 24, EventDescriptor.Id at 40.
             // No payload is read, so no undocumented event layout is relied on.
+            // The provider is matched by its GUID's two 64-bit halves read
+            // straight out of the record — zero allocation per event.
             var id = (ushort)Marshal.ReadInt16(record, 40);
             var pid = (uint)Marshal.ReadInt32(record, 12);
-            if (pid == 0) return; // System/DPC events carry no game
-            var bytes = new byte[16];
-            Marshal.Copy(new IntPtr(record.ToInt64() + 24), bytes, 0, 16);
-            var provider = new Guid(bytes);
+            var lo = Marshal.ReadInt64(record, 24);
+            var hi = Marshal.ReadInt64(record, 32);
+            var ms = (Marshal.ReadInt64(record, 16) - qpcBase) * qpcMsPerTick;
             GamePulse kind;
-            if (provider == Dxgi)
+            if (lo == DxgiLo && hi == DxgiHi)
             {
                 if (id != 43 && id != 56) return; // 42/55 are present starts
                 kind = GamePulse.Direct;
             }
-            else if (provider == D3d9)
+            else if (lo == D3d9Lo && hi == D3d9Hi)
             {
                 if (id != 2) return; // 1 is the present start
                 kind = GamePulse.Direct;
             }
-            else if (provider == DxgKrnl)
+            else if (lo == DxgKrnlLo && hi == DxgKrnlHi)
             {
                 if (id == 184 || id == 166) kind = GamePulse.KrnlFrame;
                 else if (id == 116 || id == 259) kind = GamePulse.KrnlFlip;
                 else return;
             }
-            else if (provider == Win32k)
+            else if (lo == Win32kLo && hi == Win32kHi)
             {
                 if (id == 63 || id == 88 || id == 234) kind = GamePulse.Input;
-                else if (id == 72) kind = GamePulse.Device;
+                else if (id == 72)
+                {
+                    // A hardware input read belongs to no game: csrss raises
+                    // it under its own pid, or under none. It refines
+                    // whatever input is pending, so it never needs this
+                    // event's pid — hence before the pid == 0 drop below.
+                    stats.Pulse(pid, ms, GamePulse.Device);
+                    return;
+                }
                 else return;
             }
             else return;
-            var qpc = Marshal.ReadInt64(record, 16);
-            stats.Pulse(pid, (qpc - qpcBase) * qpcMsPerTick, kind);
+            if (pid == 0) return; // System/DPC events carry no game
+            stats.Pulse(pid, ms, kind);
         }
 
         public void Stop()

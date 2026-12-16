@@ -27,6 +27,7 @@
     Thermometer,
     Zap,
     Clock,
+    TrendingDown,
   } from "@lucide/svelte";
   import {
     overlaySettings,
@@ -62,7 +63,7 @@
     disk: Gauge,
     net: Gauge,
     gameFps: Gauge,
-    gameLow1: Gauge,
+    gameLow1: TrendingDown,
     gameFrameTime: Clock,
     gameInputLatency: Zap,
   };
@@ -141,11 +142,12 @@
     if (on && block.single && block.field)
       patch.overlayMetrics = toggleMetric(overlay.metrics, block.field, true);
     // A multi-field block switched on with no sub-item on shows nothing;
-    // light its first field so the block has something to draw.
+    // light all of its fields so the block has everything to draw. Every
+    // multi-field block's rows are its default sub-items.
     if (on && !block.single && block.rows.length) {
       const ids = block.rows.map((row) => row.id);
       if (!ids.some((id) => overlay.metrics.includes(id)))
-        patch.overlayMetrics = [...overlay.metrics, ids[0]];
+        patch.overlayMetrics = [...overlay.metrics, ...ids];
     }
     saveOverlay(patch);
   }

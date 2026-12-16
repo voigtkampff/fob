@@ -200,6 +200,15 @@ static class WireTests
         var paired = input.Report(600);
         Check(paired.Count == 1 && paired[0].InputMs.HasValue && Math.Abs(paired[0].InputMs.Value - 19) < 0.001,
             "game: input latency pairs with the next present, event 72 refines the timestamp");
+        // Event 72 arrives under csrss's pid (or none), never the game's:
+        // the global device queue must still refine the game's input.
+        var cross = new GameStats();
+        cross.Pulse(777, 500, GamePulse.Device); // csrss pid, hardware read
+        cross.Pulse(9, 505, GamePulse.Input);    // game delivery: pending becomes 500
+        cross.Pulse(9, 519, GamePulse.Direct);   // present: delta 19 ms
+        var crossPair = cross.Report(600);
+        Check(crossPair.Count == 1 && crossPair[0].InputMs.HasValue && Math.Abs(crossPair[0].InputMs.Value - 19) < 0.001,
+            "game: event 72 from another pid refines the game's input timestamp");
         var stale = new GameStats();
         stale.Pulse(9, 100, GamePulse.Input);
         stale.Pulse(9, 110, GamePulse.Direct);

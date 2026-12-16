@@ -512,9 +512,9 @@ export function cells(
     power: () => watts(x.gpuPower),
     gameFps: () => gameNum(g?.fps, (v) => `${Math.round(v)}`),
     gameLow1: () => gameNum(g?.low1Fps, (v) => `${Math.round(v)}`),
-    gameFrameTime: () => gameNum(g?.frameTimeMs, (v) => v.toFixed(1)),
+    gameFrameTime: () => gameNum(g?.frameTimeMs, (v) => `${v.toFixed(1)}ms`),
     gameInputLatency: () =>
-      gameNum(g?.inputLatencyMs, (v) => `${Math.round(v)}`),
+      gameNum(g?.inputLatencyMs, (v) => `${Math.round(v)}ms`),
   };
   /** @type {Partial<Record<MetricId, string>>} */
   const labels = {

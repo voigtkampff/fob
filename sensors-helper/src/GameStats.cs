@@ -17,7 +17,9 @@ namespace WinperfSensors
     ///    pairing only — never a frame.
     ///  - Input: Win32k 63/88/234, input delivered/read for a process.
     ///  - Device: Win32k 72, a hardware input read; it only refines the
-    ///    timestamp of a pending input, never stands on its own.
+    ///    timestamp of a pending input, never stands on its own. csrss
+    ///    raises it under its own pid (or none), so it lives in one
+    ///    GameStats-wide queue, not a per-process one.
     public enum GamePulse
     {
         Direct,
@@ -72,18 +74,30 @@ namespace WinperfSensors
             public double LastFrame = None;  // last accepted frame pulse (gap guard)
             public double Pending = None;    // earliest unpaired input timestamp
             public double LastInput = None;  // last raw input event timestamp
-            public readonly Queue<double> Device = new Queue<double>();
             public readonly Queue<double> SampleAt = new Queue<double>();
             public readonly Queue<double> SampleMs = new Queue<double>();
         }
 
         readonly object gate = new object();
         readonly Dictionary<uint, Proc> procs = new Dictionary<uint, Proc>();
+        // Event 72 timestamps, process-agnostic: the hardware read is raised
+        // by csrss under its own pid, so it cannot live under the game's
+        // bucket. One queue refines whatever input is pending.
+        readonly Queue<double> device = new Queue<double>();
 
         public void Pulse(uint pid, double ms, GamePulse kind)
         {
             lock (gate)
             {
+                if (kind == GamePulse.Device)
+                {
+                    // Event 72 belongs to no game pid (csrss raises it under
+                    // its own or none): one global queue refines whatever
+                    // input is pending, whichever process delivered it.
+                    device.Enqueue(ms);
+                    PruneDevice(device, ms);
+                    return;
+                }
                 Proc p;
                 if (!procs.TryGetValue(pid, out p))
                 {
@@ -110,21 +124,18 @@ namespace WinperfSensors
                     case GamePulse.Input:
                         Input(p, ms);
                         break;
-                    case GamePulse.Device:
-                        p.Device.Enqueue(ms);
-                        PruneDevice(p, ms);
-                        break;
                 }
             }
         }
 
-        static void Input(Proc p, double ms)
+        void Input(Proc p, double ms)
         {
-            PruneDevice(p, ms);
+            PruneDevice(device, ms);
             // A hardware read (event 72) within the lookback window is the
-            // real start of the input; use its earlier timestamp.
+            // real start of the input; use its earlier timestamp. The read
+            // belongs to no process, so the queue is the GameStats-wide one.
             var candidate = ms;
-            if (p.Device.Count > 0 && p.Device.Peek() < candidate) candidate = p.Device.Peek();
+            if (device.Count > 0 && device.Peek() < candidate) candidate = device.Peek();
             // Keep the earliest unpaired input; a stale one never survives a
             // newer input.
             if (p.Pending == None || ms - p.Pending > StaleMs || candidate < p.Pending)
@@ -160,10 +171,10 @@ namespace WinperfSensors
             }
         }
 
-        static void PruneDevice(Proc p, double ms)
+        static void PruneDevice(Queue<double> q, double ms)
         {
             var cutoff = ms - DeviceLookbackMs;
-            while (p.Device.Count > 0 && p.Device.Peek() < cutoff) p.Device.Dequeue();
+            while (q.Count > 0 && q.Peek() < cutoff) q.Dequeue();
         }
 
         /// Per-process stats, busiest first; pids without a frame in the last

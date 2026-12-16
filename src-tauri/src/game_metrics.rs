@@ -216,11 +216,19 @@ fn shell_pid(pid: u32) -> bool {
 /// on/off switch for all tracing; `overlay::sync` drives it.
 pub fn set_wanted(wanted: bool) {
     let was = WANTED.swap(wanted, Ordering::SeqCst);
-    if wanted && !was {
-        #[cfg(target_os = "windows")]
-        let _ = std::thread::Builder::new()
-            .name("fob-game-pipe".into())
-            .spawn(pump);
+    if wanted {
+        if !was {
+            #[cfg(target_os = "windows")]
+            let _ = std::thread::Builder::new()
+                .name("fob-game-pipe".into())
+                .spawn(pump);
+        }
+    } else {
+        // A re-enabled block must never show the previous session's numbers.
+        if let Ok(mut guard) = LATEST.lock() {
+            *guard = None;
+        }
+        LAST_LINE.store(0, Ordering::Relaxed);
     }
 }
 
@@ -281,11 +289,30 @@ pub fn exclusive_fullscreen() -> bool {
     false
 }
 
-/// True when the foreground window belongs to a process that is presenting
-/// frames right now: the bar then never takes the mouse, even with Ctrl.
-/// With the game block off the pipe is down and this costs one atomic load.
+/// True while the shell reports a fullscreen or busy app: D3D exclusive
+/// fullscreen, or the busy state a fullscreen app raises while it starts.
+/// Broader than `exclusive_fullscreen`, which only guards the Z-order.
+#[cfg(target_os = "windows")]
+fn fullscreen_or_busy() -> bool {
+    use windows::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
+    unsafe {
+        SHQueryUserNotificationState()
+            .map(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_BUSY)
+            .unwrap_or(false)
+    }
+}
+
+/// True when a game owns the screen: the shell says exclusive fullscreen or
+/// busy, or the foreground window belongs to a process that is presenting
+/// frames right now. The bar then never takes the mouse, even with Ctrl —
+/// including when the game block (and with it any sample) is off.
 #[cfg(target_os = "windows")]
 pub fn is_game_foreground() -> bool {
+    if fullscreen_or_busy() {
+        return true;
+    }
     let Some(sample) = latest_sample() else {
         return false;
     };
@@ -304,8 +331,9 @@ pub fn is_game_foreground() -> bool {
 }
 
 /// The pid behind the foreground window, with the desktop/taskbar classes,
-/// Fob itself and the shell excluded. UWP apps render in a CoreWindow child
-/// of ApplicationFrameHost, so that child's pid is the presenting one.
+/// Fob itself and the shell excluded. UWP games render in a CoreWindow child
+/// of an ApplicationFrameWindow frame (hosted by ApplicationFrameHost.exe),
+/// so that child's pid is the presenting one.
 #[cfg(target_os = "windows")]
 pub fn foreground_pid() -> Option<u32> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -319,7 +347,7 @@ pub fn foreground_pid() -> Option<u32> {
     if class == "Progman" || class == "WorkerW" || class == "Shell_TrayWnd" {
         return None;
     }
-    let pid = if class.contains("ApplicationFrameHost") {
+    let pid = if class == "ApplicationFrameWindow" {
         let mut child = 0u32;
         uwp_child_pid(fg, &mut child);
         if child != 0 {
@@ -347,8 +375,11 @@ fn class_of(hwnd: windows::Win32::Foundation::HWND) -> String {
 #[cfg(target_os = "windows")]
 fn window_pid(hwnd: windows::Win32::Foundation::HWND) -> u32 {
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
-    // The pid is the return value; no out-param needed.
-    unsafe { GetWindowThreadProcessId(hwnd, None) }
+    // The return value is the owning thread's id; the pid only arrives
+    // through the out-param. Passing None would match nothing on Windows.
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid
 }
 
 #[cfg(target_os = "windows")]
@@ -575,5 +606,35 @@ mod tests {
                 assert!(!src.contains(token), "{token}");
             }
         }
+    }
+
+    #[test]
+    fn window_pid_reads_the_pid_from_the_out_param() {
+        // GetWindowThreadProcessId returns the owning thread's id; the pid
+        // only arrives through the out-param. A regression to `None` would
+        // silently match no game on Windows, so pin the shape of the call.
+        let src = include_str!("game_metrics.rs");
+        let start = src.find("fn window_pid(").expect("window_pid");
+        let end = src[start..].find("\n}").expect("window_pid body");
+        let body = &src[start..start + end];
+        assert!(
+            body.contains("Some(&mut"),
+            "the pid comes from the out-param"
+        );
+        assert!(!body.contains("None)"), "never pass None for the pid");
+    }
+
+    #[test]
+    fn the_shell_window_yields_a_real_pid_through_the_out_param() {
+        // GetShellWindow always exists on an interactive desktop: its pid
+        // must come back through the out-param, not the return value.
+        use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+        let shell = unsafe { GetShellWindow() };
+        if shell.is_invalid() {
+            return; // Service session, no shell window: nothing to check.
+        }
+        let mut pid = 0u32;
+        let _tid = unsafe { GetWindowThreadProcessId(shell, Some(&mut pid)) };
+        assert_ne!(pid, 0, "the out-param carries the process id");
     }
 }

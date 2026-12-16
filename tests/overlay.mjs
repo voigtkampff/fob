@@ -64,7 +64,10 @@ for (const id of METRICS)
   assert.ok(rust.includes(`"${id}"`), `preferences.rs accepts ${id}`);
 // FPS is not a bare metric: it arrives through the game block's own fields,
 // read from Windows tracing rather than from inside a game.
-assert.ok(!METRICS.includes("fps"), "no bare fps metric; the game block has gameFps");
+assert.ok(
+  !METRICS.includes("fps"),
+  "no bare fps metric; the game block has gameFps",
+);
 assert.ok(
   METRICS.includes("gameFps") && METRICS.includes("gameInputLatency"),
   "the game block's fields are ordinary metrics",
@@ -606,8 +609,8 @@ assert.deepEqual(
   [
     { id: "gameFps", value: "144", parts: ["144"], label: null },
     { id: "gameLow1", value: "91", parts: ["91"], label: null },
-    { id: "gameFrameTime", value: "6.9", parts: ["6.9"], label: null },
-    { id: "gameInputLatency", value: "12", parts: ["12"], label: null },
+    { id: "gameFrameTime", value: "6.9ms", parts: ["6.9ms"], label: null },
+    { id: "gameInputLatency", value: "12ms", parts: ["12ms"], label: null },
   ],
 );
 assert.deepEqual(

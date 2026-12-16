@@ -647,8 +647,11 @@ pub async fn overlay_reading(app: AppHandle) -> Result<Reading, String> {
         net_rx: f.stats.network_rx_bytes,
         net_tx: f.stats.network_tx_bytes,
         gpu_power: gpu.and_then(|g| g.power_watts),
-        game: game_enabled.then(|| match &f.extra.game {
-            Some(sample) => crate::game_metrics::reading(sample, &f.processes),
+        // Read the newest pipe sample directly: the snapshot's refreshRate
+        // cadence is slower than the bar's 1 s poll and the helper's 750 ms
+        // push, and a copy made at snapshot time would lag the block.
+        game: game_enabled.then(|| match crate::game_metrics::latest_sample() {
+            Some(sample) => crate::game_metrics::reading(&sample, &f.processes),
             None => crate::game_metrics::GameReading {
                 status: "helper_unavailable".into(),
                 ..Default::default()
