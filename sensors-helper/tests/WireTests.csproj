@@ -11,5 +11,7 @@
     <Compile Include="../src/Throttle.cs" />
     <Compile Include="../src/MftRequest.cs" />
     <Compile Include="../src/GameStats.cs" />
+    <Compile Include="../src/InputMessages.cs" />
+    <Compile Include="../src/EventPayload.cs" />
   </ItemGroup>
 </Project>
