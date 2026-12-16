@@ -188,6 +188,9 @@ assert.equal(resolveLocale(undefined, "de-DE"), "en");
 assert.equal(resolveLocale("en", "zh-CN"), "en");
 assert.equal(resolveLocale("zh", "en-US"), "zh");
 assert.equal(translate("zh", "dash.threads", { n: 24 }), "24 线程");
+// The view toggle labels read "List / Apps" and "列表 / 应用", symmetrically.
+assert.equal(zh["toolbar.tree"], "应用");
+assert.equal(en["toolbar.tree"], "Apps");
 assert.equal(translate("zh", "no.such.key"), "no.such.key");
 const tZh = (key, vars) => translate("zh", key, vars);
 assert.equal(formatDuration(2 * 86400 + 21 * 3600, tZh), "2 天 21 小时");

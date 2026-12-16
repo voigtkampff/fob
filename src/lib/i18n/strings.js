@@ -1371,7 +1371,7 @@ export const zh = {
   "toolbar.listView": "列表视图",
   "toolbar.treeView": "按应用分组",
   "toolbar.list": "列表",
-  "toolbar.tree": "按应用",
+  "toolbar.tree": "应用",
   "toolbar.matching": "{m} 个进程中 {n} 个匹配",
   "toolbar.clearAll": "全部清除",
   "toolbar.familyTitle":

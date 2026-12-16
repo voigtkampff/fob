@@ -36,18 +36,16 @@
 <Table.Row
   data-pinned={isPinned}
   data-high-usage={isHighUsage}
-  data-process-row={tree?.summary ? undefined : process.pid}
+  data-process-row={process.pid}
   data-app-row={tree?.summary ? process.pid : undefined}
-  tabindex={tree?.summary ? undefined : 0}
+  tabindex={0}
   oncontextmenu={(event) => {
-    if (tree?.summary) return;
     event.preventDefault();
     event.stopPropagation();
     window.getSelection()?.removeAllRanges();
     openMenu(event.clientX, event.clientY, event.currentTarget);
   }}
   onkeydown={(event) => {
-    if (tree?.summary) return;
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))
       return;
     const row = procRowOf(event.currentTarget) as HTMLElement | null;
@@ -118,11 +116,7 @@
               variant="link"
               class="h-auto min-w-0 shrink justify-start truncate p-0 text-left text-[13px] font-normal text-foreground"
               title={process.name}
-              disabled={!!tree?.summary && expansionLocked}
-              onclick={() =>
-                tree?.summary
-                  ? onToggleExpand(tree.key)
-                  : onShowDetails(process)}
+              onclick={() => onShowDetails(process)}
               ><span class="max-w-64 truncate">{process.name}</span></Button
             >{#if tree && tree.childCount > 1}<Badge
                 variant="secondary"
@@ -160,11 +154,11 @@
           >{/if}
       </div></Table.Cell
     >{/each}<Table.Cell class="col-filler p-0" aria-hidden="true"
-  ></Table.Cell>{#if tree?.summary}<Table.Cell />{:else}<ActionButtons
-      {process}
-      {isPinned}
-      {onTogglePin}
-      {onShowDetails}
-      {onKillProcess}
-    />{/if}</Table.Row
+  ></Table.Cell><ActionButtons
+    {process}
+    {isPinned}
+    {onTogglePin}
+    {onShowDetails}
+    {onKillProcess}
+  /></Table.Row
 >
