@@ -19,7 +19,7 @@
     ProcMenuLocation,
   } from "$lib/utils/process-menu.js";
   import { invoke } from "@tauri-apps/api/core";
-  import { processIdentity } from "$lib/utils/process-tree.js";
+  import { processRow } from "$lib/utils/process-tree.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
   import { Search } from "@lucide/svelte";
@@ -131,17 +131,7 @@
   $: rows =
     viewMode === "tree"
       ? treeRows
-      : processes.map((process) => ({
-          process,
-          key: processIdentity(process),
-          depth: 0,
-          childCount: 0,
-          expanded: false,
-          rootIndex: 0,
-          familyCpuUsage: process.cpu_usage,
-          familyMemoryUsage: process.memory_usage,
-          familyProcessCount: 1,
-        }));
+      : processes.map((process) => processRow(process));
 </script>
 
 <section
@@ -188,12 +178,12 @@
             expansionLocked={searchActive}
             {onToggleExpand}
             isPinned={pinnedProcesses.has(row.process.command)}
-            isHighUsage={((viewMode === "tree"
-              ? row.familyCpuUsage
+            isHighUsage={((row.summary
+              ? row.summary.values.cpu_usage
               : row.process.cpu_usage) ?? 0) > 50 ||
-              (viewMode === "tree"
-                ? row.familyMemoryUsage
-                : row.process.memory_usage) /
+              ((row.summary
+                ? row.summary.values.memory_usage
+                : row.process.memory_usage) ?? 0) /
                 (systemStats?.memory_total || 0) >
                 0.1}
             {onTogglePin}

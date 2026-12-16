@@ -125,6 +125,8 @@
   ].map((p, i) => ({
     ...base,
     command: p.name,
+    app_root_pid: p.ppid === 9120 ? 9120 : p.pid,
+    gpu_shared_memory: null,
     start_time: now - 600 * (i + 1),
     // Run times from short to over a year: 0h 37m 45s, 7h 6m 32s,
     // 9999h 59m 59s, 0h 0m 45s and 8760h 59m 59s.
@@ -153,7 +155,7 @@
     viewMode === "tree"
       ? buildProcessTree(
           sorted,
-          new Set(processes.map(processIdentity)),
+          new Set(processes.map((p) => "app:" + processIdentity(p))),
           null,
           {
             sortConfig,

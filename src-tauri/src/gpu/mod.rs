@@ -82,8 +82,8 @@ impl GpuMonitor {
             #[cfg(target_os = "windows")]
             {
                 let busy = self.engines.sample().unwrap_or_default();
-                self.process_usage = ProcessGpu::from_sample(&busy);
                 devices = pair_nvidia(devices, windows::collect(&busy));
+                self.process_usage = Some(busy.processes);
             }
             devices
         };

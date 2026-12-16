@@ -6,8 +6,64 @@ export function processIdentity(process) {
   return `${process.pid}:${process.start_time}`;
 }
 
+/** @param {Process} process @param {number} [depth] @param {number} [rootIndex]
+ * @returns {ProcessTreeRow} */
+export function processRow(process, depth = 0, rootIndex = 0) {
+  return {
+    process,
+    depth,
+    key: processIdentity(process),
+    childCount: 0,
+    expanded: false,
+    rootIndex,
+    summary: null,
+  };
+}
+
+/** @param {ProcessTreeRow} row @param {keyof Process} field */
+export function rowValue(row, field) {
+  if (!row.summary || field === "name") return row.process[field];
+  // Aggregated columns show the app total; everything else shows the root
+  // process's own value (GPU % and identity columns are never summed).
+  return field in row.summary.values
+    ? row.summary.values[field]
+    : row.process[field];
+}
+
+/** @param {Process[]} members @returns {NonNullable<ProcessTreeRow["summary"]>} */
+function summarize(members) {
+  /** @type {NonNullable<ProcessTreeRow["summary"]>} */
+  const summary = { values: {}, partial: new Set() };
+  const fields = /** @type {const} */ ([
+    "cpu_usage",
+    "memory_usage",
+    "virtual_memory",
+    "gpu_memory",
+    "gpu_shared_memory",
+    "disk_read",
+    "disk_write",
+  ]);
+  for (const field of fields) {
+    let sum = 0;
+    let count = 0;
+    for (const member of members) {
+      const value = member[field];
+      if (value == null || !Number.isFinite(value)) continue;
+      count++;
+      sum += value;
+    }
+    if (count > 0 && count < members.length) summary.partial.add(field);
+    // CPU is an interval total. Preserve its existing all-members coverage rule.
+    summary.values[field] =
+      count === 0 || (field === "cpu_usage" && count < members.length)
+        ? null
+        : sum;
+  }
+  return summary;
+}
+
 /**
- * @param {Process[]} sortedProcesses
+ * @param {Process[]} sortedProcesses sorted by the displayed individual process column
  * @param {Set<string>} expanded
  * @param {Set<number> | null} matchingPids null means no active search/filter
  * @param {{sortConfig?: import('../types').SortConfig, pinnedProcesses?: Set<string>}} options
@@ -19,179 +75,65 @@ export function buildProcessTree(
   matchingPids = null,
   options = {},
 ) {
-  const processes = new Map(
+  const byPid = new Map(
     sortedProcesses.map((process) => [process.pid, process]),
   );
-  /** @type {Map<number, number>} */
-  const parents = new Map();
-  for (const process of processes.values()) {
-    const parent = processes.get(process.ppid);
-    if (
-      parent &&
-      parent.pid !== process.pid &&
-      !(
-        parent.start_time > 0 &&
-        process.start_time > 0 &&
-        parent.start_time > process.start_time
-      )
-    )
-      parents.set(process.pid, parent.pid);
+  /** @type {Map<Process, Process[]>} */
+  const apps = new Map();
+  for (const process of byPid.values()) {
+    const root = byPid.get(process.app_root_pid) ?? process;
+    const members = apps.get(root) ?? [];
+    members.push(process);
+    apps.set(root, members);
   }
-
-  // Resolve every parent chain once; cut an edge when a cycle is encountered.
-  const resolved = new Set();
-  for (const pid of processes.keys()) {
-    const chain = new Set();
-    let current = pid;
-    while (!resolved.has(current)) {
-      if (chain.has(current)) {
-        parents.delete(current);
-        break;
-      }
-      chain.add(current);
-      const parent = parents.get(current);
-      if (parent === undefined) break;
-      current = parent;
+  const groups = [];
+  for (const [root, members] of apps) {
+    const shown =
+      matchingPids === null
+        ? members
+        : members.filter((member) => matchingPids.has(member.pid));
+    if (!shown.length) continue;
+    const row = processRow(root);
+    if (members.length > 1) {
+      row.key = "app:" + row.key;
+      row.summary = summarize(members);
+      row.childCount = members.length;
+      row.expanded = matchingPids !== null || expanded.has(row.key);
     }
-    for (const item of chain) resolved.add(item);
+    groups.push({
+      root,
+      row,
+      shown,
+      pinned: members.some((p) => options.pinnedProcesses?.has(p.command)),
+    });
   }
 
-  /** @type {Map<number, Process[]>} */
-  const allChildren = new Map();
-  /** @type {Process[]} */
-  const allRoots = [];
-  for (const process of processes.values()) {
-    const parent = parents.get(process.pid);
-    if (parent === undefined) allRoots.push(process);
-    else {
-      const siblings = allChildren.get(parent) || [];
-      siblings.push(process);
-      allChildren.set(parent, siblings);
-    }
-  }
-
-  // Aggregate before filtering so searches do not change metric definitions.
-  // Memory is a sum of reported RSS; shared pages can be counted more than once.
-  const order = [];
-  const stack = [...allRoots];
-  while (stack.length) {
-    const process = stack.pop();
-    if (!process) break;
-    order.push(process);
-    for (const child of allChildren.get(process.pid) || []) stack.push(child);
-  }
-  /** @type {Map<number, {cpu: number | null, memory: number, count: number, pinned: boolean}>} */
-  const totals = new Map();
-  for (let index = order.length - 1; index >= 0; index--) {
-    const process = order[index];
-    /** @type {{cpu: number | null, memory: number, count: number, pinned: boolean}} */
-    const total = {
-      cpu:
-        process.cpu_usage != null && Number.isFinite(process.cpu_usage)
-          ? Math.max(0, process.cpu_usage)
-          : null,
-      memory: Number.isFinite(process.memory_usage)
-        ? Math.max(0, process.memory_usage)
-        : 0,
-      count: 1,
-      pinned: options.pinnedProcesses?.has(process.command) || false,
-    };
-    for (const child of allChildren.get(process.pid) || []) {
-      const childTotal = totals.get(child.pid);
-      if (!childTotal) continue;
-      total.cpu =
-        total.cpu == null || childTotal.cpu == null
-          ? null
-          : total.cpu + childTotal.cpu;
-      total.memory += childTotal.memory;
-      total.count += childTotal.count;
-      total.pinned ||= childTotal.pinned;
-    }
-    totals.set(process.pid, total);
-  }
-
-  const included = new Set();
-  if (matchingPids === null) {
-    for (const pid of processes.keys()) included.add(pid);
-  } else {
-    for (const pid of matchingPids) {
-      let current = pid;
-      while (processes.has(current) && !included.has(current)) {
-        included.add(current);
-        const parent = parents.get(current);
-        if (parent === undefined) break;
-        current = parent;
-      }
-    }
-  }
-
-  /** @type {Map<number, Process[]>} */
-  const children = new Map();
-  /** @type {Process[]} */
-  const roots = [];
-  for (const process of processes.values()) {
-    if (!included.has(process.pid)) continue;
-    const parent = parents.get(process.pid);
-    if (parent === undefined || !included.has(parent)) {
-      roots.push(process);
-    } else {
-      const siblings = children.get(parent) || [];
-      siblings.push(process);
-      children.set(parent, siblings);
-    }
-  }
-
-  /** @param {Process} left @param {Process} right */
-  function compareFamilies(left, right) {
-    const a = totals.get(left.pid);
-    const b = totals.get(right.pid);
-    if (!a || !b) return 0;
+  groups.sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    const direction = options.sortConfig?.direction === "asc" ? 1 : -1;
-    if (options.sortConfig?.field === "cpu_usage") {
-      if (a.cpu == null || b.cpu == null)
-        return a.cpu == null ? (b.cpu == null ? 0 : 1) : -1;
-      return direction * (a.cpu - b.cpu);
-    }
-    if (options.sortConfig?.field === "memory_usage")
-      return direction * (a.memory - b.memory);
-    return 0;
-  }
-  roots.sort(compareFamilies);
-  for (const siblings of children.values()) siblings.sort(compareFamilies);
-
-  /** @type {ProcessTreeRow[]} */
+    if (!options.sortConfig) return 0;
+    const { field, direction } = options.sortConfig;
+    const left = rowValue(a.row, field);
+    const right = rowValue(b.row, field);
+    if (left == null || right == null)
+      return left == null ? (right == null ? 0 : 1) : -1;
+    const difference =
+      typeof left === "string"
+        ? left.localeCompare(String(right))
+        : Number(left) - Number(right);
+    return direction === "asc" ? difference : -difference;
+  });
   const rows = [];
-  for (const [rootIndex, root] of roots.entries()) {
-    const stack = [{ process: root, depth: 0 }];
-    while (stack.length) {
-      const entry = stack.pop();
-      if (!entry) break;
-      const { process, depth } = entry;
-      const descendants = children.get(process.pid) || [];
-      const key = processIdentity(process);
-      const total = totals.get(process.pid);
-      const isExpanded =
-        descendants.length > 0 && (matchingPids !== null || expanded.has(key));
-      rows.push({
-        process,
-        key,
-        depth,
-        childCount: descendants.length,
-        expanded: isExpanded,
-        rootIndex,
-        familyCpuUsage: total ? total.cpu : null,
-        familyMemoryUsage: total?.memory || 0,
-        familyProcessCount: total?.count || 1,
-      });
-      if (isExpanded) {
-        for (let i = descendants.length - 1; i >= 0; i--) {
-          stack.push({ process: descendants[i], depth: depth + 1 });
-        }
-      }
+  for (const [rootIndex, { root, row, shown }] of groups.entries()) {
+    row.rootIndex = rootIndex;
+    rows.push(row);
+    if (row.expanded) {
+      // The group row already is the root process; members list the rest.
+      for (const member of shown)
+        if (member.pid !== root.pid)
+          rows.push(processRow(member, 1, rootIndex));
     }
   }
-  return { rows, rootCount: roots.length };
+  return { rows, rootCount: groups.length };
 }
 
 /**

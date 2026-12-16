@@ -672,6 +672,7 @@ mod tests {
         assert_eq!(columns["disk_read"], true);
         assert_eq!(columns["disk_write"], true);
         assert_eq!(columns["gpu_memory"], false);
+        assert_eq!(columns["gpu_shared_memory"], false);
         assert_eq!(columns["virtual_memory"], false);
         assert!(columns.get("disk_usage").is_none());
         assert_eq!(config["behavior"]["processColumns"], 2);

@@ -480,9 +480,8 @@ impl Hub {
             // Windows PDH per-process GPU (Linux uses DRM fdinfo above).
             if let Some(usage) = &gpu.process_usage {
                 for process in &mut processes {
-                    let (busy, dedicated) = usage.of(process.pid);
-                    process.gpu_usage.get_or_insert(busy);
-                    process.gpu_memory = dedicated;
+                    process.gpu_usage = process.gpu_usage.or_else(|| usage.busy(process.pid));
+                    (process.gpu_memory, process.gpu_shared_memory) = usage.memory(process.pid);
                 }
             }
             gpus

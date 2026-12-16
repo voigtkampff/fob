@@ -64,49 +64,47 @@ fn memory_instance_pid(name: &str) -> Option<u32> {
     pid.parse().ok()
 }
 
-pub fn process_memory<'a>(samples: impl IntoIterator<Item = (&'a str, f64)>) -> BTreeMap<u32, u64> {
-    let mut memory: BTreeMap<u32, u64> = BTreeMap::new();
-    for (name, bytes) in samples {
-        let Some(pid) = memory_instance_pid(name) else {
-            continue;
-        };
-        if !bytes.is_finite() || bytes < 0.0 {
-            continue;
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct ProcessMemory(BTreeMap<u32, Option<u64>>);
+
+impl ProcessMemory {
+    pub fn from_samples<'a>(samples: impl IntoIterator<Item = (&'a str, Option<f64>)>) -> Self {
+        let mut totals = BTreeMap::new();
+        for (name, bytes) in samples {
+            let Some(pid) = memory_instance_pid(name) else {
+                continue;
+            };
+            let total = totals.entry(pid).or_insert(Some(0u64));
+            *total = total.and_then(|known| {
+                let bytes = bytes.filter(|v| v.is_finite() && *v >= 0.0)?;
+                known.checked_add(bytes as u64)
+            });
         }
-        let total = memory.entry(pid).or_default();
-        *total = total.saturating_add(bytes as u64);
+        Self(totals)
     }
-    memory
+
+    fn of(&self, pid: u32) -> Option<u64> {
+        self.0.get(&pid).copied().unwrap_or_else(|| {
+            // Only a readable process-memory snapshot establishes zero for an absent PID.
+            self.0.values().any(Option::is_some).then_some(0)
+        })
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct ProcessGpu {
     busy: BTreeMap<u32, f64>,
-    dedicated: Option<BTreeMap<u32, u64>>,
+    pub dedicated: ProcessMemory,
+    pub shared: ProcessMemory,
 }
 
 impl ProcessGpu {
-    pub fn from_sample(snapshot: &EngineSnapshot) -> Option<Self> {
-        // An engine instance exists for every GPU context, idle or not; a
-        // sample with none is not evidence that every process is idle.
-        if snapshot.adapters.is_empty() {
-            return None;
-        }
-        Some(Self {
-            busy: snapshot.processes.clone(),
-            dedicated: snapshot.process_memory.clone(),
-        })
+    pub fn busy(&self, pid: u32) -> Option<f32> {
+        (!self.busy.is_empty()).then(|| self.busy.get(&pid).copied().unwrap_or(0.0) as f32)
     }
 
-    /// (GPU %, dedicated bytes) for a live process. A process with no engine
-    /// instance has no GPU context in this window, so it is idle: 0 %.
-    pub fn of(&self, pid: u32) -> (f32, Option<u64>) {
-        let busy = self.busy.get(&pid).copied().unwrap_or(0.0) as f32;
-        let dedicated = self
-            .dedicated
-            .as_ref()
-            .map(|memory| memory.get(&pid).copied().unwrap_or(0));
-        (busy, dedicated)
+    pub fn memory(&self, pid: u32) -> (Option<u64>, Option<u64>) {
+        (self.dedicated.of(pid), self.shared.of(pid))
     }
 }
 
@@ -138,8 +136,7 @@ pub fn adapter_utilization<'a>(
 pub struct EngineSnapshot {
     pub adapters: BTreeMap<String, f64>,
     pub engines: BTreeMap<String, Vec<(String, f64)>>,
-    pub processes: BTreeMap<u32, f64>,
-    pub process_memory: Option<BTreeMap<u32, u64>>,
+    pub processes: ProcessGpu,
 }
 
 pub fn engine_snapshot<'a>(samples: impl IntoIterator<Item = (&'a str, f64)>) -> EngineSnapshot {
@@ -160,7 +157,10 @@ pub fn engine_snapshot<'a>(samples: impl IntoIterator<Item = (&'a str, f64)>) ->
         slot.1 += value;
     }
     let mut snapshot = EngineSnapshot {
-        processes,
+        processes: ProcessGpu {
+            busy: processes,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let mut by_type: BTreeMap<String, BTreeMap<String, f64>> = BTreeMap::new();
@@ -251,9 +251,9 @@ mod tests {
             snap.engines["luid:0:a"],
             vec![("3D".to_string(), 50.0), ("VideoDecode".to_string(), 4.0)]
         );
-        assert_eq!(snap.processes[&10], 20.0);
-        assert_eq!(snap.processes[&11], 50.0);
-        assert_eq!(snap.processes[&12], 2.0);
+        assert_eq!(snap.processes.busy[&10], 20.0);
+        assert_eq!(snap.processes.busy[&11], 50.0);
+        assert_eq!(snap.processes.busy[&12], 2.0);
         let samples = [
             ("pid_1_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 80.0),
             ("pid_2_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 70.0),
@@ -272,30 +272,33 @@ mod tests {
             ("pid_11_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 3.0),
             ("pid_12_luid_0x0_0xA_phys_0_eng_4_engtype_VideoDecode", 0.0),
         ]);
-        snap.process_memory = Some(process_memory([
-            ("pid_10_luid_0x0_0xA_phys_0", 1_073_741_824.0),
-            ("pid_10_luid_0x0_0xB_phys_0", 268_435_456.0),
-            ("pid_12_luid_0x0_0xA_phys_0", 0.0),
-            ("pid_13_luid_0x0_0xA", 9.0),
-        ]));
-        let gpu = ProcessGpu::from_sample(&snap).unwrap();
-        assert_eq!(gpu.of(10), (65.0, Some(1_342_177_280)));
-        assert_eq!(gpu.of(11), (3.0, Some(0)));
-        assert_eq!(gpu.of(12), (0.0, Some(0)));
-        assert_eq!(gpu.of(99), (0.0, Some(0)));
+        snap.processes.dedicated = ProcessMemory::from_samples([
+            ("pid_10_luid_0x0_0xA_phys_0", Some(1_073_741_824.0)),
+            ("pid_10_luid_0x0_0xB_phys_0", Some(268_435_456.0)),
+            ("pid_12_luid_0x0_0xA_phys_0", Some(0.0)),
+        ]);
+        let gpu = snap.processes;
+        assert_eq!(gpu.busy(10), Some(65.0));
+        assert_eq!(gpu.busy(99), Some(0.0));
+        assert_eq!(gpu.memory(10), (Some(1_342_177_280), None));
+        assert_eq!(gpu.memory(12), (Some(0), None));
+        assert_eq!(gpu.memory(99), (Some(0), None));
     }
 
     #[test]
-    fn no_reading_is_unknown_not_idle() {
-        assert_eq!(ProcessGpu::from_sample(&EngineSnapshot::default()), None);
-        assert_eq!(
-            ProcessGpu::from_sample(&engine_snapshot([("garbage", 5.0)])),
-            None
-        );
-        let snap = engine_snapshot([("pid_1_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 12.5)]);
-        let gpu = ProcessGpu::from_sample(&snap).unwrap();
-        assert_eq!(gpu.of(1), (12.5, None));
-        assert_eq!(gpu.of(2), (0.0, None));
+    fn shared_memory_survives_missing_engines_and_dedicated_memory() {
+        let gpu = ProcessGpu {
+            shared: ProcessMemory::from_samples([
+                ("pid_10_luid_0x0_0xA_phys_0", Some(4096.0)),
+                ("pid_10_luid_0x0_0xB_phys_0", None),
+                ("pid_11_luid_0x0_0xA_phys_0", Some(8192.0)),
+            ]),
+            ..Default::default()
+        };
+        assert_eq!(gpu.busy(11), None);
+        assert_eq!(gpu.memory(11), (None, Some(8192)));
+        assert_eq!(gpu.memory(10), (None, None));
+        assert_eq!(ProcessGpu::default().memory(10), (None, None));
     }
 
     #[test]
@@ -310,17 +313,20 @@ mod tests {
 
     #[test]
     fn memory_instances_parse_strictly() {
-        let memory = process_memory([
-            ("pid_7_luid_0x00000000_0x0000D1A6_phys_0", 2048.0),
+        let memory = ProcessMemory::from_samples([
+            ("pid_7_luid_0x00000000_0x0000D1A6_phys_0", Some(2048.0)),
             (
                 "pid_7_luid_0x00000000_0x0000D1A6_phys_0_eng_0_engtype_3D",
-                5.0,
+                Some(5.0),
             ),
-            ("pid_x_luid_0x0_0x1_phys_0", 1.0),
-            ("pid_8_luid_0x0_0x1_phys_0", f64::NAN),
-            ("pid_9_luid_0x0_0x1_phys_0", -1.0),
-            ("_Total", 1.0),
+            ("pid_x_luid_0x0_0x1_phys_0", Some(1.0)),
+            ("pid_8_luid_0x0_0x1_phys_0", Some(f64::NAN)),
+            ("pid_9_luid_0x0_0x1_phys_0", Some(-1.0)),
+            ("_Total", Some(1.0)),
         ]);
-        assert_eq!(memory, BTreeMap::from([(7, 2048)]));
+        assert_eq!(
+            memory.0,
+            BTreeMap::from([(7, Some(2048)), (8, None), (9, None)])
+        );
     }
 }

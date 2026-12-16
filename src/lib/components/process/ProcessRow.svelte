@@ -8,6 +8,7 @@
   import { t } from "$lib/i18n";
   import { statusLabel } from "$lib/utils/process-status";
   import { procRowOf } from "$lib/utils/process-menu.js";
+  import { rowValue } from "$lib/utils/process-tree.js";
   export let process: Process;
   export let columns: Column[];
   export let isPinned: boolean;
@@ -35,15 +36,18 @@
 <Table.Row
   data-pinned={isPinned}
   data-high-usage={isHighUsage}
-  data-process-row={process.pid}
-  tabindex={0}
+  data-process-row={tree?.summary ? undefined : process.pid}
+  data-app-row={tree?.summary ? process.pid : undefined}
+  tabindex={tree?.summary ? undefined : 0}
   oncontextmenu={(event) => {
+    if (tree?.summary) return;
     event.preventDefault();
     event.stopPropagation();
     window.getSelection()?.removeAllRanges();
     openMenu(event.clientX, event.clientY, event.currentTarget);
   }}
   onkeydown={(event) => {
+    if (tree?.summary) return;
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))
       return;
     const row = procRowOf(event.currentTarget) as HTMLElement | null;
@@ -52,7 +56,16 @@
     const rect = row.getBoundingClientRect();
     openMenu(rect.left + 12, rect.top + rect.height / 2, row);
   }}
-  >{#each columns.filter((c) => c.visible) as column (column.id)}<Table.Cell
+  >{#each columns.filter((c) => c.visible) as column (column.id)}
+    {@const value = tree ? rowValue(tree, column.id) : process[column.id]}
+    {@const partial = tree?.summary?.partial.has(column.id)}
+    {@const display =
+      value == null
+        ? "—"
+        : column.format
+          ? column.format(value, $t)
+          : String(value)}
+    <Table.Cell
       data-col={column.id}
       class={`${column.numeric ? "text-right font-mono text-xs" : ""} ${column.id === "name" ? "overflow-hidden pl-4" : ""} ${tree && column.id === "name" ? "tree-name" : ""}`}
       ><div
@@ -61,11 +74,22 @@
           : `max-w-72 truncate ${column.numeric ? "ml-auto" : ""}`}
         title={column.id === "name"
           ? undefined
-          : column.nullable && process[column.id] == null
-            ? $t("proc.noReading")
-            : column.format
-              ? column.format(process[column.id], $t)
-              : String(process[column.id] ?? "")}
+          : partial
+            ? $t(
+                column.id === "cpu_usage"
+                  ? "proc.familyCpuMissing"
+                  : "proc.partialReading",
+              )
+            : value == null
+              ? $t("proc.noReading")
+              : tree?.summary && column.id in tree.summary.values
+                ? $t(
+                    column.id === "memory_usage"
+                      ? "proc.familyRam"
+                      : "proc.appSum",
+                    { n: tree.childCount },
+                  )
+                : display}
       >
         {#if column.id === "name"}<div
             class="flex min-w-0 items-center gap-2"
@@ -94,32 +118,26 @@
               variant="link"
               class="h-auto min-w-0 shrink justify-start truncate p-0 text-left text-[13px] font-normal text-foreground"
               title={process.name}
-              onclick={() => onShowDetails(process)}
+              disabled={!!tree?.summary && expansionLocked}
+              onclick={() =>
+                tree?.summary
+                  ? onToggleExpand(tree.key)
+                  : onShowDetails(process)}
               ><span class="max-w-64 truncate">{process.name}</span></Button
-            >{#if tree && tree.familyProcessCount > 1}<Badge
+            >{#if tree && tree.childCount > 1}<Badge
                 variant="secondary"
                 class="px-1.5 text-[10px] font-normal"
-                title={$t("proc.familyCount", { n: tree.familyProcessCount })}
-                >{tree.familyProcessCount}</Badge
+                title={$t("proc.familyCount", { n: tree.childCount })}
+                >{tree.childCount}</Badge
               >{/if}{#if isPinned}<Pin
                 class="size-3 shrink-0 fill-primary/20 text-primary"
               />{/if}
           </div>
-        {:else if column.id === "cpu_usage"}{@const cpu = tree
-            ? tree.familyCpuUsage
-            : process.cpu_usage}<span
-            class={cpu != null && cpu > 50
+        {:else if value == null}<span class="text-muted-foreground">—</span>
+        {:else if column.id === "cpu_usage"}<span
+            class={Number(value) > 50
               ? "rounded bg-destructive/10 px-1.5 py-1 text-destructive"
-              : ""}
-            title={cpu == null
-              ? $t(tree ? "proc.familyCpuMissing" : "proc.noReading")
-              : tree
-                ? $t("proc.familyCpu", { n: tree.familyProcessCount })
-                : undefined}>{cpu == null ? "—" : `${cpu.toFixed(1)}%`}</span
-          >
-        {:else if tree && column.id === "memory_usage"}<span
-            title={$t("proc.familyRam")}
-            >{(tree.familyMemoryUsage / (1024 * 1024)).toFixed(1)} MB</span
+              : ""}>{display}</span
           >
         {:else if column.id === "status"}<span
             class="flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -132,24 +150,21 @@
                   : "var(--status-idle)"}
             ></span>{statusLabel(process.status, $t)}</span
           >
-        {:else if column.nullable && process[column.id] == null}<span
-            class="text-muted-foreground">—</span
-          >
-        {:else if column.format}{column.format(process[column.id], $t)}
+        {:else if column.format}{partial ? "? " : ""}{display}
         {:else}<span
             class={["pid", "ppid", "session_id"].includes(column.id)
               ? "font-mono text-xs text-muted-foreground"
               : column.id === "user"
                 ? "text-muted-foreground"
-                : ""}>{process[column.id] ?? "—"}</span
+                : ""}>{value ?? "—"}</span
           >{/if}
       </div></Table.Cell
     >{/each}<Table.Cell class="col-filler p-0" aria-hidden="true"
-  ></Table.Cell><ActionButtons
-    {process}
-    {isPinned}
-    {onTogglePin}
-    {onShowDetails}
-    {onKillProcess}
-  /></Table.Row
+  ></Table.Cell>{#if tree?.summary}<Table.Cell />{:else}<ActionButtons
+      {process}
+      {isPinned}
+      {onTogglePin}
+      {onShowDetails}
+      {onKillProcess}
+    />{/if}</Table.Row
 >
