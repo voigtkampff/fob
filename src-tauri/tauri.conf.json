@@ -24,7 +24,7 @@
   },
   "productName": "Fob",
   "mainBinaryName": "fob",
-  "version": "0.8.31",
+  "version": "0.8.32",
   "identifier": "com.hcb.fob",
   "plugins": {
     "os": {
