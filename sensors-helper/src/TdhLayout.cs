@@ -74,7 +74,9 @@ namespace WinperfSensors
             var lo = Marshal.ReadInt64(record, 24);
             var hi = Marshal.ReadInt64(record, 32);
             var id = (ushort)Marshal.ReadInt16(record, 40);
-            var version = (byte)(Marshal.ReadByte(record, 42) & 0x0F);
+            // EVENT_DESCRIPTOR.Version is a full UCHAR — masking it would
+            // collide versions that differ above bit 3 in the cache key.
+            var version = Marshal.ReadByte(record, 42);
             var key = new Key(lo, hi, id, version);
             TdhLayout layout;
             if (cache.TryGetValue(key, out layout)) return layout;

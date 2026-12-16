@@ -19,12 +19,15 @@ namespace WinperfSensors
     {
         public const ulong Win32kKeywords = 0x400000 | 0x800000 | 0x4000000; // MessagePump | MessagePumpInternalAndInput | PointerInput
 
-        // WM_KEYDOWN/UP 0x100-0x105 (incl. sys variants), WM_MOUSEFIRST..
-        // WM_MOUSELAST 0x200-0x20E (move, wheel, buttons, hwheel), and the
-        // pointer messages WM_POINTERUPDATE/DOWN/UP 0x245-0x247.
+        // WM_INPUT 0xFF is Raw Input — what 3D games actually read their
+        // devices through. WM_KEYDOWN/UP 0x100-0x105 (incl. sys variants),
+        // WM_MOUSEFIRST..WM_MOUSELAST 0x200-0x20E (move, wheel, buttons,
+        // hwheel), and the pointer messages WM_POINTERUPDATE/DOWN/UP
+        // 0x245-0x247.
         public static bool IsUserInput(uint message)
         {
-            return (message >= 0x0100 && message <= 0x0105)
+            return message == 0x00FF
+                || (message >= 0x0100 && message <= 0x0105)
                 || (message >= 0x0200 && message <= 0x020E)
                 || (message >= 0x0245 && message <= 0x0247);
         }

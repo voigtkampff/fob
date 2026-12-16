@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using WinperfSensors;
 
@@ -233,16 +234,37 @@ static class WireTests
             && (InputMessages.Win32kKeywords & 0x800000) != 0
             && (InputMessages.Win32kKeywords & 0x4000000) != 0,
             "game: Win32k keyword covers MessagePump, internal input and pointer input");
-        Check(InputMessages.IsUserInput(0x0100) && InputMessages.IsUserInput(0x0102)
+        Check(InputMessages.IsUserInput(0x00FF)
+            && InputMessages.IsUserInput(0x0100) && InputMessages.IsUserInput(0x0102)
             && InputMessages.IsUserInput(0x0104) && InputMessages.IsUserInput(0x0105)
             && InputMessages.IsUserInput(0x0200) && InputMessages.IsUserInput(0x0203)
             && InputMessages.IsUserInput(0x0207) && InputMessages.IsUserInput(0x020E)
             && InputMessages.IsUserInput(0x0245) && InputMessages.IsUserInput(0x0247),
-            "game: keyboard, mouse and pointer messages pass the filter");
+            "game: WM_INPUT (Raw Input), keyboard, mouse and pointer messages pass the filter");
         Check(!InputMessages.IsUserInput(0x0001) && !InputMessages.IsUserInput(0x000F)
             && !InputMessages.IsUserInput(0x0020) && !InputMessages.IsUserInput(0x0113)
-            && !InputMessages.IsUserInput(0x0312) && !InputMessages.IsUserInput(0x00FF),
+            && !InputMessages.IsUserInput(0x0312),
             "game: WM_CREATE / WM_PAINT / WM_SETCURSOR / WM_TIMER and friends are filtered out");
+        // Payload reads are bounds-checked against the record's
+        // UserDataLength: unknown (-1), past-the-end and missing-payload
+        // reads degrade to 0, never to a wrong value.
+        var rec = Marshal.AllocHGlobal(128);
+        var payload = Marshal.AllocHGlobal(64);
+        try
+        {
+            Marshal.WriteInt16(rec, 86, 64);       // UserDataLength
+            Marshal.WriteIntPtr(rec, 96, payload); // UserData
+            Marshal.WriteInt32(payload, 0, 42);
+            Marshal.WriteInt32(payload, 12, -7);
+            Check(EventPayload.ReadInt32(rec, 0) == 42 && EventPayload.ReadInt32(rec, 12) == -7
+                && EventPayload.ReadUInt32(rec, 0) == 42u,
+                "game: payload int/uint reads at the manifest offsets");
+            Check(EventPayload.ReadInt32(rec, -1) == 0, "game: unknown field offset (-1) reads 0");
+            Check(EventPayload.ReadInt32(rec, 61) == 0, "game: read past the payload length returns 0");
+            Marshal.WriteIntPtr(rec, 96, IntPtr.Zero);
+            Check(EventPayload.ReadInt32(rec, 0) == 0, "game: missing payload reads 0");
+        }
+        finally { Marshal.FreeHGlobal(rec); Marshal.FreeHGlobal(payload); }
         // Frame generation: the app submits 60 fps, the display flips at
         // 120 Hz because 266 (independent flip) is active and 386 confirms
         // it — the reported rate must include the generated frames.
@@ -380,6 +402,56 @@ static class WireTests
         var fr = flipPair.Report(200);
         Check(fr.Count == 1 && fr[0].InputMs.HasValue && Math.Abs(fr[0].InputMs.Value - 25) < 0.001,
             "game: in independent flip, input completes on the display flip, not the app present");
+        // A process no event ever associated with a monitor (no 184/251/266
+        // carrying its pid) still pairs its inputs on the display flips when
+        // exactly one monitor is in independent flip — the same fallback
+        // Measure uses for the flip upgrade.
+        var sole = new GameStats();
+        sole.Pulse(9, 0, GamePulse.Direct);
+        sole.Pulse(0, 100, GamePulse.IndependentFlip, monitor: 1);
+        sole.Pulse(9, 100, GamePulse.Input);
+        sole.Pulse(9, 110, GamePulse.Direct);               // app present: must NOT complete
+        sole.Pulse(9, 125, GamePulse.Flip386, monitor: 1); // display flip completes: delta 25
+        var sr = sole.Report(200);
+        Check(sr.Count == 1 && sr[0].InputMs.HasValue && Math.Abs(sr[0].InputMs.Value - 25) < 0.001,
+            "game: input pairs on display flips via the sole independent monitor without process association");
+        // Kernel/DPC-context flips arrive under pid 0 (or System 4): they are
+        // per-monitor statistics — they must upgrade the frame rate and must
+        // never create a process bucket for the raising pid.
+        foreach (var flip in new[] { GamePulse.Flip386, GamePulse.Flip259, GamePulse.Flip116 })
+        {
+            var kflips = new GameStats();
+            for (var i = 0; i < 120; i++)
+            {
+                var t = i * 8.33;
+                if (i % 2 == 0) kflips.Pulse(1234, t, GamePulse.Direct); // app: 60 fps
+                kflips.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+                var raiser = i % 2 == 0 ? 0u : 4u;
+                kflips.Pulse(raiser, t, flip, monitor: 1,
+                    layer: flip == GamePulse.Flip259 ? 2 : GameStats.NoLayer);
+            }
+            var kfr = kflips.Report(119 * 8.33);
+            Check(kfr.Count == 1 && kfr[0].Frames == 120
+                && kfr[0].Fps.HasValue && Math.Abs(kfr[0].Fps.Value - 120) < 1.0
+                && !kflips.HasProc(0) && !kflips.HasProc(4),
+                "game: pid-0/4 display flips upgrade the rate without a process bucket (" + flip + ")");
+        }
+        // Two flips 0.3 ms apart are the same VSync instant seen on two
+        // planes: merged into one frame. The debounce compares against the
+        // newest flip of the bucket, not the queue head (the oldest).
+        var merge = new GameStats();
+        for (var i = 0; i < 60; i++) merge.Pulse(7, i * 16.67, GamePulse.Direct);
+        for (var i = 0; i < 120; i++)
+        {
+            var t = i * 8.33;
+            merge.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            merge.Pulse(0, t, GamePulse.Flip386, monitor: 1);
+            if (i % 2 == 0) merge.Pulse(0, t + 0.3, GamePulse.Flip386, monitor: 1); // same instant: merge
+        }
+        var mr = merge.Report(119 * 8.33);
+        Check(mr.Count == 1 && mr[0].Frames == 120
+            && mr[0].Fps.HasValue && Math.Abs(mr[0].Fps.Value - 120) < 1.0,
+            "game: flips < 0.5 ms apart merge; the debounce uses the newest flip, not the queue head");
         // fob-game wire: invariant numbers, nulls, and the unavailable marker.
         Check(Wire.GameLine(1793612400000, new[] { new GameProc
             { Pid = 1234, Fps = 144.09, Low1 = 112.5, FrameMs = 6.94, InputMs = 19, Frames = 100 } })

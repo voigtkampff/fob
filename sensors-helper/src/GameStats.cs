@@ -30,7 +30,8 @@
 //  - IndependentFlip: DxgKrnl 266 — per-flip marker that a monitor is in
 //    independent (exclusive) flip; it also associates the raising process
 //    with that monitor. It is never a frame by itself.
-//  - Input: Win32k 63 (filtered to real user messages by GameTrace) / 234.
+//  - Input: Win32k 63 (filtered to real user messages by GameTrace) /
+//    234/235 (mouse APC, coalesced).
 //  - Device: Win32k 72, a hardware input read; it only refines the
 //    timestamp of a pending input, never stands on its own. csrss
 //    raises it under its own pid (or none), so it lives in one
@@ -141,6 +142,9 @@ namespace WinperfSensors
             // land in bucket 0; 259 lands in its LayerIndex bucket. Buckets are
             // never summed with each other or with the app streams.
             public readonly Dictionary<int, Queue<double>> Flips = new Dictionary<int, Queue<double>>();
+            // Newest flip timestamp per bucket — the merge debounce compares
+            // against this, never against the queue head (which is the oldest).
+            public readonly Dictionary<int, double> LastFlip = new Dictionary<int, double>();
             public double LastIndependent = None; // 266: exclusive flip is active
             public double Last386 = None, Last259 = None, Last116 = None;
 
@@ -186,6 +190,14 @@ namespace WinperfSensors
                     }
                     return;
                 }
+                if (kind == GamePulse.Flip386 || kind == GamePulse.Flip259 || kind == GamePulse.Flip116)
+                {
+                    // Display flips are per-monitor statistics, raised from
+                    // kernel or DPC context under pid 0/4 as often as under the
+                    // game: they never create a process bucket.
+                    FlipPulse(kind, monitor, layer, doNotFlip, ms);
+                    return;
+                }
                 Proc p;
                 if (!procs.TryGetValue(pid, out p))
                 {
@@ -215,11 +227,6 @@ namespace WinperfSensors
                         Frame(p.Blt, ref p.LastBlt, ms, BlitMinGapMs);
                         CompleteFor(p, ms);
                         break;
-                    case GamePulse.Flip386:
-                    case GamePulse.Flip259:
-                    case GamePulse.Flip116:
-                        FlipPulse(p, kind, monitor, layer, doNotFlip, ms);
-                        break;
                     case GamePulse.Input:
                         Input(p, ms);
                         break;
@@ -229,7 +236,7 @@ namespace WinperfSensors
 
         static Queue<double> LastHistQueue(Proc p) => p.Hist215.Count > 0 ? p.Hist215 : p.Hist171;
 
-        void FlipPulse(Proc p, GamePulse kind, int monitor, int layer, bool doNotFlip, double ms)
+        void FlipPulse(GamePulse kind, int monitor, int layer, bool doNotFlip, double ms)
         {
             if (monitor == NoMonitor) return; // payload carried no VidPnSourceId
             var mon = GetMonitor(monitor);
@@ -249,16 +256,34 @@ namespace WinperfSensors
             else if (kind == GamePulse.Flip259) mon.Last259 = ms;
             else mon.Last116 = ms;
             var bucket = kind == GamePulse.Flip259 && layer != NoLayer ? layer : 0;
-            Queue<double> q;
-            if (!mon.Flips.TryGetValue(bucket, out q)) { q = new Queue<double>(); mon.Flips[bucket] = q; }
             // Merge: several flips of the same VSync instant (multi-plane) are
             // one frame; genuine 2000 fps flips are 0.5 ms apart and survive.
-            if (q.Count > 0 && ms - q.Peek() < FlipMergeMs) return;
+            // Compared against the newest flip of the bucket — the queue head
+            // is the oldest timestamp, up to 5 s back.
+            double lastFlip;
+            if (mon.LastFlip.TryGetValue(bucket, out lastFlip) && ms - lastFlip < FlipMergeMs) return;
+            mon.LastFlip[bucket] = ms;
+            Queue<double> q;
+            if (!mon.Flips.TryGetValue(bucket, out q)) { q = new Queue<double>(); mon.Flips[bucket] = q; }
             q.Enqueue(ms);
             while (q.Count > LowMaxFrames) q.Dequeue();
             var cutoff = ms - LowWindowMs;
             while (q.Count > 0 && q.Peek() < cutoff) q.Dequeue();
             CompleteMonitorInputs(mon, ms);
+        }
+
+        /// The monitor a process's numbers are measured against: the one it
+        /// presents to, or — when no event carried its pid — the sole monitor
+        /// in independent flip. One helper so Measure, CompleteFor and
+        /// CompleteMonitorInputs never disagree about which monitor a process
+        /// belongs to.
+        int ResolveMonitor(Proc p, double ms) =>
+            p.Monitor != NoMonitor ? p.Monitor : SoleIndependentMonitor(ms);
+
+        /// Test hook: flips and markers must never create a process bucket.
+        internal bool HasProc(uint pid)
+        {
+            lock (gate) return procs.ContainsKey(pid);
         }
 
         Monitor GetMonitor(int id)
@@ -306,7 +331,8 @@ namespace WinperfSensors
         /// in independent flip, where the actual display flips complete it.
         void CompleteFor(Proc p, double ms)
         {
-            if (p.Monitor != NoMonitor && monitors.TryGetValue(p.Monitor, out var mon) &&
+            var monId = ResolveMonitor(p, ms);
+            if (monId != NoMonitor && monitors.TryGetValue(monId, out var mon) &&
                 ms - mon.LastIndependent <= FlipActiveMs)
                 return;
             Complete(p, ms);
@@ -317,7 +343,7 @@ namespace WinperfSensors
             foreach (var kv in procs)
             {
                 var p = kv.Value;
-                if (p.Monitor == mon.Id && p.Pending != None) Complete(p, ms);
+                if (ResolveMonitor(p, ms) == mon.Id && p.Pending != None) Complete(p, ms);
             }
         }
 
@@ -433,7 +459,7 @@ namespace WinperfSensors
             // AFMF, ...). Only while the process's monitor is in independent
             // flip (266 within FlipActiveMs): otherwise a windowed game on a
             // high-Hz desktop would report the desktop's flip rate.
-            var monId = p.Monitor != NoMonitor ? p.Monitor : SoleIndependentMonitor(nowMs);
+            var monId = ResolveMonitor(p, nowMs);
             if (monId != NoMonitor && monitors.TryGetValue(monId, out var mon) &&
                 nowMs - mon.LastIndependent <= FlipActiveMs && g.Fps.HasValue)
             {

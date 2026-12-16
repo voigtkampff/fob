@@ -31,9 +31,9 @@ namespace WinperfSensors
         //        116 legacy, only while both are quiet)
         //  - Microsoft-Windows-Win32k, keyword 0x4C00000 (MessagePump |
         //        MessagePumpInternalAndInput | PointerInput): 63 retrieve
-        //        (filtered to real user messages), 234 mouse APC, 72 input
-        //        device read. Event 88 is not used: it fires for the same
-        //        pump traffic with no extra signal.
+        //        (filtered to real user messages), 234/235 mouse APC
+        //        (coalesced input), 72 input device read. Event 88 is not
+        //        used: it fires for the same pump traffic with no extra signal.
         // Event versions below were confirmed against live manifests with
         // TdhGetManifestEventInformation; TDH resolves payloads by the
         // record's own descriptor, so a version mismatch degrades to
@@ -110,7 +110,7 @@ namespace WinperfSensors
         // event at all" on a real machine, where the unit tests cannot go.
         long cDxgi, cD3d9, cKrnl, cHist215, cHist171, cBlit;
         long cIndFlip, cFlip386, cFlip386Skip, cFlip259, cFlip116;
-        long cW63, cW63Drop, cW234, cW72;
+        long cW63, cW63Drop, cW234, cW235, cW72;
 
         // One monotonic ms clock for the whole process (QPC-based, ClientContext 1),
         // so a session restart does not rewind the stats windows. Initialised in
@@ -185,7 +185,8 @@ namespace WinperfSensors
             Interlocked.Exchange(ref cFlip386Skip, 0); Interlocked.Exchange(ref cFlip259, 0);
             Interlocked.Exchange(ref cFlip116, 0);
             Interlocked.Exchange(ref cW63, 0); Interlocked.Exchange(ref cW63Drop, 0);
-            Interlocked.Exchange(ref cW234, 0); Interlocked.Exchange(ref cW72, 0);
+            Interlocked.Exchange(ref cW234, 0); Interlocked.Exchange(ref cW235, 0);
+            Interlocked.Exchange(ref cW72, 0);
             var props = NewProperties();
             try
             {
@@ -270,7 +271,12 @@ namespace WinperfSensors
             else if (lo == DxgKrnlLo && hi == DxgKrnlHi)
             {
                 var layout = TdhLayout.Get(record, DxgKrnl);
-                monitor = layout.VidPnSourceId;
+                // The manifest gives field offsets, not values: read the
+                // payload at the offset. A failed query (offset -1) leaves
+                // the monitor unattributed rather than guessing one.
+                monitor = layout.VidPnSourceId >= 0
+                    ? EventPayload.ReadInt32(record, layout.VidPnSourceId)
+                    : GameStats.NoMonitor;
                 switch (id)
                 {
                     case 184:
@@ -295,17 +301,23 @@ namespace WinperfSensors
                         Interlocked.Increment(ref cIndFlip);
                         break;
                     case 386:
-                        doNotFlip = PayloadInt32(record, layout.FlipDoNotFlip) != 0;
+                        doNotFlip = EventPayload.ReadInt32(record, layout.FlipDoNotFlip) != 0;
                         kind = GamePulse.Flip386;
                         if (doNotFlip) Interlocked.Increment(ref cFlip386Skip);
                         else Interlocked.Increment(ref cFlip386);
                         break;
                     case 259:
-                        layer = PayloadInt32(record, layout.LayerIndex);
+                        layer = layout.LayerIndex >= 0
+                            ? EventPayload.ReadInt32(record, layout.LayerIndex)
+                            : GameStats.NoLayer;
                         kind = GamePulse.Flip259;
                         Interlocked.Increment(ref cFlip259);
                         break;
                     case 116:
+                        // Legacy MMIOFlip: an old manifest without
+                        // VidPnSourceId would leave the flip unattributed and
+                        // dropped; assume the primary display.
+                        if (monitor == GameStats.NoMonitor) monitor = 0;
                         kind = GamePulse.Flip116;
                         Interlocked.Increment(ref cFlip116);
                         break;
@@ -325,10 +337,13 @@ namespace WinperfSensors
                     stats.Pulse(pid, ms, GamePulse.Device);
                     return;
                 }
-                if (id == 234)
+                if (id == 234 || id == 235)
                 {
+                    // Mouse input APC, 235 the coalesced variant: the input
+                    // reached the queue; the game's pump delivers it as 63.
                     kind = GamePulse.Input;
-                    Interlocked.Increment(ref cW234);
+                    if (id == 234) Interlocked.Increment(ref cW234);
+                    else Interlocked.Increment(ref cW235);
                 }
                 else if (id == 63)
                 {
@@ -339,7 +354,7 @@ namespace WinperfSensors
                     // If the manifest query failed (offset -1), nothing is
                     // filtered: the old behaviour, better than none.
                     var layout = TdhLayout.Get(record, Win32k);
-                    if (layout.Message >= 0 && !InputMessages.IsUserInput(PayloadUInt32(record, layout.Message)))
+                    if (layout.Message >= 0 && !InputMessages.IsUserInput(EventPayload.ReadUInt32(record, layout.Message)))
                     {
                         Interlocked.Increment(ref cW63Drop);
                         return;
@@ -351,26 +366,15 @@ namespace WinperfSensors
             }
             else return;
             // 266 may be raised by System (pid 0/4): it still marks its
-            // monitor, so it is passed through. Every other kind with pid 0
-            // is a System/DPC event and carries no game.
-            if (pid == 0 && kind != GamePulse.IndependentFlip) return;
+            // monitor, so it is passed through. Display flips (386/259/116)
+            // are per-monitor statistics raised from kernel or DPC context
+            // under pid 0/4 as often as under the game — passed through too,
+            // and GameStats buckets them without a process. Every other kind
+            // with pid 0 is a System event and carries no game.
+            if (pid == 0 && kind != GamePulse.IndependentFlip
+                && kind != GamePulse.Flip386 && kind != GamePulse.Flip259 && kind != GamePulse.Flip116) return;
             stats.Pulse(pid, ms, kind, monitor, layer, doNotFlip);
         }
-
-        // Payload field read from the record's UserData (pointer at 96,
-        // length at 86 on x64). Bounds-checked against the real payload
-        // length; a missing or out-of-range field reads as 0.
-        static int PayloadInt32(IntPtr record, int offset)
-        {
-            if (offset < 0) return 0;
-            var len = (ushort)Marshal.ReadInt16(record, 86);
-            if (len < offset + 4) return 0;
-            var data = Marshal.ReadIntPtr(record, 96);
-            if (data == IntPtr.Zero) return 0;
-            return Marshal.ReadInt32(data, offset);
-        }
-
-        static uint PayloadUInt32(IntPtr record, int offset) => unchecked((uint)PayloadInt32(record, offset));
 
         /// One line for the diagnostics log: which events arrived and which
         /// frame source the busiest process ended up on.
@@ -390,6 +394,7 @@ namespace WinperfSensors
                 " w63=" + Volatile.Read(ref cW63) +
                 " w63drop=" + Volatile.Read(ref cW63Drop) +
                 " w234=" + Volatile.Read(ref cW234) +
+                " w235=" + Volatile.Read(ref cW235) +
                 " w72=" + Volatile.Read(ref cW72) +
                 " top=" + stats.TopSource();
         }
