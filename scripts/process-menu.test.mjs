@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import {
   locateOutcome,
   menuPlacement,
@@ -330,4 +331,42 @@ test("a failed reveal keeps the menu open and says so in the item", async () => 
       .map((other) => other.id),
     ["location"],
   );
+});
+
+// The multi-process app row is a real process row: it owns the actions
+// column, the details entry and the row menu. PR #67 once suppressed all
+// three for summary rows; this is the regression guard for that shape.
+const processRowSrc = readFileSync(
+  new URL("../src/lib/components/process/ProcessRow.svelte", import.meta.url),
+  "utf8",
+);
+
+test("the app summary row stays a process row with full actions", () => {
+  assert.match(
+    processRowSrc,
+    /data-process-row=\{process\.pid\}/,
+    "every row, summary included, carries data-process-row so procRowOf finds it",
+  );
+  assert.match(processRowSrc, /tabindex=\{0\}/, "every row is a tab stop");
+  assert.doesNotMatch(
+    processRowSrc,
+    /if \(tree\?\.summary\) return;/,
+    "no row handler bails out on summary rows",
+  );
+  assert.doesNotMatch(
+    processRowSrc,
+    /disabled=\{!!tree\?\.summary/,
+    "the name button is never disabled by the summary state",
+  );
+  assert.match(
+    processRowSrc,
+    /onclick=\{\(\) => onShowDetails\(process\)\}/,
+    "the name opens details on every row",
+  );
+  assert.doesNotMatch(
+    processRowSrc,
+    /\{#if tree\?\.summary\}<Table\.Cell \/>/,
+    "the actions column is not replaced by an empty cell on summary rows",
+  );
+  assert.match(processRowSrc, /<ActionButtons/);
 });
