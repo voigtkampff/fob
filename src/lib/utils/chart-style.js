@@ -2,6 +2,7 @@
 export const SERIES_COLOR = {
   cpu: "var(--chart-1)",
   gpu: "var(--chart-2)",
+  gpu_memory: "var(--chart-3)",
   memory: "var(--chart-3)",
   cpu_temp: "var(--chart-1)",
   gpu_temp: "var(--chart-2)",
@@ -10,7 +11,7 @@ export const SERIES_COLOR = {
   disk_read: "var(--chart-4)",
   disk_write: "var(--chart-2)",
 };
-export const DASHED = new Set(["sent", "disk_write"]);
+export const DASHED = new Set(["sent", "disk_write", "gpu_memory"]);
 export const STROKE_WIDTH = 1.5;
 export const FILL_TOP = 0.32;
 export const FILL_BOTTOM = 0.01;

@@ -671,8 +671,12 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     "each run of the line closes to the baseline",
   );
   assert.equal(SERIES_COLOR.received, "var(--chart-1)");
+  assert.equal(SERIES_COLOR.gpu_memory, "var(--chart-3)");
   assert.ok(
-    DASHED.has("sent") && DASHED.has("disk_write") && !DASHED.has("received"),
+    DASHED.has("sent") &&
+      DASHED.has("disk_write") &&
+      DASHED.has("gpu_memory") &&
+      !DASHED.has("received"),
   );
   for (const p of [
     "lib/components/stats/ResourceTrend.svelte",
@@ -689,6 +693,37 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
       `${p}: no chart colour of its own`,
     );
   }
+  // Dedicated GPU memory rides along with the GPU curve wherever the GPU
+  // history is drawn, so each of those components reads gpu_memories. The
+  // curve plots the percent; the hover and keyboard readouts show used bytes.
+  for (const p of [
+    "lib/components/stats/ResourceTrend.svelte",
+    "lib/components/dashboard/Dashboard.svelte",
+    "lib/components/dashboard/CardDetail.svelte",
+  ]) {
+    const s = src(p);
+    assert.ok(s.includes("gpu_memories"), `${p} overlays the VRAM curve`);
+    assert.ok(s.includes("formatBytes"), `${p} reads VRAM in bytes`);
+  }
+  assert.ok(
+    src("lib/components/stats/ResourceTrend.svelte").includes(
+      "gpu_memory_used",
+    ),
+    "ResourceTrend flattens the used bytes for the readout",
+  );
+  const cursor = src("lib/components/charts/ChartCursor.svelte");
+  assert.ok(
+    cursor.includes("format?:") &&
+      cursor.includes("line.format(v, hit.sample)"),
+    "ChartCursor lets a line format its own readout",
+  );
+  assert.ok(
+    !src("lib/components/OverlayBar.svelte").includes("secondary") &&
+      !src("lib/utils/overlay.js").includes("secondary"),
+    "the status bar GPU curve stays a single line",
+  );
+  const { zh } = await import("../src/lib/i18n/strings.js");
+  assert.equal(zh["stats.gpuMemory"], "显存");
   assert.ok(
     !/@media[^{]*\{\s*\.resource-grid/.test(src("app.css")),
     "the Processes cards keep one spacing at every window width",

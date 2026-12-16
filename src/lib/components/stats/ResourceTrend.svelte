@@ -26,6 +26,7 @@
     | "received"
     | "sent"
     | "gpu"
+    | "gpu_memory"
     | "cpu_temp"
     | "gpu_temp"
     | "disk_read"
@@ -50,11 +51,19 @@
     unavailable?: boolean;
   } = $props();
   const history = $derived(
-    rawHistory.map((p) => ({ ...p, gpu: p.gpus?.[gpuId] ?? null })),
+    rawHistory.map((p) => ({
+      ...p,
+      gpu: p.gpus?.[gpuId] ?? null,
+      gpu_memory: p.gpu_memories?.[gpuId]?.percent ?? null,
+      gpu_memory_used: p.gpu_memories?.[gpuId]?.used ?? null,
+    })),
   );
   let selectedStamp = $state<number | null>(null);
   let keyboard = $state(false);
   const isRate = $derived(metric === "network" || metric === "disk");
+  const hasGpuMemory = $derived(
+    metric === "gpu" && history.some((p) => p.gpu_memory != null),
+  );
   const series = $derived(
     metric === "disk"
       ? [
@@ -95,18 +104,24 @@
                 color: SERIES_COLOR.gpu_temp,
               },
             ]
-          : [
-              {
-                key: metric as Key,
-                label:
-                  metric === "cpu"
-                    ? "CPU"
-                    : metric === "gpu"
-                      ? "GPU"
-                      : $t("stats.ramUsed"),
-                color: SERIES_COLOR[metric],
-              },
-            ],
+          : metric === "gpu"
+            ? hasGpuMemory
+              ? [
+                  { key: "gpu" as Key, label: "GPU", color: SERIES_COLOR.gpu },
+                  {
+                    key: "gpu_memory" as Key,
+                    label: $t("stats.gpuMemory"),
+                    color: SERIES_COLOR.gpu_memory,
+                  },
+                ]
+              : [{ key: "gpu" as Key, label: "GPU", color: SERIES_COLOR.gpu }]
+            : [
+                {
+                  key: metric as Key,
+                  label: metric === "cpu" ? "CPU" : $t("stats.ramUsed"),
+                  color: SERIES_COLOR[metric],
+                },
+              ],
   );
   const config = $derived(
     Object.fromEntries(
@@ -148,7 +163,17 @@
           : `${n.toFixed(1)}%`;
   const describe = (p: ResourceSample | undefined) =>
     p
-      ? `${time(p.timestamp)} · ${series.map((s) => `${s.label} ${value(p[s.key] ?? null)}`).join(" · ")}`
+      ? `${time(p.timestamp)} · ${series
+          .map((s) =>
+            s.key === "gpu_memory"
+              ? `${s.label} ${
+                  p.gpu_memory_used != null
+                    ? formatBytes(p.gpu_memory_used)
+                    : $t("common.na")
+                }`
+              : `${s.label} ${value(p[s.key] ?? null)}`,
+          )
+          .join(" · ")}`
       : $t("trend.collecting");
   const caption = $derived(
     selectedStamp !== null
@@ -212,12 +237,21 @@
     lines={series.map((s) => ({
       pick: (p: ResourceSample) => p[s.key] ?? null,
       color: s.color,
+      format:
+        s.key === "gpu_memory"
+          ? (_n: number, p: ResourceSample) =>
+              p.gpu_memory_used != null
+                ? formatBytes(p.gpu_memory_used)
+                : $t("chart.noReading")
+          : undefined,
       label:
         metric === "network"
           ? s.key === "received"
             ? "↓"
             : "↑"
-          : metric === "temp" || metric === "disk"
+          : metric === "temp" ||
+              metric === "disk" ||
+              (metric === "gpu" && series.length > 1)
             ? s.label
             : undefined,
     }))}
