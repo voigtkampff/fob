@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.31
+
+### 中文
+
+- 修复开启帧生成（DLSS/FSR/XeSS 帧生成、NVIDIA Smooth Motion、AFMF）时游戏区块少报帧率、1% Low 帧与帧延迟的问题：传感器助手（fob-sensors 0.8.8）改用三路独立帧流，结合 DxgKrnl 硬件显示翻转与 IndependentFlip 判定，把生成帧计入读数；未开帧生成和小窗口模式下读数保持准确，仍为只读 ETW，不注入游戏进程、不挂钩图形接口。
+- 修复状态栏游戏操作延迟长期显示「—」的问题：补齐 Win32k 的 MessagePump 关键字与 WM_INPUT（Raw Input）消息过滤，修复高回报率鼠标复用旧硬件读数，并对齐硬件翻转完成时机；助手日志新增低频 `game diag:` 诊断行。
+
+### English
+
+- Fix the game block under-reporting FPS, 1% Low frames and frame latency when frame generation (DLSS/FSR/XeSS FG, NVIDIA Smooth Motion, AFMF) is on: the sensor helper (fob-sensors 0.8.8) now keeps three independent frame streams and combines DxgKrnl hardware display flips with IndependentFlip detection so generated frames count. Readings stay accurate with frame generation off and in small-window mode; still read-only ETW with no injection into the game process and no graphics-API hooks.
+- Fix the status bar showing "—" for game input latency: add the Win32k MessagePump keywords and filter WM_INPUT (Raw Input) messages, stop reusing stale hardware readings for high-polling-rate mice, and align with hardware flip completion timing. The helper log gains a low-frequency `game diag:` line.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.8.30
 
 ### 中文
