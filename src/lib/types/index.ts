@@ -94,7 +94,9 @@ export interface ResourceSample {
   received: number | null;
   sent: number | null;
   gpus: Record<string, number | null>;
+  gpu_memories?: Record<string, number | null>;
   gpu?: number | null;
+  gpu_memory?: number | null;
   cpu_temp?: number | null;
   gpu_temp?: number | null;
   disk_read?: number | null;

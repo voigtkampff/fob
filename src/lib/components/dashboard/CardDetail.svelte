@@ -151,6 +151,8 @@
   const pct = (part: number, total: number) =>
     total > 0 ? Math.min(100, Math.max(0, (part / total) * 100)) : 0;
   const gpuPick = (id: string) => (s: ResourceSample) => s.gpus?.[id] ?? null;
+  const gpuMemoryPick = (id: string) => (s: ResourceSample) =>
+    s.gpu_memories?.[id] ?? null;
   const rate = (v: number | null | undefined) => {
     const r = formatRate(v);
     return `${r.value} ${r.unit}`.trim();
@@ -237,13 +239,25 @@
     </div>
   {:else if kind === "gpu"}
     {#each gpus as g (g.id)}
+      {@const hasGpuMemory = history.some(
+        (s) => gpuMemoryPick(g.id)(s) != null,
+      )}
       <div class="panel">
         {@render detailHead(g.name, gpuSpecs(g), g.utilization)}
         <ChartCursor
           {history}
           max={100}
           format={pct1}
-          lines={[{ pick: gpuPick(g.id), color: SERIES_COLOR.gpu }]}
+          lines={hasGpuMemory
+            ? [
+                { pick: gpuPick(g.id), color: SERIES_COLOR.gpu, label: "GPU" },
+                {
+                  pick: gpuMemoryPick(g.id),
+                  color: SERIES_COLOR.gpu_memory,
+                  label: $t("stats.gpuMemory"),
+                },
+              ]
+            : [{ pick: gpuPick(g.id), color: SERIES_COLOR.gpu }]}
         >
           <Spark
             class="graph"
@@ -251,7 +265,12 @@
             width={W}
             height={H}
             max={100}
-            lines={[{ key: "gpu", pick: gpuPick(g.id) }]}
+            lines={hasGpuMemory
+              ? [
+                  { key: "gpu", pick: gpuPick(g.id) },
+                  { key: "gpu_memory", pick: gpuMemoryPick(g.id) },
+                ]
+              : [{ key: "gpu", pick: gpuPick(g.id) }]}
           />
         </ChartCursor>
         {#each g.engines ?? [] as [engine, load]}

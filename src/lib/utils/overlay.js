@@ -331,7 +331,8 @@ export function overlayTheme(saved, main, themes) {
 }
 
 /** The few colours the bar draws with, from a theme's tokens
- * (utils/theme-tokens.js): background, text, accent label, edge, chart.
+ * (utils/theme-tokens.js): background, text, accent label, edge, chart and
+ * the second chart colour (dedicated GPU memory, dashed).
  * @param {Record<string, string>} tokens */
 export function overlayColors(tokens) {
   return {
@@ -340,6 +341,7 @@ export function overlayColors(tokens) {
     "--ob-accent": tokens.primary,
     "--ob-border": tokens.border,
     "--ob-chart": tokens["chart-1"] ?? tokens.primary,
+    "--ob-chart-2": tokens["chart-3"] ?? tokens["chart-2"] ?? tokens.primary,
   };
 }
 
@@ -569,7 +571,8 @@ export function cells(
 }
 
 /**
- * @type {Record<MetricId, { pick: (s: any) => number | null, max: number | null } | null>} */
+ * @type {Record<MetricId, { pick: (s: any) => number | null,
+ *   secondary?: (s: any) => number | null, max: number | null } | null>} */
 const SERIES = {
   cpu: { pick: (s) => s.cpu ?? null, max: 100 },
   cpuTemp: { pick: (s) => s.cpu_temp ?? null, max: 100 },
@@ -579,6 +582,12 @@ const SERIES = {
   gpu: {
     pick: (s) => {
       const v = Object.values(s.gpus ?? {}).filter(
+        (n) => typeof n === "number",
+      );
+      return v.length ? Math.max(.../** @type {number[]} */ (v)) : null;
+    },
+    secondary: (s) => {
+      const v = Object.values(s.gpu_memories ?? {}).filter(
         (n) => typeof n === "number",
       );
       return v.length ? Math.max(.../** @type {number[]} */ (v)) : null;
@@ -616,5 +625,7 @@ export function chartFor(id, history) {
   if (!s) return null;
   const max =
     s.max ?? Math.max(1024, ...(history ?? []).map((x) => s.pick(x) ?? 0));
-  return { pick: s.pick, max };
+  return s.secondary
+    ? { pick: s.pick, secondary: s.secondary, max }
+    : { pick: s.pick, max };
 }

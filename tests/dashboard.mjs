@@ -671,8 +671,12 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     "each run of the line closes to the baseline",
   );
   assert.equal(SERIES_COLOR.received, "var(--chart-1)");
+  assert.equal(SERIES_COLOR.gpu_memory, "var(--chart-3)");
   assert.ok(
-    DASHED.has("sent") && DASHED.has("disk_write") && !DASHED.has("received"),
+    DASHED.has("sent") &&
+      DASHED.has("disk_write") &&
+      DASHED.has("gpu_memory") &&
+      !DASHED.has("received"),
   );
   for (const p of [
     "lib/components/stats/ResourceTrend.svelte",
@@ -688,6 +692,15 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
       !/var\(--(peach|yellow|blue|green)\)"/.test(s),
       `${p}: no chart colour of its own`,
     );
+  }
+  // Dedicated GPU memory rides along with the GPU curve wherever the GPU
+  // history is drawn, so each of those components reads gpu_memories.
+  for (const [p, needle] of [
+    ["lib/components/stats/ResourceTrend.svelte", "gpu_memories"],
+    ["lib/components/dashboard/Dashboard.svelte", "gpu_memories"],
+    ["lib/components/dashboard/CardDetail.svelte", "gpu_memories"],
+  ]) {
+    assert.ok(src(p).includes(needle), `${p} overlays the VRAM curve`);
   }
   assert.ok(
     !/@media[^{]*\{\s*\.resource-grid/.test(src("app.css")),

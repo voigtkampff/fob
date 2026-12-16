@@ -129,6 +129,9 @@
   $: gpuId = gpus.find((g) => g.name === gpu.name)?.id;
   $: pickGpu = (s: ResourceSample) =>
     gpuId ? (s.gpus?.[gpuId] ?? null) : null;
+  $: pickGpuMemory = (s: ResourceSample) =>
+    gpuId ? (s.gpu_memories?.[gpuId] ?? null) : null;
+  $: hasGpuMemory = history.some((s) => pickGpuMemory(s) != null);
   $: netMax = chartMax([series(history, "received"), series(history, "sent")]);
   const rateText = (v: number) => {
     const r = formatRate(v);
@@ -303,7 +306,16 @@
               {history}
               max={100}
               format={pct1}
-              lines={[{ pick: pickGpu, color: SERIES_COLOR.gpu }]}
+              lines={hasGpuMemory
+                ? [
+                    { pick: pickGpu, color: SERIES_COLOR.gpu, label: "GPU" },
+                    {
+                      pick: pickGpuMemory,
+                      color: SERIES_COLOR.gpu_memory,
+                      label: $t("stats.gpuMemory"),
+                    },
+                  ]
+                : [{ pick: pickGpu, color: SERIES_COLOR.gpu }]}
             >
               <Spark
                 class="spark"
@@ -311,7 +323,12 @@
                 width={W}
                 height={H}
                 max={100}
-                lines={[{ key: "gpu", pick: pickGpu }]}
+                lines={hasGpuMemory
+                  ? [
+                      { key: "gpu", pick: pickGpu },
+                      { key: "gpu_memory", pick: pickGpuMemory },
+                    ]
+                  : [{ key: "gpu", pick: pickGpu }]}
               />
             </ChartCursor>
             <div class="foot">

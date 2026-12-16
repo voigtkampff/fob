@@ -667,12 +667,31 @@ assert.equal(dropSlot(10, [{ top: 0, bottom: 20 }]), 1);
 // Charts: usage and the single readings that had one scale; power, voltage
 // and frequency have no curve at all.
 const hist = [
-  { timestamp: 1, cpu: 10, gpus: { a: 20, b: 70 }, received: 3000, sent: 1000 },
-  { timestamp: 2, cpu: null, gpus: {}, received: null, sent: null },
+  {
+    timestamp: 1,
+    cpu: 10,
+    gpus: { a: 20, b: 70 },
+    gpu_memories: { a: 40, b: 60 },
+    received: 3000,
+    sent: 1000,
+  },
+  {
+    timestamp: 2,
+    cpu: null,
+    gpus: {},
+    gpu_memories: {},
+    received: null,
+    sent: null,
+  },
 ];
 assert.equal(chartFor("cpu", hist).max, 100);
 assert.equal(chartFor("gpu", hist).pick(hist[0]), 70);
 assert.equal(chartFor("gpu", hist).pick(hist[1]), null);
+// The GPU curve gains a dashed second line: the largest dedicated VRAM
+// percent, null when no card reports one.
+assert.equal(chartFor("gpu", hist).secondary(hist[0]), 60);
+assert.equal(chartFor("gpu", hist).secondary(hist[1]), null);
+assert.equal(chartFor("cpu", hist).secondary, undefined);
 assert.equal(chartFor("net", hist).max, 4000);
 assert.equal(chartFor("net", hist).pick(hist[1]), null);
 assert.equal(chartFor("disk", []).max, 1024);
@@ -710,6 +729,7 @@ assert.deepEqual(
     primary: "#0af",
     border: "#333",
     "chart-1": "#f0a",
+    "chart-3": "#0c6",
   }),
   {
     "--ob-bg": "#000",
@@ -717,6 +737,7 @@ assert.deepEqual(
     "--ob-accent": "#0af",
     "--ob-border": "#333",
     "--ob-chart": "#f0a",
+    "--ob-chart-2": "#0c6",
   },
 );
 // Pointer drag: slot from the pointer's y over the shown rows' boxes.

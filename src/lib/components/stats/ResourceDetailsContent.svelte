@@ -394,7 +394,12 @@
       {#snippet chart()}{@render trend(
           "gpu",
           $t("stats.gpuUtilOf", { name: device.name }),
-          device.utilization === null,
+          device.utilization === null &&
+            !(
+              device.memory_kind === "dedicated" &&
+              device.memory_used != null &&
+              (device.memory_total ?? 0) > 0
+            ),
         )}{/snippet}
       {#snippet detail()}<DetailSection title={$t("rd.gpu.engines")}>
           {#if device.memory_used != null && device.memory_total}{@render row(

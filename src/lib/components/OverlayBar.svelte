@@ -180,7 +180,16 @@
                       height: CH,
                       max: chart.max,
                     })}
-                  /></svg
+                  />{#if chart.secondary}
+                    {@const secondaryPath = sparklinePath(
+                      history,
+                      chart.secondary,
+                      { width: CW, height: CH, max: chart.max },
+                    )}
+                    {#if secondaryPath}<path
+                        class="secondary"
+                        d={secondaryPath}
+                      />{/if}{/if}</svg
                 >{/if}</span
             >{/if}
           {#if throttle && cell.throttleAfter}
@@ -347,6 +356,10 @@
     stroke: var(--ob-chart);
     stroke-width: 1.25;
     vector-effect: non-scaling-stroke;
+  }
+  .chart path.secondary {
+    stroke: var(--ob-chart-2);
+    stroke-dasharray: 2 1.5;
   }
   .vc {
     display: inline-flex;
