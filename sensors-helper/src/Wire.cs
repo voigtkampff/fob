@@ -2,6 +2,10 @@
 // {"ts":<unix ms>,"sensors":[{"hw":..,"id":..,"name":..,"type":"Temperature"|"Fan"|"Control"|"Voltage"|"Power","value":<number|null>}],
 //  "net":{"ms":<interval>,"procs":[{"pid":..,"name":..,"rx":<bytes>,"tx":<bytes>}]}}
 //  ("net" only while ETW runs; "name" is the helper's best guess, winperf prefers its own by pid)
+// fob-game wire format: one JSON object per line on \\.\pipe\fob-game.
+// {"ts":<unix ms>,"status":"ok"|"unavailable","procs":[{"pid":..,"fps":..,"low1":..,
+//  "frameMs":..,"inputMs":..,"frames":..}]}
+//  (metrics are null until measurable; "unavailable" means ETW could not start)
 // Hand-written (no System.Text.Json) so it is tiny, culture-proof and testable on any .NET.
 using System;
 using System.Collections.Generic;
@@ -130,6 +134,40 @@ namespace WinperfSensors
                 sb.Append("]}");
             }
             return sb.Append('}').ToString();
+        }
+
+        /// <summary>
+        /// One fob-game line. <paramref name="status"/> is "ok" while the ETW
+        /// session runs, "unavailable" when it could not start (a strict
+        /// anti-cheat stack): procs is then empty and no metric is reported.
+        /// </summary>
+        public static string GameLine(long ts, IEnumerable<GameProc> procs, string status = "ok")
+        {
+            var sb = new StringBuilder(512);
+            sb.Append("{\"ts\":").Append(ts.ToString(CultureInfo.InvariantCulture));
+            sb.Append(",\"status\":\"").Append(status).Append("\",\"procs\":[");
+            var first = true;
+            foreach (var p in procs)
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"pid\":").Append(p.Pid.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"fps\":"); Dbl(sb, p.Fps);
+                sb.Append(",\"low1\":"); Dbl(sb, p.Low1);
+                sb.Append(",\"frameMs\":"); Dbl(sb, p.FrameMs);
+                sb.Append(",\"inputMs\":"); Dbl(sb, p.InputMs);
+                sb.Append(",\"frames\":").Append(p.Frames.ToString(CultureInfo.InvariantCulture));
+                sb.Append('}');
+            }
+            return sb.Append("]}").ToString();
+        }
+
+        static void Dbl(StringBuilder sb, double? v)
+        {
+            if (v is double d && !double.IsNaN(d) && !double.IsInfinity(d))
+                sb.Append(d.ToString("0.#", CultureInfo.InvariantCulture));
+            else
+                sb.Append("null");
         }
 
         static void ThrottleJson(StringBuilder sb, ThrottleState t)

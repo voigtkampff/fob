@@ -27,6 +27,7 @@
     Thermometer,
     Zap,
     Clock,
+    TrendingDown,
   } from "@lucide/svelte";
   import {
     overlaySettings,
@@ -61,6 +62,10 @@
     vram: Gauge,
     disk: Gauge,
     net: Gauge,
+    gameFps: Gauge,
+    gameLow1: TrendingDown,
+    gameFrameTime: Clock,
+    gameInputLatency: Zap,
   };
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import { t } from "$lib/i18n";
@@ -123,14 +128,27 @@
   const setMetrics = (metrics: MetricId[]) =>
     saveOverlay({ overlayMetrics: metrics });
   function setBlockVisible(
-    block: { id: string; single: boolean; field: MetricId | null },
+    block: {
+      id: string;
+      single: boolean;
+      field: MetricId | null;
+      rows: { id: MetricId }[];
+    },
     on: boolean,
   ) {
     const patch: Record<string, unknown> = {
       overlayBlocks: toggleBlockVisibility(overlay.blocks, block.id, on),
     };
-    if (block.single && on && block.field)
+    if (on && block.single && block.field)
       patch.overlayMetrics = toggleMetric(overlay.metrics, block.field, true);
+    // A multi-field block switched on with no sub-item on shows nothing;
+    // light all of its fields so the block has everything to draw. Every
+    // multi-field block's rows are its default sub-items.
+    if (on && !block.single && block.rows.length) {
+      const ids = block.rows.map((row) => row.id);
+      if (!ids.some((id) => overlay.metrics.includes(id)))
+        patch.overlayMetrics = [...overlay.metrics, ...ids];
+    }
     saveOverlay(patch);
   }
   function fieldTitle(row: { id: MetricId; label: string }) {
@@ -542,12 +560,18 @@
                                     type="button"
                                     class="icon-toggle"
                                     class:on={block.charted}
-                                    class:blocked={!block.on}
-                                    aria-disabled={!block.on}
+                                    class:blocked={!block.on ||
+                                      !block.chartable}
+                                    aria-disabled={!block.on ||
+                                      !block.chartable}
                                     aria-pressed={block.charted}
                                     aria-label={chartTitle()}
                                     onclick={() => {
-                                      if (!block.on || !block.chartField)
+                                      if (
+                                        !block.on ||
+                                        !block.chartable ||
+                                        !block.chartField
+                                      )
                                         return;
                                       saveOverlay(
                                         chartsPatch(

@@ -492,6 +492,7 @@ impl Hub {
                 processes.iter().map(|p| (p.pid, p.name.as_str())).collect();
             crate::sensors::pipe::app_rates(&sample, |pid| names.get(&pid).map(|n| n.to_string()))
         });
+        crate::game_metrics::note_processes(&processes);
         let extra = Extra {
             sensors,
             net_apps,

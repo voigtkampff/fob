@@ -5,6 +5,7 @@ mod commands;
 mod companion;
 mod desktop;
 mod disk_health;
+mod game_metrics;
 mod gpu;
 mod hotkey;
 mod i18n;

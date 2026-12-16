@@ -50,13 +50,18 @@
       "power",
       "gpuTemp",
       "ram",
-      "net"
+      "net",
+      "gameFps",
+      "gameLow1",
+      "gameFrameTime",
+      "gameInputLatency"
     ],
     "overlayBlocks": ["cpu", "gpu", "ram", "net"],
-    "overlayOrder": ["cpu", "gpu", "ram", "vram", "disk", "net"],
+    "overlayOrder": ["cpu", "gpu", "ram", "vram", "disk", "net", "game"],
     "overlayFieldOrder": {
       "cpu": ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
-      "gpu": ["gpu", "power", "gpuTemp"]
+      "gpu": ["gpu", "power", "gpuTemp"],
+      "game": ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"]
     },
     "overlayDock": "top",
     "overlayOpacity": 60,

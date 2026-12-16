@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 /// Fields the status bar can show (METRICS in src/lib/utils/overlay.js). The
 /// enabled ones are one flat set; their position on the bar comes from
 /// `overlayOrder`, which lists blocks, not fields.
-pub const OVERLAY_METRICS: [&str; 12] = [
+pub const OVERLAY_METRICS: [&str; 16] = [
     "cpu",
     "cpuPower",
     "cpuTemp",
@@ -19,6 +19,10 @@ pub const OVERLAY_METRICS: [&str; 12] = [
     "vram",
     "disk",
     "net",
+    "gameFps",
+    "gameLow1",
+    "gameFrameTime",
+    "gameInputLatency",
 ];
 /// The fields with a history to chart (CHART_METRICS in overlay.js): CPU/GPU
 /// usage and the single readings that already had one. Power, temperature,
@@ -26,11 +30,13 @@ pub const OVERLAY_METRICS: [&str; 12] = [
 pub const OVERLAY_CHART_METRICS: [&str; 5] = ["cpu", "gpu", "ram", "disk", "net"];
 /// The bar's blocks, in the default order (BLOCKS in overlay.js). A block is
 /// dragged as a whole; the fields inside it keep a fixed order.
-pub const OVERLAY_BLOCKS: [&str; 6] = ["cpu", "gpu", "ram", "vram", "disk", "net"];
+pub const OVERLAY_BLOCKS: [&str; 7] = ["cpu", "gpu", "ram", "vram", "disk", "net", "game"];
 /// Reorderable status-bar slots of each family (FIELD_SLOTS in overlay.js).
 pub const OVERLAY_FIELD_SLOTS_CPU: [&str; 5] =
     ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"];
 pub const OVERLAY_FIELD_SLOTS_GPU: [&str; 3] = ["gpu", "power", "gpuTemp"];
+pub const OVERLAY_FIELD_SLOTS_GAME: [&str; 4] =
+    ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"];
 /// Cards of the Dashboard tab and of the Processes tab's stats row, in their
 /// default order (DASHBOARD_CARDS and PROCESS_CARDS in src/lib/utils/layout-order.js).
 pub const DASHBOARD_CARDS: [&str; 6] = ["cpu", "gpu", "memory", "disk", "network", "temp"];
@@ -138,13 +144,16 @@ fn merge(config: &mut Value, patch: &Value) {
                 "overlayOrder" => known_order(value, &OVERLAY_BLOCKS),
                 "overlayBlocks" => known_order(value, &OVERLAY_BLOCKS),
                 "overlayFieldOrder" => value.as_object().is_some_and(|obj| {
-                    obj.len() == 2
+                    obj.len() == 3
                         && obj
                             .get("cpu")
                             .is_some_and(|v| field_order_valid(v, &OVERLAY_FIELD_SLOTS_CPU))
                         && obj
                             .get("gpu")
                             .is_some_and(|v| field_order_valid(v, &OVERLAY_FIELD_SLOTS_GPU))
+                        && obj
+                            .get("game")
+                            .is_some_and(|v| field_order_valid(v, &OVERLAY_FIELD_SLOTS_GAME))
                 }),
                 "miniOpacity" => value.as_u64().is_some_and(|n| (0..=100).contains(&n)),
                 "processView" => matches!(value.as_str(), Some("flat" | "tree")),
@@ -312,6 +321,7 @@ fn migrate_overlay_field_order(config: &mut Value, saved: &Value) {
     for (family, defaults) in [
         ("cpu", &OVERLAY_FIELD_SLOTS_CPU[..]),
         ("gpu", &OVERLAY_FIELD_SLOTS_GPU[..]),
+        ("game", &OVERLAY_FIELD_SLOTS_GAME[..]),
     ] {
         let order = source
             .and_then(|obj| obj.get(family))
@@ -334,6 +344,7 @@ fn block_of(field: &str) -> Option<&'static str> {
         "vram" => Some("vram"),
         "disk" => Some("disk"),
         "net" => Some("net"),
+        "gameFps" | "gameLow1" | "gameFrameTime" | "gameInputLatency" => Some("game"),
         _ => None,
     }
 }
@@ -760,6 +771,21 @@ mod tests {
             "Ctrl+Alt+H",
             "no modifier: refused"
         );
+        // The game block's fields are ordinary metrics once known.
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayMetrics":["gameFps","gameLow1","gameFrameTime","gameInputLatency","net"]}}),
+        );
+        assert_eq!(
+            b(&config, "overlayMetrics"),
+            json!([
+                "gameFps",
+                "gameLow1",
+                "gameFrameTime",
+                "gameInputLatency",
+                "net"
+            ])
+        );
         merge(&mut config, &json!({"behavior":{"overlayMetrics":[]}}));
         assert_eq!(b(&config, "overlayMetrics"), json!([]));
     }
@@ -775,16 +801,17 @@ mod tests {
         );
         assert_eq!(
             config["behavior"]["overlayOrder"],
-            json!(["net", "gpu", "cpu", "ram", "vram", "disk"])
+            json!(["net", "gpu", "cpu", "ram", "vram", "disk", "game"])
         );
 
         let saved = json!({"behavior":{"overlayOrder":["net","cpu","gpu","ram","vram","disk"]}});
         let mut config = defaults();
         merge(&mut config, &saved);
         migrate_overlay_order(&mut config, &saved);
+        // game slots in after net, its nearest default predecessor.
         assert_eq!(
             config["behavior"]["overlayOrder"],
-            json!(["net", "cpu", "gpu", "ram", "vram", "disk"])
+            json!(["net", "game", "cpu", "gpu", "ram", "vram", "disk"])
         );
 
         let saved = json!({"behavior":{"overlayOrder":["gpu","net"]}});
@@ -793,7 +820,7 @@ mod tests {
         migrate_overlay_order(&mut config, &saved);
         assert_eq!(
             config["behavior"]["overlayOrder"],
-            json!(["cpu", "gpu", "ram", "vram", "disk", "net"])
+            json!(["cpu", "gpu", "ram", "vram", "disk", "net", "game"])
         );
 
         let saved =
@@ -803,7 +830,7 @@ mod tests {
         migrate_overlay_order(&mut config, &saved);
         assert_eq!(
             config["behavior"]["overlayOrder"],
-            json!(["cpu", "ram", "gpu", "vram", "disk", "net"])
+            json!(["cpu", "ram", "gpu", "vram", "disk", "net", "game"])
         );
         let before = config["behavior"]["overlayOrder"].clone();
         merge(&mut config, &json!({"behavior":{"language":"zh"}}));
@@ -835,7 +862,8 @@ mod tests {
             config["behavior"]["overlayFieldOrder"],
             json!({
                 "cpu": ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
-                "gpu": ["gpu", "power", "gpuTemp"]
+                "gpu": ["gpu", "power", "gpuTemp"],
+                "game": ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"]
             })
         );
         let saved = json!({"behavior":{"overlayFieldOrder":{
@@ -852,6 +880,10 @@ mod tests {
         assert_eq!(
             config["behavior"]["overlayFieldOrder"]["gpu"],
             json!(["gpuTemp", "gpu", "power"])
+        );
+        assert_eq!(
+            config["behavior"]["overlayFieldOrder"]["game"],
+            json!(["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"])
         );
         let saved = json!({"behavior":{"overlayFieldOrder":{
             "cpu":["cpu","cpu","cpuTemp"], "gpu":["gpu","power"]

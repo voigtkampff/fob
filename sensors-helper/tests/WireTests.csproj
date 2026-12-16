@@ -10,5 +10,6 @@
     <Compile Include="../src/Wire.cs" />
     <Compile Include="../src/Throttle.cs" />
     <Compile Include="../src/MftRequest.cs" />
+    <Compile Include="../src/GameStats.cs" />
   </ItemGroup>
 </Project>

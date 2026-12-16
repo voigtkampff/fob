@@ -46,6 +46,7 @@ assert.deepEqual(
     fieldOrder: {
       cpu: ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
       gpu: ["gpu", "power", "gpuTemp"],
+      game: ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"],
     },
     dock: "top",
     opacity: 60,
@@ -61,11 +62,20 @@ const rust = readFileSync(
 );
 for (const id of METRICS)
   assert.ok(rust.includes(`"${id}"`), `preferences.rs accepts ${id}`);
-assert.ok(!METRICS.includes("fps"), "no FPS (it would need injection)");
+// FPS is not a bare metric: it arrives through the game block's own fields,
+// read from Windows tracing rather than from inside a game.
+assert.ok(
+  !METRICS.includes("fps"),
+  "no bare fps metric; the game block has gameFps",
+);
+assert.ok(
+  METRICS.includes("gameFps") && METRICS.includes("gameInputLatency"),
+  "the game block's fields are ordinary metrics",
+);
 
 const bad = overlaySettings({
   overlayEnabled: "yes",
-  overlayMetrics: ["net", "fps", "net", "cpu"],
+  overlayMetrics: ["net", "bogus", "net", "cpu"],
   overlayDock: "left",
   overlayOpacity: 250,
 });
@@ -76,7 +86,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   bad.order,
-  ["net", "cpu", "gpu", "ram", "vram", "disk"],
+  ["net", "cpu", "gpu", "ram", "vram", "disk", "game"],
   "no saved block order: the old field order decides, missing blocks follow",
 );
 assert.equal(bad.enabled, false);
@@ -137,12 +147,12 @@ assert.deepEqual(shown, ["cpu", "ram", "net"]);
 // 0.8.13: a block order carries whole families; fields never have a slot.
 assert.deepEqual(
   overlayBlockOrder(undefined, ["net", "gpuTemp", "cpu"]),
-  ["net", "gpu", "cpu", "ram", "vram", "disk"],
+  ["net", "gpu", "cpu", "ram", "vram", "disk", "game"],
   "old flat order gives the first blocks their old place, then the rest",
 );
 assert.deepEqual(
   overlayBlockOrder(["net", "bogus", "gpu", "net"], ["cpu"]),
-  ["cpu", "net", "gpu", "ram", "vram", "disk"],
+  ["cpu", "net", "game", "gpu", "ram", "vram", "disk"],
   "saved order: unknown/repeated dropped, missing back in default place",
 );
 // Parent visibility is separate from the child switches.
@@ -248,7 +258,7 @@ assert.deepEqual(
 );
 // Order and enabled state are independent: unchecking a block leaves it in
 // place (and greyed), and checking it again returns to the same slot.
-const fullOrder = ["net", "gpu", "cpu", "ram", "vram", "disk"];
+const fullOrder = ["net", "gpu", "cpu", "ram", "vram", "disk", "game"];
 let orderFields = ["net", "gpu", "cpu"];
 const off = toggleMetric(orderFields, "gpu", false);
 const offBlocks = settingsBlocks(
@@ -339,6 +349,7 @@ assert.deepEqual(
   {
     cpu: ["cpuPower", "cpu", "cpuTemp", "cpuVoltage", "cpuClock"],
     gpu: ["power", "gpu", "gpuTemp"],
+    game: ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"],
   },
   "a saved order is kept; missing slots follow in default order",
 );
@@ -577,6 +588,71 @@ assert.deepEqual(cells({}, ["cpu", "cpuPower"]), [
   { id: "cpu", value: "—", parts: ["—"], label: "" },
   { id: "cpuPower", value: "—", parts: ["—"], label: "" },
 ]);
+// The game block reads the foreground game through Windows tracing; with no
+// game (or no data) every field is a plain dash, like any missing reading.
+assert.deepEqual(
+  cells(
+    {
+      game: {
+        active: true,
+        status: "ok",
+        pid: 4242,
+        fps: 143.6,
+        low1Fps: 91.2,
+        frameTimeMs: 6.94,
+        inputLatencyMs: 12.4,
+      },
+    },
+    ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"],
+    ["game"],
+  ),
+  [
+    { id: "gameFps", value: "144", parts: ["144"], label: null },
+    { id: "gameLow1", value: "91", parts: ["91"], label: null },
+    { id: "gameFrameTime", value: "6.9ms", parts: ["6.9ms"], label: null },
+    { id: "gameInputLatency", value: "12ms", parts: ["12ms"], label: null },
+  ],
+);
+assert.deepEqual(
+  cells(
+    {
+      game: {
+        active: false,
+        status: "idle",
+        pid: null,
+        fps: null,
+        low1Fps: null,
+        frameTimeMs: null,
+        inputLatencyMs: null,
+      },
+    },
+    ["gameFps", "gameLow1"],
+    ["game"],
+  ),
+  [
+    { id: "gameFps", value: "—", parts: ["—"], label: null },
+    { id: "gameLow1", value: "—", parts: ["—"], label: null },
+  ],
+  "no game in front: every game field is a dash",
+);
+// The game pipe contract: Rust dials \\.\pipe\fob-game; the helper serves
+// the same name through NamedPipeServerStream (which adds the prefix).
+const gameMetricsRs = readFileSync(
+  new URL("../src-tauri/src/game_metrics.rs", import.meta.url),
+  "utf8",
+);
+const helperProgram = readFileSync(
+  new URL("../sensors-helper/src/Program.cs", import.meta.url),
+  "utf8",
+);
+assert.ok(
+  gameMetricsRs.includes('r"\\\\.\\pipe\\fob-game"'),
+  "Rust dials the game pipe",
+);
+assert.ok(
+  helperProgram.includes('GamePipeName = "fob-game"'),
+  "the helper serves the game pipe",
+);
 // Drag and drop helpers still used elsewhere.
 const four = ["cpu", "gpu", "ram", "net"];
 assert.deepEqual(reorderMetric(four, 0, 4), ["gpu", "ram", "net", "cpu"]);

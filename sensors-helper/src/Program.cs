@@ -10,6 +10,10 @@
 //  - While a client is connected it also runs the "fob-net" ETW session
 //    (Microsoft-Windows-Kernel-Network) for per-process network bytes; it is
 //    stopped as soon as no client is connected, and on exit.
+//  - A second pipe, \\.\pipe\fob-game, serves the game block: while one of
+//    its clients is connected the helper runs the read-only "fob-game" ETW
+//    session (DXGI / D3D9 / DxgKrnl presents, Win32k input) and pushes
+//    per-process frame stats every 750 ms. Same lifecycle as fob-net.
 //  - LibreHardwareMonitorLib takes global mutexes around ISA/SMBus access, so
 //    this coexists with FanControl, HWiNFO-style tools and LHM itself.
 using System;
@@ -28,6 +32,7 @@ namespace WinperfSensors
     static class Program
     {
         const string PipeName = "fob-sensors";
+        const string GamePipeName = "fob-game";
         const int MaxClients = 4;
 
         sealed class Snapshot
@@ -43,6 +48,12 @@ namespace WinperfSensors
         static NetTrace net;
         static long netSince;
         const int MaxNetProcs = 64;
+        static readonly GameStats gameStats = new GameStats();
+        static GameTrace game;
+        static int gameClients;
+        static long gameBackoffUntil; // ETW blocked (anti-cheat): retry no sooner
+        const int MaxGameProcs = 64;
+        static readonly GameProc[] NoProcs = new GameProc[0];
 
         static int Main(string[] args)
         {
@@ -81,7 +92,9 @@ namespace WinperfSensors
             Log("started");
             NetTrace.StopStale();
             net = new NetTrace(netAgg);
-            AppDomain.CurrentDomain.ProcessExit += (_, __) => net.Stop();
+            GameTrace.StopStale();
+            game = new GameTrace(gameStats);
+            AppDomain.CurrentDomain.ProcessExit += (_, __) => { net.Stop(); game?.Stop(); };
             try
             {
                 if (once)
@@ -92,6 +105,7 @@ namespace WinperfSensors
                 }
                 MftService.Start();
                 new Thread(Accept) { IsBackground = true, Name = "pipe" }.Start();
+                new Thread(AcceptGame) { IsBackground = true, Name = "game-pipe" }.Start();
                 while (true)
                 {
                     var connected = Volatile.Read(ref clients) > 0;
@@ -99,6 +113,7 @@ namespace WinperfSensors
                         netSince = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                     else if (!connected && net.Running)
                         net.Stop();
+                    ManageGame();
                     if (connected) Update(computer);
                     Thread.Sleep(1000);
                 }
@@ -107,6 +122,7 @@ namespace WinperfSensors
             {
                 msr?.Close();
                 net?.Stop();
+                game?.Stop();
                 computer.Close();
             }
         }
@@ -335,6 +351,90 @@ namespace WinperfSensors
             finally
             {
                 Interlocked.Decrement(ref clients);
+                pipe.Dispose();
+            }
+        }
+
+        /// Starts / stops the fob-game session with the fob-game clients.
+        /// A failed start (a strict anti-cheat stack may block ETW) backs off
+        /// 10 s instead of retrying every second; the pipe keeps reporting
+        /// "unavailable" while the backoff runs.
+        static void ManageGame()
+        {
+            if (Volatile.Read(ref gameClients) > 0)
+            {
+                if (game.Running) return;
+                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (now < Volatile.Read(ref gameBackoffUntil)) return;
+                if (!game.Start()) gameBackoffUntil = now + 10_000;
+                else gameBackoffUntil = 0;
+            }
+            else if (game.Running)
+            {
+                game.Stop();
+                gameBackoffUntil = 0;
+            }
+        }
+
+        static void AcceptGame()
+        {
+            var sec = Security();
+            while (true)
+            {
+                NamedPipeServerStream server = null;
+                try
+                {
+                    server = new NamedPipeServerStream(GamePipeName, PipeDirection.Out, MaxClients,
+                        PipeTransmissionMode.Byte, PipeOptions.None, 0, 64 * 1024, sec);
+                    server.WaitForConnection();
+                    var s = server;
+                    server = null;
+                    new Thread(() => ServeGame(s)) { IsBackground = true, Name = "game-client" }.Start();
+                }
+                catch (Exception e)
+                {
+                    server?.Dispose();
+                    Log("accept game: " + e.Message);
+                    Thread.Sleep(2000); // all instances busy, or the name is taken
+                }
+            }
+        }
+
+        static void ServeGame(NamedPipeServerStream pipe)
+        {
+            Interlocked.Increment(ref gameClients);
+            try
+            {
+                while (pipe.IsConnected)
+                {
+                    var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    var trace = game;
+                    byte[] line;
+                    if (trace != null && trace.Running)
+                    {
+                        var procs = gameStats.Report(trace.NowMs);
+                        if (procs.Count > MaxGameProcs) procs.RemoveRange(MaxGameProcs, procs.Count - MaxGameProcs);
+                        line = Encoding.UTF8.GetBytes(Wire.GameLine(ts, procs) + "\n");
+                    }
+                    else if (ts < Volatile.Read(ref gameBackoffUntil))
+                    {
+                        line = Encoding.UTF8.GetBytes(Wire.GameLine(ts, NoProcs, "unavailable") + "\n");
+                    }
+                    else
+                    {
+                        // Warming up: the session comes up within a second of the first client.
+                        line = Encoding.UTF8.GetBytes(Wire.GameLine(ts, NoProcs) + "\n");
+                    }
+                    pipe.Write(line, 0, line.Length);
+                    pipe.Flush();
+                    Thread.Sleep(750); // the contract asks for a push every 500–1000 ms
+                }
+            }
+            catch (IOException) { } // client went away
+            catch (ObjectDisposedException) { }
+            finally
+            {
+                Interlocked.Decrement(ref gameClients);
                 pipe.Dispose();
             }
         }
