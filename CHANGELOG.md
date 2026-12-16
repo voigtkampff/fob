@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.30
+
+### 中文
+
+- 应用视图工具栏按钮中文标题简化为「应用」。多进程父应用行恢复右侧操作列，点击名称打开详情页，右键菜单可用。
+- 状态栏新增可选「游戏」区块，显示前台游戏窗口的帧率、1% Low 帧、帧延迟和操作延迟；状态栏设置支持该区块及 4 个子项的开关与拖放排序。采用按需只读 Windows ETW（内置传感器助手 fob-sensors 0.8.7），不注入游戏进程、不挂钩图形接口；游戏在前台时状态栏保持点击穿透，独占全屏下不再置顶干扰。
+
+### English
+
+- Shorten the app-view toolbar button label to 应用 in the Chinese interface. App rows that group multiple processes regain the actions column on the right: the name opens the details page, and the right-click menu works.
+- Add an optional game block to the status bar showing the foreground game's FPS, 1% Low frames, frame time and input latency; status-bar settings gain toggles and drag-and-drop ordering for the block and its four sub-items. It uses an on-demand, read-only Windows ETW session (sensor helper fob-sensors 0.8.7): no injection into the game process, no graphics-API hooks. With a game in the foreground, the status bar stays click-through and no longer raises itself over exclusive fullscreen.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.8.29
 
 ### 中文
