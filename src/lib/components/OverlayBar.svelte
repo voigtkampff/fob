@@ -94,8 +94,8 @@
     if (!ctx || !bar) return;
     const samples: [string, string, string][] = [
       ["--ob-shift-value", ".part", "0123456789"],
-      ["--ob-shift-latin", ".label:not(.cjk)", "CPUGRAMVDISKNETPWR"],
-      ["--ob-shift-cjk", ".label.cjk", "功耗内存显存网络硬盘"],
+      ["--ob-shift-latin", ".label:not(.cjk)", "CPUGRAMVDISKNETPWRFSLTA%"],
+      ["--ob-shift-cjk", ".label.cjk", "功耗内存显存网络硬盘帧延迟"],
     ];
     for (const [name, selector, text] of samples) {
       const el = bar.querySelector<HTMLElement>(selector);

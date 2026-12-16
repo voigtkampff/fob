@@ -173,8 +173,58 @@ static class WireTests
         Check(!Wire.UpdateLine(1793612400000, Sample(0), null, 0, () => null)
                 .Contains("\"throttle\""),
             "an unavailable MSR reader omits the throttle field");
+        // Game frame stats: pure aggregation over synthetic ETW pulses.
+        var game = new GameStats();
+        // 100 frames exactly 6.94 ms apart is ~144 fps.
+        for (var i = 0; i < 100; i++) game.Pulse(1234, i * 6.94, GamePulse.Direct);
+        var report = game.Report(100 * 6.94);
+        Check(report.Count == 1 && report[0].Pid == 1234, "game: one process row");
+        Check(report[0].Frames == 100 && Math.Abs(report[0].Fps.Value - 144.0) < 1.0,
+            "game: fps from frame intervals");
+        Check(Math.Abs(report[0].FrameMs.Value - 6.94) < 0.01, "game: frame latency is the mean interval");
+        Check(report[0].Low1.HasValue && Math.Abs(report[0].Low1.Value - 144.0) < 1.0,
+            "game: 1% Low of uniform frames equals fps");
+        // DXGI/D3D9 present within 2 s suppresses DxgKrnl 184/166 for the pid.
+        var dedup = new GameStats();
+        dedup.Pulse(7, 1000, GamePulse.Direct);
+        dedup.Pulse(7, 1006.94, GamePulse.Direct);
+        dedup.Pulse(7, 1003, GamePulse.KrnlFrame); // within 2 s of a Direct pulse: ignored
+        dedup.Pulse(7, 1010, GamePulse.KrnlFlip);  // completion reference, not a frame
+        Check(dedup.Report(2000)[0].Frames == 2,
+            "game: DxgKrnl pulses skipped while DXGI presents, flips are not frames");
+        // Input -> present pairing: event 72 refines, >250 ms drops, 3 s idle nulls.
+        var input = new GameStats();
+        input.Pulse(9, 500, GamePulse.Device);  // hardware read
+        input.Pulse(9, 505, GamePulse.Input);   // delivery: pending becomes 500 (72 within 16 ms)
+        input.Pulse(9, 519, GamePulse.Direct);  // present: delta 19 ms
+        var paired = input.Report(600);
+        Check(paired.Count == 1 && paired[0].InputMs.HasValue && Math.Abs(paired[0].InputMs.Value - 19) < 0.001,
+            "game: input latency pairs with the next present, event 72 refines the timestamp");
+        var stale = new GameStats();
+        stale.Pulse(9, 100, GamePulse.Input);
+        stale.Pulse(9, 110, GamePulse.Direct);
+        for (var t = 1000; t <= 4000; t += 20) stale.Pulse(9, t, GamePulse.Direct);
+        var idle = stale.Report(4000);
+        Check(idle.Count == 1 && !idle[0].InputMs.HasValue && idle[0].Frames > 0,
+            "game: input latency null after 3 s without input");
+        // Duplicate pulses closer than 0.25 ms are not frames.
+        var dup = new GameStats();
+        dup.Pulse(5, 100, GamePulse.Direct);
+        dup.Pulse(5, 100.1, GamePulse.Direct);
+        dup.Pulse(5, 106.94, GamePulse.Direct);
+        Check(dup.Report(200)[0].Frames == 2, "game: sub-0.25 ms duplicate pulses ignored");
+        // fob-game wire: invariant numbers, nulls, and the unavailable marker.
+        Check(Wire.GameLine(1793612400000, new[] { new GameProc
+            { Pid = 1234, Fps = 144.09, Low1 = 112.5, FrameMs = 6.94, InputMs = 19, Frames = 100 } })
+            == "{\"ts\":1793612400000,\"status\":\"ok\",\"procs\":[{\"pid\":1234,\"fps\":144.1,\"low1\":112.5,\"frameMs\":6.9,\"inputMs\":19,\"frames\":100}]}",
+            "game line format");
+        Check(Wire.GameLine(1793612400000, new GameProc[0], "unavailable")
+            == "{\"ts\":1793612400000,\"status\":\"unavailable\",\"procs\":[]}",
+            "game unavailable line");
+        Check(Wire.GameLine(1, new[] { new GameProc { Pid = 1 } }).Contains("\"fps\":null"),
+            "game metrics are null until measurable");
         Check(onDisk == text, "fixture " + Path.GetFullPath(fixture) + " is up to date (run with --write)");
-        Console.WriteLine(failures == 0 ?  $"PASS: {checks} checks, sensor fixture and MFT request validation" : $"FAIL: {failures}");
+        Console.WriteLine(failures == 0 ?  $"PASS: {checks} checks, sensor fixture, MFT request and game stats validation" : $"FAIL: {failures}");
         return failures == 0 ? 0 : 1;
     }
 

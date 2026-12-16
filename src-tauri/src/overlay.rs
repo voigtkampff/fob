@@ -1,12 +1,16 @@
 //! Fob status bar (v0.7.0): a thin always-on-top row of readings, like a
-//! game performance HUD. It reads the shared sampler only; nothing is
-//! injected into other processes, so there is no FPS or frame time.
+//! game performance HUD. It reads the shared sampler only. The game block
+//! adds FPS / 1% Low / frame and input latency from the sensor helper's
+//! read-only ETW session (game_metrics.rs); nothing is injected into other
+//! processes.
 //!
 //! Click-through by default. While Ctrl is held (polled with
 //! GetAsyncKeyState every 50 ms, no keyboard hook) and the position isn't locked, it
-//! takes the mouse so it can be dragged. A drag that ends near the top or
-//! bottom of the work area snaps to that edge; the spot is saved per monitor
-//! in overlay-position.json.
+//! takes the mouse so it can be dragged — unless a game is in the foreground,
+//! in which case the bar never takes the mouse. A drag that ends near the top
+//! or bottom of the work area snaps to that edge; the spot is saved per monitor
+//! in overlay-position.json. Under exclusive fullscreen the bar also keeps
+//! out of the Z-order.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -135,14 +139,22 @@ pub struct Config {
     pub enabled: bool,
     pub dock: Dock,
     pub locked: bool,
+    /// The game block is in the block list and the bar is on: only then
+    /// does the helper trace (game_metrics::set_wanted).
+    pub game_enabled: bool,
 }
 impl Config {
     pub fn from_prefs_with_override(config: &Value, show_all: bool) -> Self {
         let b = &config["behavior"];
+        let enabled = show_all || b["overlayEnabled"].as_bool().unwrap_or(false);
         Self {
-            enabled: show_all || b["overlayEnabled"].as_bool().unwrap_or(false),
+            enabled,
             dock: serde_json::from_value(b["overlayDock"].clone()).unwrap_or_default(),
             locked: b["overlayLocked"].as_bool().unwrap_or(false),
+            game_enabled: enabled
+                && b["overlayBlocks"]
+                    .as_array()
+                    .is_some_and(|blocks| blocks.iter().any(|v| v.as_str() == Some("game"))),
         }
     }
 }
@@ -365,6 +377,7 @@ pub fn sync(app: &AppHandle, prefs: &Value) {
         s.config = config;
     }
     crate::companion::set_overlay_checked(app, config.enabled);
+    crate::game_metrics::set_wanted(config.game_enabled);
     if !config.enabled {
         // Destroyed, not hidden: a WebView whose page died (a renderer or
         // GPU process lost mid-game) leaves a transparent window that shows
@@ -413,10 +426,21 @@ fn poll(app: AppHandle) {
                 if !config.enabled || !w.is_visible().unwrap_or(false) {
                     break;
                 }
-                set_interactive(&app, &w, !config.locked && ctrl_down());
+                set_interactive(
+                    &app,
+                    &w,
+                    interactive(
+                        config.locked,
+                        ctrl_down(),
+                        crate::game_metrics::is_game_foreground(),
+                    ),
+                );
                 tick += 1;
                 if tick.is_multiple_of(40) {
-                    raise(&w);
+                    // Exclusive fullscreen owns the screen.
+                    if !crate::game_metrics::exclusive_fullscreen() {
+                        raise(&w);
+                    }
                     if let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) {
                         let r = Rect {
                             x: p.x,
@@ -444,6 +468,13 @@ fn ctrl_down() -> bool {
 #[cfg(not(windows))]
 fn ctrl_down() -> bool {
     false
+}
+
+/// Whether the bar may take the mouse: unlocked, Ctrl held, and no game in
+/// the foreground (a game reading Ctrl — crouch, hotkeys — must never lose
+/// clicks to the bar).
+fn interactive(locked: bool, ctrl: bool, game: bool) -> bool {
+    !locked && ctrl && !game
 }
 
 pub fn moved(app: &AppHandle) {
@@ -578,12 +609,19 @@ pub struct Reading {
     pub net_rx: Option<u64>,
     pub net_tx: Option<u64>,
     pub gpu_power: Option<f64>,
+    /// The game block's reading; `None` while the game block is off.
+    pub game: Option<crate::game_metrics::GameReading>,
     pub paused: bool,
     pub history: Vec<crate::sampling::Sample>,
 }
 
 #[tauri::command]
 pub async fn overlay_reading(app: AppHandle) -> Result<Reading, String> {
+    let game_enabled = app
+        .state::<Shared>()
+        .lock()
+        .map(|s| s.config.game_enabled)
+        .unwrap_or(false);
     let snap = crate::sampling::read(app).await?;
     let f = &snap.frame;
     let last = snap.history.last();
@@ -609,6 +647,13 @@ pub async fn overlay_reading(app: AppHandle) -> Result<Reading, String> {
         net_rx: f.stats.network_rx_bytes,
         net_tx: f.stats.network_tx_bytes,
         gpu_power: gpu.and_then(|g| g.power_watts),
+        game: game_enabled.then(|| match &f.extra.game {
+            Some(sample) => crate::game_metrics::reading(sample, &f.processes),
+            None => crate::game_metrics::GameReading {
+                status: "helper_unavailable".into(),
+                ..Default::default()
+            },
+        }),
         paused: snap.paused,
         history: snap.history.clone(),
     })
@@ -760,9 +805,29 @@ mod tests {
             Config {
                 enabled: true,
                 dock: Dock::Bottom,
-                locked: true
+                locked: true,
+                game_enabled: false
             }
         );
+        // The game pipe follows the game block, not any single sub-metric.
+        let c = Config::from_prefs_with_override(
+            &serde_json::json!({ "behavior": {
+                "overlayEnabled": true, "overlayBlocks": ["cpu", "game"] } }),
+            false,
+        );
+        assert!(c.game_enabled);
+        let c = Config::from_prefs_with_override(
+            &serde_json::json!({ "behavior": {
+                "overlayEnabled": true, "overlayBlocks": ["cpu"] } }),
+            false,
+        );
+        assert!(!c.game_enabled);
+        // Bar off: no tracing even if the block list still names the game.
+        let c = Config::from_prefs_with_override(
+            &serde_json::json!({ "behavior": { "overlayBlocks": ["game"] } }),
+            false,
+        );
+        assert!(!c.enabled && !c.game_enabled);
         let c = Config::from_prefs_with_override(
             &serde_json::json!({ "behavior": { "overlayUnlocked": true } }),
             false,
@@ -773,5 +838,24 @@ mod tests {
             false,
         );
         assert_eq!(c.dock, Dock::Top);
+    }
+
+    #[test]
+    fn a_game_in_front_keeps_the_bar_out_of_the_mouse() {
+        // Ctrl-drag needs the bar unlocked and no game presenting.
+        assert!(interactive(false, true, false));
+        // A game reading Ctrl (crouch, hotkeys) must never lose clicks.
+        assert!(!interactive(false, true, true));
+        assert!(!interactive(true, true, false));
+        assert!(!interactive(false, false, false));
+    }
+
+    #[test]
+    fn the_poll_loop_stays_out_of_a_games_way() {
+        let src = include_str!("overlay.rs");
+        let poll = &src[src.find("fn poll(").unwrap()..src.find("fn ctrl_down(").unwrap()];
+        assert!(poll.contains("crate::game_metrics::is_game_foreground()"));
+        let every = &poll[poll.find("tick.is_multiple_of(40)").unwrap()..];
+        assert!(every[..200].contains("exclusive_fullscreen()"), "{every}");
     }
 }

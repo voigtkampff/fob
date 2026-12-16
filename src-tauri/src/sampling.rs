@@ -43,6 +43,9 @@ pub struct Extra {
     /// winperf: per-process network rates from the sensor helper (ETW);
     /// `None` when the helper isn't running.
     pub net_apps: Option<Vec<crate::sensors::pipe::NetApp>>,
+    /// winperf: game frame stats from the sensor helper's read-only ETW
+    /// session; `None` when the game block is off or the helper is down.
+    pub game: Option<crate::game_metrics::GameSample>,
 }
 #[cfg(target_os = "windows")]
 fn commit_charge() -> Option<(u64, u64)> {
@@ -492,9 +495,11 @@ impl Hub {
                 processes.iter().map(|p| (p.pid, p.name.as_str())).collect();
             crate::sensors::pipe::app_rates(&sample, |pid| names.get(&pid).map(|n| n.to_string()))
         });
+        crate::game_metrics::note_processes(&processes);
         let extra = Extra {
             sensors,
             net_apps,
+            game: crate::game_metrics::latest_sample(),
             commit: commit_charge(),
             started: crate::boot::last_start(now_ms() / 1000, stats.uptime)
                 .map(|(at, kind)| (at, kind.as_str())),

@@ -59,7 +59,9 @@ The main window has three tabs: **Dashboard**, **Processes**, and
 - **Status bar.** An always-on-top row of readings, off by default. Clicks
   pass through it. Hold Ctrl to drag it. You choose the readings and their
   order, dock it at the top, at the bottom, or anywhere, and set its opacity
-  and theme. It does not hook into games, so it cannot show FPS.
+  and theme. An optional game block shows the foreground game's FPS, 1%
+  Low, frame time and input latency, read through Windows' own tracing —
+  Fob never hooks into or injects into games.
 - **Global hotkeys.** You can set separate hotkeys to show or hide the mini
   window, the status bar, and the full window. All three are off until you
   set them, and each needs Ctrl, Alt, or Win.

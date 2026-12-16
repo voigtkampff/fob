@@ -23,6 +23,8 @@ pub const TASK_NAME: &str = "fob-sensors";
 pub const HELPER_EXE: &str = "fob-sensors.exe";
 /// The helper's ETW session name (sensors-helper/src/NetTrace.cs).
 pub const NET_SESSION: &str = "fob-net";
+/// The game metrics' ETW session name (sensors-helper/src/GameTrace.cs).
+pub const GAME_SESSION: &str = "fob-game";
 pub const PAWNIO_SETUP: &str = "PawnIO/PawnIO_setup.exe";
 /// `sha256  relative/path` lines; empty when the helper wasn't staged at build time.
 pub const MANIFEST: &str = include_str!(concat!(env!("OUT_DIR"), "/sensors-manifest.sha256"));
@@ -449,6 +451,7 @@ mod win {
         std::thread::sleep(std::time::Duration::from_millis(1500));
         // A killed helper can't stop its ETW session; we're elevated here.
         task::stop_trace_session(NET_SESSION);
+        task::stop_trace_session(GAME_SESSION);
     }
 
     fn setup() -> Result<(), i32> {

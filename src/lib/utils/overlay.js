@@ -13,16 +13,22 @@ export const METRICS = /** @type {const} */ ([
   "vram",
   "disk",
   "net",
+  "gameFps",
+  "gameLow1",
+  "gameFrameTime",
+  "gameInputLatency",
 ]);
 /** @typedef {typeof METRICS[number]} MetricId */
 
 export const FIELD_SLOTS = /** @type {const} */ ({
   cpu: ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
   gpu: ["gpu", "power", "gpuTemp"],
+  game: ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"],
 });
 export const DEFAULT_FIELD_ORDER = {
   cpu: [...FIELD_SLOTS.cpu],
   gpu: [...FIELD_SLOTS.gpu],
+  game: [...FIELD_SLOTS.game],
 };
 export const FIELD_TIPS = {
   cpu: "overlay.child.usage",
@@ -37,6 +43,10 @@ export const FIELD_TIPS = {
   vram: "overlay.metric.vram",
   disk: "overlay.metric.disk",
   net: "overlay.metric.net",
+  gameFps: "overlay.metric.gameFps",
+  gameLow1: "overlay.metric.gameLow1",
+  gameFrameTime: "overlay.metric.gameFrameTime",
+  gameInputLatency: "overlay.metric.gameInputLatency",
 };
 
 /** @type {{ id: string, label: string, fields: MetricId[],
@@ -88,6 +98,17 @@ export const BLOCKS = [
     fields: ["net"],
     rows: [{ id: "net", label: "overlay.metric.net" }],
   },
+  {
+    id: "game",
+    label: "overlay.metric.game",
+    fields: ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"],
+    rows: [
+      { id: "gameFps", label: "overlay.metric.gameFps" },
+      { id: "gameLow1", label: "overlay.metric.gameLow1" },
+      { id: "gameFrameTime", label: "overlay.metric.gameFrameTime" },
+      { id: "gameInputLatency", label: "overlay.metric.gameInputLatency" },
+    ],
+  },
 ];
 export const BLOCK_IDS = BLOCKS.map((block) => block.id);
 export const DEFAULT_BLOCKS = ["cpu", "gpu", "ram", "net"];
@@ -109,6 +130,10 @@ export const DEFAULT_METRICS = [
   "gpuTemp",
   "ram",
   "net",
+  "gameFps",
+  "gameLow1",
+  "gameFrameTime",
+  "gameInputLatency",
 ];
 /** @type {MetricId[]} */
 export const CHART_METRICS = ["cpu", "gpu", "ram", "disk", "net"];
@@ -258,7 +283,9 @@ export function settingsBlocks(
         single,
         field: single ? field : null,
         on: visible.has(block.id),
-        chartable: single ? chartable(field) : true,
+        chartable: single
+          ? chartable(field)
+          : chartable(/** @type {MetricId} */ (block.id)),
         charted: charted.has(
           single ? field : /** @type {MetricId} */ (block.id),
         ),
@@ -410,6 +437,10 @@ const watts = (/** @type {number | null | undefined} */ v) =>
   v == null || !Number.isFinite(v) ? "—" : `${Math.round(v)}W`;
 const gb = (/** @type {number | null | undefined} */ v) =>
   v == null || !Number.isFinite(v) ? "—" : `${(v / GIB).toFixed(1)}G`;
+const gameNum = (
+  /** @type {number | null | undefined} */ v,
+  /** @type {(n: number) => string} */ fmt,
+) => (v == null || !Number.isFinite(v) ? "—" : fmt(v));
 
 /**
  * @typedef {{
@@ -421,6 +452,11 @@ const gb = (/** @type {number | null | undefined} */ v) =>
  *   vramUsed?: number|null, vramTotal?: number|null, diskRead?: number|null,
  *   diskWrite?: number|null, netRx?: number|null, netTx?: number|null,
  *   gpuPower?: number|null,
+ *   game?: {
+ *     active: boolean, status: string, pid?: number|null,
+ *     fps?: number|null, low1Fps?: number|null,
+ *     frameTimeMs?: number|null, inputLatencyMs?: number|null
+ *   }|null,
  *   throttle?: {
  *     supported: boolean, thermal: boolean, thermalLog: boolean,
  *     prochot: boolean, prochotLog: boolean, package: boolean,
@@ -459,6 +495,7 @@ export function cells(
         : x.cpuVoltageSource === "requested"
           ? "VID"
           : "";
+  const g = x.game != null && x.game.status === "ok" ? x.game : null;
   /** @type {Record<MetricId, () => string>} */
   const text = {
     cpu: () => pct(x.cpu),
@@ -473,6 +510,11 @@ export function cells(
     disk: () => `R ${shortRate(x.diskRead)}	W ${shortRate(x.diskWrite)}`,
     net: () => `↓${shortRate(x.netRx)}	↑${shortRate(x.netTx)}`,
     power: () => watts(x.gpuPower),
+    gameFps: () => gameNum(g?.fps, (v) => `${Math.round(v)}`),
+    gameLow1: () => gameNum(g?.low1Fps, (v) => `${Math.round(v)}`),
+    gameFrameTime: () => gameNum(g?.frameTimeMs, (v) => v.toFixed(1)),
+    gameInputLatency: () =>
+      gameNum(g?.inputLatencyMs, (v) => `${Math.round(v)}`),
   };
   /** @type {Partial<Record<MetricId, string>>} */
   const labels = {
@@ -561,6 +603,10 @@ const SERIES = {
     max: null,
   },
   power: null,
+  gameFps: null,
+  gameLow1: null,
+  gameFrameTime: null,
+  gameInputLatency: null,
 };
 
 /**
