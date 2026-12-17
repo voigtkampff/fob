@@ -5,13 +5,13 @@ const fitWidths = {
   ppid: 100,
   session_id: 100,
   status: 80,
-  user: 92,
+  user: 88,
   cpu_usage: 116,
   gpu_usage: 116,
   memory_usage: 146,
   gpu_memory: 165,
   gpu_shared_memory: 155,
-  virtual_memory: 76,
+  virtual_memory: 72,
   disk_read: 90,
   disk_write: 90,
   run_time: 115,
@@ -23,7 +23,7 @@ const treeFitWidths = { cpu_usage: 116, memory_usage: 146 };
 /**
  * @type {Record<string, [number, number]>} */
 const elastic = {
-  name: [128, 460],
+  name: [112, 460],
   command: [200, 520],
   root: [200, 420],
 };
@@ -31,7 +31,7 @@ const elastic = {
  * @type {[number, number]} */
 const treeName = [280, 560];
 
-export const actionsWidth = 112;
+export const actionsWidth = 96;
 export const manualMin = 48;
 export const manualMax = 1200;
 

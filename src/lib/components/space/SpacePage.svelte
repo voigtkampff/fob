@@ -602,7 +602,7 @@
     padding: 7px 12px;
     border-radius: 10px;
     border: 1px solid var(--border);
-    background: var(--card);
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
     color: var(--muted-foreground);
   }
   /* Clean icon box next to the two-line label. */
@@ -639,7 +639,7 @@
   }
   .drive.active {
     border-color: color-mix(in oklab, var(--foreground) 30%, transparent);
-    background: color-mix(in oklab, var(--foreground) 6%, var(--card));
+    background: color-mix(in srgb, var(--fob-selected) 16%, transparent);
   }
   .cap {
     flex: 1;
@@ -676,7 +676,7 @@
     padding: 0 12px;
     border-radius: var(--radius);
     border: 1px solid var(--border);
-    background: var(--background);
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
     font-size: 13px;
     font-weight: 560;
   }
@@ -897,7 +897,8 @@
     padding: 4px;
     border-radius: 6px;
     border: 1px solid var(--border);
-    background: var(--popover);
+    background: color-mix(in srgb, var(--background) 86%, var(--foreground) 6%);
+    backdrop-filter: blur(28px) saturate(140%);
     color: var(--popover-foreground);
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
     font-size: 12.5px;

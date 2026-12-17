@@ -81,7 +81,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 12px 0 14px;
+    /* 64px foot row, flush with the 38px page margins. */
+    height: 64px;
+    padding: 0;
   }
   .range {
     font-size: 12px;

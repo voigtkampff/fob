@@ -19,11 +19,16 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "hud";
-/// Default status-bar height; the page reports the live mode height
-/// (31 slim / 42 gaming / 44 daily) through overlay_fit.
+/// Default status-bar height; the page reports the live custom height
+/// (28..56 px, settings slider) through overlay_fit.
 pub const HEIGHT: f64 = 44.0;
 const HEIGHT_MIN: f64 = 28.0;
-const HEIGHT_MAX: f64 = 52.0;
+const HEIGHT_MAX: f64 = 56.0;
+
+/// The settings slider range the window geometry accepts.
+fn clamp_height(height: f64) -> f64 {
+    height.clamp(HEIGHT_MIN, HEIGHT_MAX)
+}
 const SNAP: f64 = 24.0;
 const POLL: Duration = Duration::from_millis(50);
 /// Moves the app makes itself; a Moved event inside this window is not a drag.
@@ -582,7 +587,7 @@ pub async fn overlay_fit(app: AppHandle, width: f64, height: Option<f64>) -> Res
     if !(40.0..=4000.0).contains(&width) {
         return Err("width out of range".into());
     }
-    let height = height.map(|h| h.clamp(HEIGHT_MIN, HEIGHT_MAX));
+    let height = height.map(clamp_height);
     let w = app.get_webview_window(LABEL).ok_or("no status bar")?;
     if let Ok(mut s) = app.state::<Shared>().lock() {
         let width_same = s.width.is_some_and(|old| (old - width).abs() < 1.0);
@@ -684,6 +689,14 @@ mod tests {
         w: 1920,
         h: 1040,
     };
+    #[test]
+    fn height_clamps_to_the_slider_range() {
+        assert_eq!(clamp_height(10.0), 28.0);
+        assert_eq!(clamp_height(44.0), 44.0);
+        assert_eq!(clamp_height(52.0), 52.0);
+        assert_eq!(clamp_height(56.0), 56.0);
+        assert_eq!(clamp_height(90.0), 56.0);
+    }
     fn bar(x: i32, y: i32) -> Rect {
         Rect {
             x,

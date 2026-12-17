@@ -3,13 +3,16 @@
   import type { Process, Column } from "$lib/types";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
-  import { ArrowDown, ArrowUp } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ChevronsDownUp } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { clampManual } from "$lib/utils/table-layout.js";
   export let columns: Column[];
   export let sortConfig: { field: keyof Process; direction: "asc" | "desc" };
   export let onToggleSort: (field: keyof Process) => void;
   export let treeView = false;
+  export let expandedCount = 0;
+  export let searchActive = false;
+  export let onCollapseAll: () => void = () => {};
   export let widths: Record<string, number>;
   export let onMoveColumn: (id: string, target: string, after: boolean) => void;
   export let onPreviewColumn: (
@@ -115,7 +118,19 @@
           >{#if sortConfig.field === column.id}{#if sortConfig.direction === "asc"}<ArrowUp
                 class="size-3"
               />{:else}<ArrowDown class="size-3" />{/if}{/if}</Button
-        ><span
+        >{#if treeView && column.id === "name"}<button
+            class="collapse-all"
+            disabled={searchActive || expandedCount === 0}
+            title={$t("toolbar.collapseAll")}
+            aria-label={$t("toolbar.collapseAll")}
+            onclick={(e) => {
+              e.stopPropagation();
+              onCollapseAll();
+            }}
+            ><ChevronsDownUp class="size-3" />{$t(
+              "toolbar.collapseAll",
+            )}</button
+          >{/if}<span
           class="col-resize"
           aria-hidden="true"
           data-active={resizing === column.id ? "" : undefined}
@@ -129,13 +144,37 @@
       class="col-filler p-0"
       aria-hidden="true"
       style={`width:${filler}px`}
-    ></Table.Head><Table.Head class="actions-heading w-28 pr-4 text-right"
+    ></Table.Head><Table.Head class="actions-heading w-24 pr-4 text-right"
       >{$t("col.actions")}</Table.Head
     ></tr
   ></Table.Header
 >
 
 <style>
+  /* Compact inline “collapse all” inside the process-name header (tree
+     view); never triggers the header sort. */
+  .collapse-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    font-size: 11px;
+    font-weight: 520;
+    color: var(--muted-foreground);
+    vertical-align: middle;
+  }
+  .collapse-all:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    color: var(--foreground);
+  }
+  .collapse-all:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
   /* Open header: a light rounded band over the glass, no grey slab, no hard
      bottom line (app.css paints the tint). */
   :global(thead) {

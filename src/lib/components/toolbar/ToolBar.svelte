@@ -18,9 +18,7 @@
   export let totalProcesses = 0;
   export let matchingProcesses = 0;
   export let viewMode: "flat" | "tree" = "flat";
-  export let expandedCount = 0;
   export let onViewChange: (view: "flat" | "tree") => void;
-  export let onCollapseAll: () => void;
   export let onClearFilters: () => void;
   export let filters: {
     cpu: { operator: string; value: number; enabled: boolean };
@@ -60,7 +58,7 @@
   ];
 </script>
 
-<div class="toolbar shrink-0 px-0 py-3">
+<div class="toolbar shrink-0">
   <div class="flex items-center gap-3">
     <h2 class="page-title">
       {$t("toolbar.processes")}
@@ -87,7 +85,7 @@
       </ToggleGroup.Root><ColumnToggle {columns} />
     </div>
   </div>
-  {#if searchActive || viewMode === "tree"}
+  {#if searchActive}
     <div
       class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
     >
@@ -107,22 +105,15 @@
           onclick={onClearFilters}
           ><X class="size-3" />{$t("toolbar.clearAll")}</Button
         >{/if}
-      {#if viewMode === "tree"}<span title={$t("toolbar.familyTitle")}
-          >{searchActive
-            ? $t("toolbar.familySearch")
-            : $t("toolbar.families")}</span
-        ><Button
-          variant="ghost"
-          size="sm"
-          class="ml-auto h-6 text-xs"
-          disabled={searchActive || expandedCount === 0}
-          onclick={onCollapseAll}>{$t("toolbar.collapseAll")}</Button
-        >{/if}
     </div>
   {/if}
 </div>
 
 <style>
+  /* Roomy top row: ~74px tall, aligned with the page title baseline. */
+  .toolbar {
+    padding: 20px 0 14px;
+  }
   .page-title {
     font-size: 25px;
     font-weight: 660;

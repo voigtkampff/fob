@@ -11,7 +11,7 @@
   export let onKillProcess: (process: Process) => void;
 </script>
 
-<Table.Cell class="actions-cell w-28 pr-3 align-middle"
+<Table.Cell class="actions-cell w-24 pr-3 align-middle"
   ><div class="flex h-full items-center justify-end gap-1">
     <Button
       variant="ghost"

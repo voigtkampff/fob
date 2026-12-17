@@ -450,9 +450,7 @@
           totalProcesses={processes.length}
           matchingProcesses={cachedFilteredProcesses.length}
           viewMode={processView}
-          expandedCount={expandedProcesses.size}
           onViewChange={setProcessView}
-          onCollapseAll={() => (expandedProcesses = new Set())}
           onClearFilters={clearSearchAndFilters}
           bind:filters
           {columns}
@@ -486,6 +484,8 @@
           viewMode={processView}
           treeRows={treePage.rows}
           {searchActive}
+          expandedCount={expandedProcesses.size}
+          onCollapseAll={() => (expandedProcesses = new Set())}
           onToggleExpand={toggleExpansion}
           onToggleSort={processStore.toggleSort}
           onMoveColumn={(id, target, after) =>
@@ -657,10 +657,10 @@
     min-width: 0;
     overflow: hidden;
   }
-  /* Processes page: 38px side padding; the toolbar and pagination keep
-     their own 16px, so the container adds 22px. */
+  /* Processes page: the same 38px side margins as the overview and space
+     pages; every block inside keeps its edges flush with them. */
   .proc-page {
-    padding: 0 22px;
+    padding: 0 38px;
   }
   .app-container {
     height: 100vh;

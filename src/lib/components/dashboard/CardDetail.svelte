@@ -1269,13 +1269,13 @@
     letter-spacing: -0.02em;
     font-weight: 425;
   }
-  :global(svg.graph) {
+  :global(.graph) {
     width: 100%;
     height: 70px;
     display: block;
     overflow: visible;
   }
-  .compact :global(svg.graph) {
+  .compact :global(.graph) {
     height: 56px;
   }
   .axis {

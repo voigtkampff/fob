@@ -29,6 +29,10 @@ import {
   overlayTheme,
   overlayThemeOptions,
   overlayColors,
+  overlayPresetProfile,
+  overlayPresetPatch,
+  saveOverlayPreset,
+  applyOverlayPreset,
 } from "../src/lib/utils/overlay.js";
 
 const defaults = JSON.parse(
@@ -53,6 +57,9 @@ assert.deepEqual(
     locked: false,
     charts: [],
     theme: "",
+    density: "normal",
+    height: 44,
+    preset: "daily",
   },
   "off by default; the saved defaults match the code's",
 );
@@ -784,4 +791,40 @@ close(
   }),
   -0.35,
 );
+// Preset auto-save: customisations live in the active preset's profile and
+// survive switching presets and switching back; reset only touches that one.
+{
+  const base = {
+    overlayPreset: "daily",
+    overlayPresets: { daily: overlayPresetProfile("daily") },
+    overlayMetrics: ["cpu", "gpu"],
+    overlayHeight: 44,
+  };
+  const custom = saveOverlayPreset(base, "daily", {
+    overlayMetrics: ["cpu", "gpu", "ram"],
+    overlayDensity: "compact",
+    overlayHeight: 50,
+  });
+  assert.deepEqual(custom.overlayPresets.daily.metrics, ["cpu", "gpu", "ram"]);
+  assert.equal(custom.overlayPresets.daily.density, "compact");
+  assert.equal(custom.overlayPresets.daily.height, 50);
+  const gaming = applyOverlayPreset(custom, "gaming");
+  assert.equal(gaming.overlayPreset, "gaming");
+  assert.deepEqual(
+    gaming.overlayMetrics,
+    overlayPresetProfile("gaming").metrics,
+  );
+  assert.equal(gaming.overlayHeight, 42);
+  const back = applyOverlayPreset(gaming, "daily");
+  assert.deepEqual(back.overlayMetrics, ["cpu", "gpu", "ram"]);
+  assert.equal(back.overlayHeight, 50);
+  assert.equal(back.overlayDensity, "compact");
+  const reset = saveOverlayPreset(back, "daily", {
+    ...overlayPresetPatch("daily", overlayPresetProfile("daily")),
+  });
+  assert.equal(reset.overlayHeight, 44);
+  assert.equal(reset.overlayDensity, "normal");
+  assert.deepEqual(reset.overlayPresets.daily, overlayPresetProfile("daily"));
+}
+
 console.log("PASS: status bar settings, metric order and cell text");

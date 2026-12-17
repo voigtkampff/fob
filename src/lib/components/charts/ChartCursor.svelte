@@ -71,6 +71,7 @@
           style:left={`${x}px`}
           style:top={`${inset.top + (1 - Math.min(Math.max(v, 0), max) / max) * plotH}px`}
           style:background={line.color}
+          style:--cd={line.color}
         ></div>
       {/if}
     {/each}
@@ -119,7 +120,10 @@
     height: 4px;
     margin: -2px 0 0 -2px;
     border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--card);
+    /* Same-colour glow so the hover dot reads like the end dots. */
+    box-shadow:
+      0 0 0 1px var(--card),
+      0 0 7px 1px color-mix(in srgb, var(--cd) 70%, transparent);
     pointer-events: none;
   }
   .cursor-tip {

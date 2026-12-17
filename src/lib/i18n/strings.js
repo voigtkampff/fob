@@ -694,11 +694,6 @@ export const en = {
   "toolbar.tree": "Apps",
   "toolbar.matching": "{n} of {m} processes match",
   "toolbar.clearAll": "Clear all",
-  "toolbar.familyTitle":
-    "Totals include all processes in each app. Memory shared between processes may count more than once.",
-  "toolbar.familySearch":
-    "Matching apps expanded · totals include hidden members",
-  "toolbar.families": "Grouped by app",
   "toolbar.collapseAll": "Collapse all",
   "page.aria": "Process pagination",
   "page.processes": "{n} processes",
@@ -785,6 +780,12 @@ export const en = {
   "settings.overlayMetrics": "Readings",
   "settings.overlayPreset.daily": "Daily",
   "settings.overlayPreset": "Presets",
+  "settings.overlayPresetReset": "Reset preset",
+  "settings.overlayDensity": "Density",
+  "settings.densityNormal": "Normal",
+  "settings.densityCompact": "Compact",
+  "settings.overlayHeight": "Height",
+  "settings.overlayHeightPx": "{v} px",
   "settings.overlayPreset.compact": "Compact",
   "settings.overlayPreset.gaming": "Gaming",
   "settings.overlayMetricsNote":
@@ -1579,10 +1580,6 @@ export const zh = {
   "toolbar.tree": "应用",
   "toolbar.matching": "{m} 个进程中 {n} 个匹配",
   "toolbar.clearAll": "全部清除",
-  "toolbar.familyTitle":
-    "合计包含应用的全部成员。多个进程共用的内存可能重复计入。",
-  "toolbar.familySearch": "已展开匹配的应用 · 合计包含隐藏成员",
-  "toolbar.families": "按应用分组",
   "toolbar.collapseAll": "全部折叠",
   "page.aria": "进程分页",
   "page.processes": "{n} 个进程",
@@ -1666,6 +1663,12 @@ export const zh = {
   "settings.overlayMetrics": "显示项目",
   "settings.overlayPreset.daily": "日常",
   "settings.overlayPreset": "预设",
+  "settings.overlayPresetReset": "恢复预设默认",
+  "settings.overlayDensity": "样式密度",
+  "settings.densityNormal": "正常",
+  "settings.densityCompact": "紧凑",
+  "settings.overlayHeight": "状态栏高度",
+  "settings.overlayHeightPx": "{v} px",
   "settings.overlayPreset.compact": "精简",
   "settings.overlayPreset.gaming": "游戏",
   "settings.overlayMetricsNote":

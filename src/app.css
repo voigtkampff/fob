@@ -282,41 +282,61 @@ html.light .process-table-region [data-slot="table-head"] {
   [data-slot="table-row"]:not(:first-child) {
   border-top: 1px solid var(--border);
 }
-/* Sticky columns are fully opaque base colour so horizontally scrolled
-   text never bleeds through behind the icons. */
+/* Default state (table fits): the sticky column is fully transparent and
+   the heading carries the exact same tint as every other th — no solid
+   block, no divider line. */
 .process-table-region .actions-cell,
 .process-table-region .tree-name {
-  background: var(--background);
+  background: transparent;
 }
 .process-table-region .actions-cell {
   position: sticky;
   right: 0;
   z-index: 2;
-  box-shadow: inset 1px 0 var(--border);
 }
 .process-table-region [data-slot="table-head"].actions-heading {
   right: 0;
   z-index: 5;
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
-  box-shadow: inset 1px 0 var(--border);
   border-radius: 0 var(--surface-radius, 9px) var(--surface-radius, 9px) 0;
 }
 html.light .process-table-region [data-slot="table-head"].actions-heading {
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
-/* The right-sticky heading matches the light header tint while the table
-   fits; once columns scroll under it, it turns opaque like the row cells so
-   no text ghosts behind the label (all themes, Frost included). */
-.process-table-region[data-hscroll] [data-slot="table-head"].actions-heading {
+/* Once columns overflow, both turn opaque so scrolled text never ghosts
+   behind the icons; the heading keeps the header tint, composed over the
+   base colour so it stays identical to the title row (all themes). */
+.process-table-region[data-hscroll="true"] .actions-cell,
+.process-table-region[data-hscroll="true"] .tree-name {
   background: var(--background);
+  box-shadow: inset 1px 0 var(--border);
 }
-.process-table-region [data-slot="table-row"]:hover .actions-cell,
-.process-table-region [data-slot="table-row"]:hover .tree-name {
+.process-table-region[data-hscroll="true"]
+  [data-slot="table-head"].actions-heading {
+  background: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  box-shadow: inset 1px 0 var(--border);
+}
+html.light
+  .process-table-region[data-hscroll="true"]
+  [data-slot="table-head"].actions-heading {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+.process-table-region[data-hscroll="true"]
+  [data-slot="table-row"]:hover
+  .actions-cell,
+.process-table-region[data-hscroll="true"]
+  [data-slot="table-row"]:hover
+  .tree-name {
   background: color-mix(in srgb, var(--foreground) 5%, var(--background));
 }
-.process-table-region [data-slot="table-row"][data-pinned="true"],
-.process-table-region [data-slot="table-row"][data-pinned="true"] .actions-cell,
-.process-table-region [data-slot="table-row"][data-pinned="true"] .tree-name {
+.process-table-region[data-hscroll="true"]
+  [data-slot="table-row"][data-pinned="true"],
+.process-table-region[data-hscroll="true"]
+  [data-slot="table-row"][data-pinned="true"]
+  .actions-cell,
+.process-table-region[data-hscroll="true"]
+  [data-slot="table-row"][data-pinned="true"]
+  .tree-name {
   background: color-mix(in srgb, var(--primary) 6%, var(--background));
 }
 .process-table-region .tree-name {
@@ -522,4 +542,45 @@ html[data-companion] body {
     transform: translateY(0) scale(1);
     opacity: 1;
   }
+}
+
+/* Frosted-glass overlays: every popover, dropdown, context menu and modal
+   reads as a theme-tinted glass sheet in all six Aurora themes; TauCeti keeps
+   its solid square panel. */
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"] {
+  background: color-mix(in srgb, var(--background) 86%, var(--foreground) 6%);
+  backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--background) 45%, transparent);
+}
+html.light [data-slot="popover-content"],
+html.light [data-slot="dropdown-menu-content"],
+html.light [data-slot="dropdown-menu-sub-content"],
+html.light [data-slot="dialog-content"],
+html.light [data-slot="alert-dialog-content"] {
+  background: color-mix(in srgb, var(--background) 92%, white 8%);
+}
+[data-theme="TauCeti"] [data-slot="popover-content"],
+[data-theme="TauCeti"] [data-slot="dropdown-menu-content"],
+[data-theme="TauCeti"] [data-slot="dropdown-menu-sub-content"],
+[data-theme="TauCeti"] [data-slot="dialog-content"],
+[data-theme="TauCeti"] [data-slot="alert-dialog-content"] {
+  background: #191d28;
+  backdrop-filter: none;
+  border-radius: 4px;
+}
+/* Menu-item highlight follows the theme accent instead of shadcn's grey. */
+[data-slot="dropdown-menu-item"]:focus,
+[data-slot="dropdown-menu-item"]:hover:not(:disabled),
+[data-slot="dropdown-menu-checkbox-item"]:focus {
+  background: color-mix(in srgb, var(--fob-selected) 14%, transparent);
+}
+[data-theme="TauCeti"] [data-slot="toggle-group-item"][data-state="on"] {
+  background: var(--fob-selected);
+  border-color: var(--fob-selected);
+  color: #101217;
 }

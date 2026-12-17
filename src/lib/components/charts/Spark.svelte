@@ -85,51 +85,83 @@
   );
 </script>
 
-<svg
-  viewBox={`0 0 ${width} ${height}`}
-  preserveAspectRatio="none"
-  class={klass}
->
-  <defs>
-    {#each paths as p}<linearGradient
-        id={`spark-${uid}-${p.key}`}
-        x1="0"
-        y1="0"
-        x2="0"
-        y2="1"
-        ><stop
-          offset="0%"
-          stop-color={p.color ?? SERIES_COLOR[p.key]}
-          stop-opacity={FILL_TOP}
-        /><stop
-          offset="100%"
-          stop-color={p.color ?? SERIES_COLOR[p.key]}
-          stop-opacity={FILL_BOTTOM}
-        /></linearGradient
-      >{/each}
-  </defs>
-  {#each paths as p}<path
-      d={p.area}
-      fill={`url(#spark-${uid}-${p.key})`}
-      stroke="none"
-    />{/each}
-  {#each paths as p}<path
-      d={p.d}
-      fill="none"
-      stroke={p.color ?? SERIES_COLOR[p.key]}
-      stroke-width={STROKE_WIDTH}
-      stroke-dasharray={p.solid || !DASHED.has(p.key) ? undefined : "3 2"}
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      vector-effect="non-scaling-stroke"
-    />{/each}
-  {#if dot !== "none"}{#each paths as p}{#if p.end}<circle
-          cx={p.end.x}
-          cy={p.end.y}
-          r={dot === "main" ? 4 : 2.5}
-          fill={p.color ?? SERIES_COLOR[p.key]}
-          stroke={dot === "main" ? "var(--background)" : "none"}
-          stroke-width={dot === "main" ? 1.5 : 0}
-          vector-effect="non-scaling-stroke"
-        />{/if}{/each}{/if}
-</svg>
+<span class="spark-box{klass ? ` ${klass}` : ''}">
+  <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+    <defs>
+      {#each paths as p}<linearGradient
+          id={`spark-${uid}-${p.key}`}
+          x1="0"
+          y1="0"
+          x2="0"
+          y2="1"
+          ><stop
+            offset="0%"
+            stop-color={p.color ?? SERIES_COLOR[p.key]}
+            stop-opacity={FILL_TOP}
+          /><stop
+            offset="100%"
+            stop-color={p.color ?? SERIES_COLOR[p.key]}
+            stop-opacity={FILL_BOTTOM}
+          /></linearGradient
+        >{/each}
+    </defs>
+    {#each paths as p}<path
+        d={p.area}
+        fill={`url(#spark-${uid}-${p.key})`}
+        stroke="none"
+      />{/each}
+    {#each paths as p}<path
+        d={p.d}
+        fill="none"
+        stroke={p.color ?? SERIES_COLOR[p.key]}
+        stroke-width={STROKE_WIDTH}
+        stroke-dasharray={p.solid || !DASHED.has(p.key) ? undefined : "3 2"}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        vector-effect="non-scaling-stroke"
+      />{/each}
+  </svg>
+  {#if dot !== "none"}{#each paths as p}{#if p.end}<i
+          class="spark-dot {dot}"
+          style={`left:${((p.end.x / width) * 100).toFixed(3)}%;top:${((p.end.y / height) * 100).toFixed(3)}%;--dc:${p.color ?? SERIES_COLOR[p.key]}`}
+          aria-hidden="true"
+        ></i>{/if}{/each}{/if}
+</span>
+
+<style>
+  /* The svg stretches with preserveAspectRatio="none", so an svg <circle>
+     would smear into an ellipse. The end dot is an HTML node positioned in
+     percent of the box instead: a true circle at any aspect ratio, with a
+     soft colour glow. */
+  .spark-box {
+    position: relative;
+    display: block;
+  }
+  .spark-box > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+  .spark-dot {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    background: var(--dc);
+  }
+  .spark-dot.main {
+    width: 8px;
+    height: 8px;
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--background) 85%, transparent),
+      0 0 10px 2px color-mix(in srgb, var(--dc) 72%, transparent);
+  }
+  .spark-dot.mini {
+    width: 5px;
+    height: 5px;
+    box-shadow: 0 0 7px 1px color-mix(in srgb, var(--dc) 78%, transparent);
+  }
+</style>

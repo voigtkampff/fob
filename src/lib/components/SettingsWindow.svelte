@@ -31,6 +31,11 @@
   } from "@lucide/svelte";
   import {
     overlaySettings,
+    OVERLAY_PRESET_IDS,
+    overlayPresetProfile,
+    overlayPresetPatch,
+    saveOverlayPreset,
+    applyOverlayPreset,
     FIELD_TIPS,
     settingsBlocks,
     toggleBlockVisibility,
@@ -120,48 +125,39 @@
     fieldMoves,
     overlay.blocks,
   );
-  /** One-click presets for the status bar; they only write the same fields
-   * the manual controls use, so later tweaks stay fine-tunable. */
-  const OVERLAY_PRESETS = [
-    {
-      label: "settings.overlayPreset.daily",
-      patch: {
-        overlayMetrics: ["cpu", "cpuTemp", "gpu", "gpuTemp", "ram", "net"],
-        overlayBlocks: ["cpu", "gpu", "ram", "net"],
-        overlayChartMetrics: ["cpu", "gpu"],
-      },
-    },
-    {
-      label: "settings.overlayPreset.compact",
-      patch: {
-        overlayMetrics: ["cpu", "gpu", "ram"],
-        overlayBlocks: ["cpu", "gpu", "ram"],
-        overlayChartMetrics: [],
-      },
-    },
-    {
-      label: "settings.overlayPreset.gaming",
-      patch: {
-        overlayMetrics: [
-          "gameFps",
-          "gameLow1",
-          "gameFrameTime",
-          "gameInputLatency",
-          "gpu",
-          "gpuTemp",
-          "cpu",
-        ],
-        overlayBlocks: ["game", "gpu", "cpu"],
-        overlayChartMetrics: [],
-      },
-    },
-  ];
-
   function saveOverlay(patch: Record<string, unknown>) {
     settingsStore.updateConfig({
-      behavior: { ...$settingsStore.behavior, ...patch },
+      behavior: saveOverlayPreset(
+        $settingsStore.behavior,
+        overlay.preset,
+        patch,
+      ) as typeof $settingsStore.behavior,
     });
   }
+
+  /** Apply a preset: saved profile if customised, factory otherwise. */
+  function applyPreset(id: string) {
+    settingsStore.updateConfig({
+      behavior: applyOverlayPreset(
+        $settingsStore.behavior,
+        id,
+      ) as typeof $settingsStore.behavior,
+    });
+  }
+
+  /** Restore the active preset to factory defaults (only that preset). */
+  function resetPreset() {
+    const id = overlay.preset;
+    settingsStore.updateConfig({
+      behavior: {
+        ...(saveOverlayPreset($settingsStore.behavior, id, {
+          ...overlayPresetPatch(id, overlayPresetProfile(id)),
+        }) as typeof $settingsStore.behavior),
+      },
+    });
+  }
+  /** Height slider fill for the range track. */
+  $: heightFill = `${((overlay.height - 28) / (56 - 28)) * 100}%`;
   const setMetrics = (metrics: MetricId[]) =>
     saveOverlay({ overlayMetrics: metrics });
   function setBlockVisible(
@@ -231,10 +227,8 @@
 
 <svelte:window onfocus={readDragged} />
 
-<div class="flex h-screen flex-col bg-background">
-  <header
-    class="flex shrink-0 justify-center border-b border-border bg-card px-6 py-4"
-  >
+<div class="settings-window flex h-screen flex-col bg-background">
+  <header class="flex shrink-0 justify-center border-b border-border px-6 py-4">
     <ToggleGroup.Root
       type="single"
       value={pane}
@@ -424,14 +418,63 @@
               <span class="text-xs text-muted-foreground"
                 >{$t("settings.overlayPreset")}</span
               >
-              {#each OVERLAY_PRESETS as preset}
+              {#each OVERLAY_PRESET_IDS as id (id)}
                 <Button
                   variant="outline"
                   size="sm"
-                  onclick={() => saveOverlay(preset.patch)}
-                  >{$t(preset.label)}</Button
+                  class={overlay.preset === id ? "preset-active" : ""}
+                  onclick={() => applyPreset(id)}
+                  >{$t(`settings.overlayPreset.${id}`)}</Button
                 >
               {/each}
+              <Button
+                variant="ghost"
+                size="sm"
+                class="h-8 px-2 text-xs text-muted-foreground"
+                onclick={resetPreset}
+                >{$t("settings.overlayPresetReset")}</Button
+              >
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="text-sm font-medium"
+                >{$t("settings.overlayDensity")}</span
+              >
+              <ToggleGroup.Root
+                type="single"
+                value={overlay.density}
+                variant="outline"
+                size="sm"
+                aria-label={$t("settings.overlayDensity")}
+                onValueChange={(value) => {
+                  if (value === "normal" || value === "compact")
+                    saveOverlay({ overlayDensity: value });
+                }}
+              >
+                <ToggleGroup.Item value="normal"
+                  >{$t("settings.densityNormal")}</ToggleGroup.Item
+                ><ToggleGroup.Item value="compact"
+                  >{$t("settings.densityCompact")}</ToggleGroup.Item
+                >
+              </ToggleGroup.Root>
+              <span class="ml-2 text-sm font-medium"
+                >{$t("settings.overlayHeight")}</span
+              >
+              <input
+                type="range"
+                class="height-range w-40 cursor-pointer"
+                style:--fill={heightFill}
+                min="28"
+                max="56"
+                step="1"
+                value={overlay.height}
+                aria-label={$t("settings.overlayHeight")}
+                oninput={(e) =>
+                  saveOverlay({ overlayHeight: Number(e.currentTarget.value) })}
+              />
+              <span
+                class="w-12 text-right text-xs tabular-nums text-muted-foreground"
+                >{$t("settings.overlayHeightPx", { v: overlay.height })}</span
+              >
             </div>
             <div class="flex items-start gap-3">
               <Checkbox
@@ -831,7 +874,7 @@
       <ThemeGallery embedded />
     {/if}
   </div>
-  <footer class="shrink-0 border-t border-border bg-card px-6 py-3">
+  <footer class="shrink-0 border-t border-border px-6 py-3">
     {#if $settingsStatus.error || runtimeError}
       <div
         role="alert"
@@ -857,6 +900,81 @@
 </div>
 
 <style>
+  /* Active preset chip: the same glass-selected tint the view switcher uses. */
+  .preset-active {
+    background: color-mix(
+      in srgb,
+      var(--fob-selected) 16%,
+      transparent
+    ) !important;
+    border-color: color-mix(
+      in srgb,
+      var(--fob-selected) 45%,
+      transparent
+    ) !important;
+  }
+  :global(html[data-theme="TauCeti"]) .preset-active {
+    background: var(--fob-selected) !important;
+    color: #101217;
+  }
+  .height-range {
+    appearance: none;
+    height: 16px;
+    background: transparent;
+  }
+  .height-range::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--primary) var(--fill),
+      color-mix(in oklab, var(--foreground) 16%, transparent) var(--fill)
+    );
+  }
+  .height-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2px solid var(--primary-foreground);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  }
+  .height-range::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--foreground) 16%, transparent);
+  }
+  .height-range::-moz-range-progress {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  .height-range::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2px solid var(--primary-foreground);
+  }
+  .height-range:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  /* Section cards read as light glass on the themed surface, in all six
+     themes; TauCeti keeps its square corners. */
+  .settings-window :global([data-slot="card"]) {
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  :global(html[data-theme="TauCeti"])
+    .settings-window
+    :global([data-slot="card"]) {
+    border-radius: 4px;
+  }
   .overlay-metrics {
     display: flex;
     flex-direction: column;

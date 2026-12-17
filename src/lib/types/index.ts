@@ -157,6 +157,17 @@ export interface Theme {
   };
 }
 
+/** One saved status-bar preset profile (see overlay.js OVERLAY_PRESET_PROFILES). */
+export interface OverlayPresetProfile {
+  metrics: string[];
+  blocks: string[];
+  order: string[];
+  fieldOrder: Record<string, string[]>;
+  charts: string[];
+  density: "normal" | "compact";
+  height: number;
+}
+
 export interface AppConfig {
   appearance: {
     columnVisibility: Record<string, boolean>;
@@ -188,6 +199,16 @@ export interface AppConfig {
     overlayLocked?: boolean;
     overlayCharts?: boolean;
     overlayChartMetrics?: string[];
+    overlayBlocks?: string[];
+    overlayOrder?: string[];
+    overlayFieldOrder?: Record<string, string[]>;
+    /** Currently applied status-bar preset. */
+    overlayPreset?: "daily" | "compact" | "gaming";
+    /** Per-preset saved customisations. */
+    overlayPresets?: Record<string, OverlayPresetProfile>;
+    overlayDensity?: "normal" | "compact";
+    /** Status-bar visual height in px (28..56). */
+    overlayHeight?: number;
     overlayTheme?: string;
     overlayHotkey?: string;
     mainHotkey?: string;

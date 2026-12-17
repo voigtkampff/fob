@@ -127,6 +127,15 @@ fn merge(config: &mut Value, patch: &Value) {
                 // Main-window glass strength (0..100), theme.ts -> --surface-alpha.
                 "mainBlur" => value.as_u64().is_some_and(|n| (0..=100).contains(&n)),
                 "overlayCharts" => value.is_boolean(),
+                "overlayPreset" => matches!(value.as_str(), Some("daily" | "compact" | "gaming")),
+                "overlayDensity" => matches!(value.as_str(), Some("normal" | "compact")),
+                "overlayHeight" => value.as_u64().is_some_and(|n| (28..=56).contains(&n)),
+                "overlayPresets" => value.as_object().is_some_and(|obj| {
+                    obj.iter().all(|(key, profile)| {
+                        ["daily", "compact", "gaming"].contains(&key.as_str())
+                            && profile.is_object()
+                    })
+                }),
                 "overlayTheme" => value.as_str().is_some_and(|name| {
                     name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric())
                 }),
@@ -625,6 +634,52 @@ mod tests {
         );
         merge(&mut config, &json!({"behavior":{"mainBlur":"50"}}));
         assert_eq!(config["behavior"]["mainBlur"], 100, "strings are dropped");
+    }
+    #[test]
+    fn overlay_preset_density_and_height_are_validated() {
+        let defaults = defaults();
+        assert_eq!(defaults["behavior"]["overlayPreset"], "daily");
+        assert_eq!(defaults["behavior"]["overlayDensity"], "normal");
+        assert_eq!(defaults["behavior"]["overlayHeight"], 44);
+        let mut config = defaults.clone();
+        merge(&mut config, &json!({"behavior":{"overlayPreset":"gaming"}}));
+        assert_eq!(config["behavior"]["overlayPreset"], "gaming");
+        merge(&mut config, &json!({"behavior":{"overlayPreset":"nope"}}));
+        assert_eq!(
+            config["behavior"]["overlayPreset"], "gaming",
+            "unknown preset is dropped"
+        );
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayDensity":"compact"}}),
+        );
+        assert_eq!(config["behavior"]["overlayDensity"], "compact");
+        merge(&mut config, &json!({"behavior":{"overlayHeight":28}}));
+        merge(&mut config, &json!({"behavior":{"overlayHeight":56}}));
+        assert_eq!(config["behavior"]["overlayHeight"], 56);
+        merge(&mut config, &json!({"behavior":{"overlayHeight":57}}));
+        assert_eq!(
+            config["behavior"]["overlayHeight"], 56,
+            "height above the range is dropped"
+        );
+        merge(&mut config, &json!({"behavior":{"overlayHeight":27}}));
+        assert_eq!(
+            config["behavior"]["overlayHeight"], 56,
+            "height below the range is dropped"
+        );
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayPresets":{"daily":{"height":48}}}}),
+        );
+        assert_eq!(config["behavior"]["overlayPresets"]["daily"]["height"], 48);
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayPresets":{"nope":{}}}}),
+        );
+        assert_eq!(
+            config["behavior"]["overlayPresets"]["daily"]["height"], 48,
+            "unknown preset key is dropped"
+        );
     }
     #[test]
     fn legacy_partial_configs_keep_defaults_and_reject_invalid_values() {

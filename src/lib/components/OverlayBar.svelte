@@ -34,7 +34,7 @@
   // animation on every poll and read as a flicker.
   let paint = $state(0);
   function fit(width: number) {
-    void invoke("overlay_fit", { width, height: MODE_HEIGHT[mode] })
+    void invoke("overlay_fit", { width, height: config.height })
       .then(() => {
         if (platform() === "linux") setTimeout(() => paint++, 150);
       })
@@ -54,17 +54,6 @@
   const theme = $derived(
     overlayTheme($settingsStore.behavior.overlayTheme, $themeStore, themes),
   );
-  /** Capsule mode from the enabled content: game-only 42px, core-only
-   * without curves 31px, everything else the 44px daily bar. */
-  const mode = $derived(
-    (config.blocks.length === 1 && config.blocks[0] === "game"
-      ? "play"
-      : config.blocks.every((b) => b === "cpu" || b === "gpu" || b === "ram") &&
-          config.charts.length === 0
-        ? "slim"
-        : "daily") as "daily" | "slim" | "play",
-  );
-  const MODE_HEIGHT = { daily: 44, slim: 31, play: 42 } as const;
   const colors = $derived(
     Object.entries(
       overlayColors(themeTokens(theme.colors, { name: theme.name })),
@@ -188,6 +177,15 @@
       fit(width);
     });
   });
+  /* Density and height changes resize the window at once — they are not
+     width changes, so the debounced refit above never sees them. */
+  const fitKey = $derived(`${config.height}:${config.density}`);
+  $effect(() => {
+    void fitKey;
+    const width =
+      Math.ceil(row?.getBoundingClientRect().width ?? 0) || lastWidth;
+    if (width) fit(width);
+  });
   let bar: HTMLDivElement | undefined = $state();
   function centreInk() {
     const ctx = document.createElement("canvas").getContext("2d");
@@ -260,10 +258,10 @@
   bind:this={bar}
   class="bar"
   class:interactive
-  class:slim={mode === "slim"}
-  class:play={mode === "play"}
+  class:compact={config.density === "compact"}
   style={colors}
   data-theme={theme.name}
+  style:--ob-height={`${config.height}px`}
   style:opacity={config.opacity / 100}
   onmousedown={(e) => {
     if (interactive && e.button === 0) void getCurrentWindow().startDragging();
@@ -312,25 +310,23 @@
                         aria-label={part[0]}><path d={ARROW[part[0]]} /></svg
                       >{part.slice(1)}{:else}{part}{/if}</span
                   >{/each}</span
-              >{#if chart && paths}<svg
-                  class="chart"
-                  width={CW}
-                  height={CH}
-                  viewBox={`0 0 ${CW} ${CH}`}
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                  ><path
-                    class="area"
-                    fill={`url(#ob-fade-${cell.id})`}
-                    d={paths.area}
-                  />
-                  <path class="line" d={paths.line} />
-                  {#if paths.end}<circle
-                      class="end"
-                      cx={paths.end[0]}
-                      cy={paths.end[1]}
-                      r="2"
-                    />{/if}</svg
+              >{#if chart && paths}<span class="chart-wrap"
+                  ><svg
+                    class="chart"
+                    viewBox={`0 0 ${CW} ${CH}`}
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    ><path
+                      class="area"
+                      fill={`url(#ob-fade-${cell.id})`}
+                      d={paths.area}
+                    />
+                    <path class="line" d={paths.line} /></svg
+                  >{#if paths.end}<i
+                      class="ob-end"
+                      style={`left:${((paths.end[0] / CW) * 100).toFixed(3)}%;top:${((paths.end[1] / CH) * 100).toFixed(3)}%`}
+                      aria-hidden="true"
+                    ></i>{/if}</span
                 >{/if}</span
             >{/if}
           {#if throttle && cell.throttleAfter}
@@ -441,31 +437,22 @@
   .vc.gpu .chart .line {
     stroke: var(--fob-gpu);
   }
-  .chart .end {
-    fill: var(--fob-cpu);
-  }
-  .vc.gpu .chart .end {
-    fill: var(--fob-gpu);
-  }
-  .vc.ram .chart .end {
-    fill: var(--fob-memory);
-  }
-  .vc.ram .chart .line {
+  .vc.gpu .chart .line {
     stroke: var(--fob-memory);
   }
   .vc.gameFps .value {
     color: var(--fob-ok);
     font-weight: 800;
   }
-  .bar.slim {
-    --ob-height: 31px;
+  /* Density is a settings switch now, not a guess from the content. */
+  .bar.compact {
     --ob-value-size: 12px;
+    --ob-chart-w: 36px;
+    --ob-chart-h: 12px;
+    --ob-gap-metric: 10px;
     border-radius: 9px;
   }
-  .bar.play {
-    --ob-height: 42px;
-  }
-  .bar.play .vc.gameFps .value {
+  .vc.gameFps .value {
     font-size: 17px;
   }
   .ticon {
@@ -573,14 +560,40 @@
   .part {
     justify-content: flex-start;
   }
-  .chart {
+  /* The stretched svg can never host a round <circle>; the end dot is an
+     HTML node in percent of this wrapper, with a soft colour glow. */
+  .chart-wrap {
+    position: relative;
     display: block;
     flex: none;
     width: var(--ob-chart-w);
     height: var(--ob-chart-h);
     margin-left: calc(var(--ob-gap-chart) - var(--ob-gap-label));
-    /* The end dot sits on the rim: let it breathe past the box. */
+  }
+  .chart {
+    display: block;
+    width: 100%;
+    height: 100%;
     overflow: visible;
+  }
+  .ob-end {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--ob-end);
+    box-shadow: 0 0 6px 1px color-mix(in oklab, var(--ob-end) 75%, transparent);
+    pointer-events: none;
+  }
+  .vc.cpu {
+    --ob-end: var(--fob-cpu);
+  }
+  .vc.gpu {
+    --ob-end: var(--fob-gpu);
+  }
+  .vc.ram {
+    --ob-end: var(--fob-memory);
   }
   .chart path {
     fill: none;

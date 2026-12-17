@@ -202,7 +202,7 @@
     volume && volume.total > 0
       ? ((volume.total - volume.available) / volume.total) * 100
       : null;
-  $: top = topByMemory(processes, MINI.procRows);
+  $: top = topByMemory(processes, compact ? MINI.procRows : 5);
   $: topRows = compact ? fixedRows(top, MINI.procRows) : top;
   $: ram = formatGB(systemStats.memory_total, 0);
   $: since = uptimeInfo(
@@ -905,7 +905,7 @@
     color: var(--muted-foreground);
     margin-left: 3px;
   }
-  .duo :global(svg) {
+  .duo :global(.spark-box) {
     flex: 1;
     min-height: 0;
     width: 100%;
@@ -1045,7 +1045,7 @@
     flex-direction: column;
     gap: 4px;
   }
-  .net-sparks :global(svg) {
+  .net-sparks :global(.spark-box) {
     width: 100%;
     height: 20px;
     display: block;
@@ -1339,7 +1339,7 @@
     position: relative;
     height: 240px;
   }
-  :global(svg.ov-spark) {
+  :global(.ov-spark) {
     width: 100%;
     height: 240px;
     display: block;
@@ -1444,11 +1444,21 @@
     margin-left: 5px;
     letter-spacing: 0;
   }
+  /* Temperature rows span the column; the reading right-aligns with the
+     fan RPM below it. */
+  .ov-trow {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 64px;
+    align-items: center;
+    gap: 8px;
+  }
   .ov-trow .ov-netvalue {
-    margin-left: auto;
+    margin-left: 0;
+    justify-self: end;
+    text-align: right;
     font-size: 14px;
   }
-  :global(svg.ov-minispark) {
+  :global(.ov-minispark) {
     width: 120px;
     height: 26px;
     margin-left: auto;
@@ -1519,7 +1529,8 @@
     width: 100%;
     text-align: right;
     font-size: 13px;
-    padding: 5px 8px;
+    /* ~38px rows so five of them sit fully inside the overview. */
+    padding: 11px 8px;
     border-radius: 8px;
     font-variant-numeric: tabular-nums;
   }

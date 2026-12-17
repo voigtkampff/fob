@@ -22,6 +22,7 @@
   import { processRow } from "$lib/utils/process-tree.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
+  import { tick } from "svelte";
   import { Search } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   export let onClearFilters: () => void = () => {};
@@ -34,6 +35,8 @@
   export let viewMode: "flat" | "tree" = "flat";
   export let treeRows: ProcessTreeRow[] = [];
   export let searchActive = false;
+  export let expandedCount = 0;
+  export let onCollapseAll: () => void = () => {};
   export let onToggleExpand: (key: string) => void = () => {};
 
   export let onToggleSort: (field: keyof Process) => void;
@@ -50,6 +53,7 @@
   export let onResizeColumn: (id: string, width: number) => void = () => {};
   export let onResetColumn: (id: string) => void = () => {};
 
+  let regionEl: HTMLDivElement | undefined;
   let regionWidth = 0;
   let resizing: { id: string; width: number } | null = null;
   let menu: {
@@ -132,6 +136,16 @@
     viewMode === "tree"
       ? treeRows
       : processes.map((process) => processRow(process));
+  /* The sticky column only needs an opaque backing while columns actually
+     overflow; re-check on width, row count or view changes (app.css). */
+  function syncHscroll() {
+    const el = regionEl;
+    if (!el) return;
+    if (el.scrollWidth > el.clientWidth + 1) el.dataset.hscroll = "true";
+    else delete el.dataset.hscroll;
+  }
+  $: hscrollKey = `${regionWidth}:${rows.length}:${tree}:${viewMode}`;
+  $: void hscrollKey, tick().then(syncHscroll);
 </script>
 
 <section
@@ -144,14 +158,8 @@
     role="region"
     aria-label={$t("proc.tableAria")}
     tabindex="0"
+    bind:this={regionEl}
     bind:clientWidth={regionWidth}
-    onscroll={(event) => {
-      /* Once columns scroll under the sticky right column, the heading and
-         sticky cells turn opaque (see app.css [data-hscroll]). */
-      const el = event.currentTarget;
-      if (el.scrollLeft > 0) el.dataset.hscroll = "";
-      else delete el.dataset.hscroll;
-    }}
     onkeydown={(event) => {
       if (
         event.target === event.currentTarget &&
@@ -177,6 +185,9 @@
         {onResetColumn}
         onPreviewColumn={(next) => (move = next)}
         treeView={tree}
+        {expandedCount}
+        {searchActive}
+        {onCollapseAll}
       /><Table.Body
         >{#each rows as row (row.key)}<ProcessRow
             process={row.process}

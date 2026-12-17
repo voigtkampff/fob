@@ -175,6 +175,137 @@ export function overlayFieldOrder(saved = undefined) {
   return order;
 }
 
+export const OVERLAY_PRESET_IDS = /** @type {const} */ ([
+  "daily",
+  "compact",
+  "gaming",
+]);
+
+/** Factory profile of each status-bar preset. Users' customisations are
+ * saved per preset in `overlayPresets`; this is what “reset” restores. */
+export const OVERLAY_PRESET_PROFILES = {
+  daily: {
+    metrics: ["cpu", "cpuTemp", "gpu", "gpuTemp", "ram", "net"],
+    blocks: ["cpu", "gpu", "ram", "net"],
+    order: ["cpu", "gpu", "ram", "net"],
+    fieldOrder: {
+      cpu: [...FIELD_SLOTS.cpu],
+      gpu: [...FIELD_SLOTS.gpu],
+      game: [...FIELD_SLOTS.game],
+    },
+    charts: ["cpu", "gpu"],
+    density: "normal",
+    height: 44,
+  },
+  compact: {
+    metrics: ["cpu", "gpu", "ram"],
+    blocks: ["cpu", "gpu", "ram"],
+    order: ["cpu", "gpu", "ram"],
+    fieldOrder: {
+      cpu: [...FIELD_SLOTS.cpu],
+      gpu: [...FIELD_SLOTS.gpu],
+      game: [...FIELD_SLOTS.game],
+    },
+    charts: [],
+    density: "compact",
+    height: 32,
+  },
+  gaming: {
+    metrics: [
+      "gameFps",
+      "gameLow1",
+      "gameFrameTime",
+      "gameInputLatency",
+      "gpu",
+      "gpuTemp",
+      "cpu",
+    ],
+    blocks: ["game", "gpu", "cpu"],
+    order: ["game", "gpu", "cpu"],
+    fieldOrder: {
+      cpu: [...FIELD_SLOTS.cpu],
+      gpu: [...FIELD_SLOTS.gpu],
+      game: [...FIELD_SLOTS.game],
+    },
+    charts: [],
+    density: "normal",
+    height: 42,
+  },
+};
+
+/** @param {string} id @returns {Record<string, any>} */
+export function overlayPresetProfile(id) {
+  const base =
+    OVERLAY_PRESET_PROFILES[
+      /** @type {keyof typeof OVERLAY_PRESET_PROFILES} */ (id)
+    ] ?? OVERLAY_PRESET_PROFILES.daily;
+  return JSON.parse(JSON.stringify(base));
+}
+
+/** Fields a preset owns; editing any of them auto-saves the live bar into
+ * the active preset's stored profile. */
+const PRESET_MANAGED = [
+  "overlayMetrics",
+  "overlayBlocks",
+  "overlayOrder",
+  "overlayFieldOrder",
+  "overlayChartMetrics",
+  "overlayDensity",
+  "overlayHeight",
+];
+
+/**
+ * Merge a live-bar patch into a behaviour object, auto-saving
+ * preset-managed fields into the given preset's stored profile so a round
+ * trip through other presets keeps the customisation.
+ * @param {Record<string, any>} behavior @param {string} presetId @param {Record<string, any>} patch
+ */
+export function saveOverlayPreset(behavior, presetId, patch) {
+  const next = { ...behavior, ...patch };
+  if (PRESET_MANAGED.some((key) => key in patch)) {
+    next.overlayPresets = {
+      ...(behavior.overlayPresets ?? {}),
+      [presetId]: {
+        metrics: next.overlayMetrics ?? [],
+        blocks: next.overlayBlocks ?? [],
+        order: next.overlayOrder ?? [],
+        fieldOrder: next.overlayFieldOrder ?? {},
+        charts: next.overlayChartMetrics ?? [],
+        density: next.overlayDensity ?? "normal",
+        height: next.overlayHeight ?? 44,
+      },
+    };
+  }
+  return next;
+}
+
+/** Apply a preset: its saved profile when customised, factory otherwise.
+ * The previous preset's profile stays untouched.
+ * @param {Record<string, any>} behavior @param {string} presetId */
+export function applyOverlayPreset(behavior, presetId) {
+  const profile =
+    behavior.overlayPresets?.[presetId] ?? overlayPresetProfile(presetId);
+  return {
+    ...behavior,
+    ...overlayPresetPatch(presetId, profile),
+    overlayPreset: presetId,
+  };
+}
+
+/** @param {string} id @param {Record<string, any> | undefined} profile */
+export function overlayPresetPatch(id, profile) {
+  const p = profile ?? overlayPresetProfile(id);
+  return {
+    overlayMetrics: [...p.metrics],
+    overlayBlocks: [...p.blocks],
+    overlayOrder: [...p.order],
+    overlayFieldOrder: JSON.parse(JSON.stringify(p.fieldOrder)),
+    overlayChartMetrics: [...p.charts],
+    overlayDensity: p.density,
+    overlayHeight: p.height,
+  };
+}
+
 /**
  * @param {Record<string, unknown>} behavior
  */
@@ -202,7 +333,19 @@ export function overlaySettings(behavior) {
     locked: b.overlayLocked === true,
     charts: chartMetrics(b),
     theme: typeof b.overlayTheme === "string" ? b.overlayTheme : "",
+    density: b.overlayDensity === "compact" ? "compact" : "normal",
+    height: overlayHeight(b.overlayHeight),
+    preset: OVERLAY_PRESET_IDS.includes(/** @type {any} */ (b.overlayPreset))
+      ? /** @type {any} */ (b.overlayPreset)
+      : "daily",
   };
+}
+
+/** Status-bar height in px, clamped to the window's 28..56 range.
+ * @param {unknown} value */
+export function overlayHeight(value) {
+  const n = typeof value === "number" && Number.isFinite(value) ? value : 44;
+  return Math.min(56, Math.max(28, Math.round(n)));
 }
 
 /** @param {unknown} saved @param {MetricId[]} metrics */

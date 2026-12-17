@@ -176,20 +176,37 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     flex: none;
+    /* Breathing room between the trend band and the table header. */
+    margin-bottom: 18px;
   }
-  .strip + .strip {
-    border-left: 1px solid var(--border);
+  /* Column dividers only as tall as the 61px content, centred in the band. */
+  .strip + .strip::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 13px;
+    width: 1px;
+    height: 61px;
+    background: var(--border);
   }
   .strip {
+    position: relative;
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 6px;
     text-align: left;
-    padding: 10px 20px;
+    padding: 13px 28px;
     min-width: 0;
     /* Open four-column band, no card radius (Processes reference). */
     height: 87px;
     border-radius: 0;
+  }
+  .strip:first-child {
+    padding-left: 0;
+  }
+  .strip:last-child {
+    padding-right: 0;
   }
   .strip:hover {
     background: color-mix(in oklab, var(--foreground) 5%, transparent);
@@ -239,7 +256,7 @@
     /* The cursor tooltip floats above the curve; never clip it. */
     overflow: visible;
   }
-  .strip-spark :global(svg) {
+  .strip-spark :global(.spark-box) {
     width: 100%;
     height: 34px;
     display: block;

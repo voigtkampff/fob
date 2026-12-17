@@ -65,6 +65,58 @@
       "game": ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"]
     },
     "overlayDock": "top",
+    "overlayPreset": "daily",
+    "overlayPresets": {
+      "daily": {
+        "metrics": ["cpu", "cpuTemp", "gpu", "gpuTemp", "ram", "net"],
+        "blocks": ["cpu", "gpu", "ram", "net"],
+        "order": ["cpu", "gpu", "ram", "net"],
+        "fieldOrder": {
+          "cpu": ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
+          "gpu": ["gpu", "power", "gpuTemp"],
+          "game": ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"]
+        },
+        "charts": ["cpu", "gpu"],
+        "density": "normal",
+        "height": 44
+      },
+      "compact": {
+        "metrics": ["cpu", "gpu", "ram"],
+        "blocks": ["cpu", "gpu", "ram"],
+        "order": ["cpu", "gpu", "ram"],
+        "fieldOrder": {
+          "cpu": ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
+          "gpu": ["gpu", "power", "gpuTemp"],
+          "game": ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"]
+        },
+        "charts": [],
+        "density": "compact",
+        "height": 32
+      },
+      "gaming": {
+        "metrics": [
+          "gameFps",
+          "gameLow1",
+          "gameFrameTime",
+          "gameInputLatency",
+          "gpu",
+          "gpuTemp",
+          "cpu"
+        ],
+        "blocks": ["game", "gpu", "cpu"],
+        "order": ["game", "gpu", "cpu"],
+        "fieldOrder": {
+          "cpu": ["cpu", "cpuPower", "cpuTemp", "cpuVoltage", "cpuClock"],
+          "gpu": ["gpu", "power", "gpuTemp"],
+          "game": ["gameFps", "gameLow1", "gameFrameTime", "gameInputLatency"]
+        },
+        "charts": [],
+        "density": "normal",
+        "height": 42
+      }
+    },
+    "overlayDensity": "normal",
+    "overlayHeight": 44,
     "overlayOpacity": 60,
     "overlayLocked": false,
     "overlayCharts": false,
