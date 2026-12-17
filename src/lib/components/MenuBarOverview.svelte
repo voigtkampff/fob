@@ -15,7 +15,6 @@
     Clock,
     ArrowUpRight,
   } from "@lucide/svelte";
-  import Uptime from "./Uptime.svelte";
   import * as Popover from "$lib/components/ui/popover/index.js";
   import OpacitySlider from "./OpacitySlider.svelte";
   import { settingsStore } from "$lib/stores/settings";
@@ -334,7 +333,11 @@
       >
         <Clock class="size-3.5" aria-hidden="true" />
         {#if data}
-          <Uptime seconds={data.stats.uptime} units={upUnits} compact />
+          <span class="foot-up-time">
+            <span>{Math.floor(data.stats.uptime / 86400)}{upUnits[0]}</span>
+            <span>{Math.floor(data.stats.uptime / 3600) % 24}{upUnits[1]}</span>
+            <span>{Math.floor(data.stats.uptime / 60) % 60}{upUnits[2]}</span>
+          </span>
         {:else}
           <span class="muted">—</span>
         {/if}
@@ -446,6 +449,14 @@
     cursor: pointer;
     padding: 0;
     white-space: nowrap;
+  }
+  .foot-up-time {
+    display: inline-flex;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .foot-up:hover {
     color: var(--foreground);

@@ -437,15 +437,6 @@
       </main>
     {:else}
       <main class="tab-in proc-page">
-        {#if systemStats}
-          <StatsBar
-            {systemStats}
-            {gpus}
-            history={resourceHistory}
-            onOpenDetail={openDetail}
-          />
-        {/if}
-
         <ToolBar
           bind:searchTerm={$processStore.searchTerm}
           totalProcesses={processes.length}
@@ -458,6 +449,15 @@
           bind:filters
           {columns}
         />
+
+        {#if systemStats}
+          <StatsBar
+            {systemStats}
+            {gpus}
+            history={resourceHistory}
+            onOpenDetail={openDetail}
+          />
+        {/if}
 
         {#if error || portError || $settingsStatus.error || $monitoringPreferencesError}
           <div class="alert" role="alert">

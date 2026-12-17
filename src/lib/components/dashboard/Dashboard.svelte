@@ -328,7 +328,8 @@
             <strong class="mrow-pct">{formatPercent(memPct, $t)}%</strong>
             <span class="mrow-track" aria-hidden="true"
               ><span
-                style={`width:${Math.min(100, memPct ?? 0)}%;background:var(--fob-memory)`}
+                class="mrow-fill mem"
+                style={`width:${Math.min(100, memPct ?? 0)}%`}
               ></span></span
             >
           </button>
@@ -347,7 +348,8 @@
             <strong class="mrow-pct">{formatPercent(usedPct, $t)}%</strong>
             <span class="mrow-track" aria-hidden="true"
               ><span
-                style={`width:${Math.min(100, usedPct ?? 0)}%;background:var(--fob-io)`}
+                class="mrow-fill io"
+                style={`width:${Math.min(100, usedPct ?? 0)}%`}
               ></span></span
             >
           </button>
@@ -934,6 +936,12 @@
     display: block;
     height: 100%;
     border-radius: 5px;
+  }
+  .mrow-fill.mem {
+    background: var(--fob-memory);
+  }
+  .mrow-fill.io {
+    background: var(--fob-io);
   }
   :global([data-theme="TauCeti"]) .mrow-track,
   :global([data-theme="TauCeti"]) .mrow-track > span {

@@ -900,6 +900,7 @@
   .hb-label {
     font-size: 12px;
     color: var(--muted-foreground);
+    white-space: nowrap;
   }
   .hb-value {
     font-size: 26px;

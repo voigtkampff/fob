@@ -6,6 +6,7 @@
   import { settingsStore } from "$lib/stores/settings";
   import { themeStore } from "$lib/stores/theme";
   import {
+    BLOCKS,
     overlaySettings,
     cells,
     chartFor,
@@ -50,6 +51,23 @@
   );
   const history = $derived((reading as Reading | null)?.history ?? []);
   const CJK = /[\u3000-\u9fff]/;
+  /** metric id → block id, for grouping dots and dividers by block. */
+  const BLOCK_OF_ID: Record<string, string> = {};
+  for (const block of BLOCKS) {
+    for (const id of block.fields) BLOCK_OF_ID[id] = block.id;
+  }
+  /** Cells annotated with the block they belong to and whether they open it. */
+  const meta = $derived(
+    (() => {
+      let prev: string | null = null;
+      return shown.map((cell) => {
+        const block = cell.block ?? BLOCK_OF_ID[cell.id] ?? cell.id;
+        const start = block !== prev;
+        prev = block;
+        return { cell, block, start };
+      });
+    })(),
+  );
   const ARROW: Record<string, string> = {
     "↓": "M4 0.5V8.5M1 5.5L4 8.5L7 5.5",
     "↑": "M4 9.5V1.5M1 4.5L4 1.5L7 4.5",
@@ -203,7 +221,8 @@
   }}
 >
   {#key paint}<div class="row" bind:this={row}>
-      {#each shown as cell (cell.key ?? cell.id)}
+      {#each meta as m, mi (m.cell.key ?? m.cell.id)}
+        {@const cell = m.cell}
         {@const chart =
           !cell.block && config.charts.includes(cell.id)
             ? chartFor(cell.id, history)
@@ -212,8 +231,11 @@
           ? chartPaths(history, chart.pick, chart.max)
           : null}
         {@const label = cell.label ?? $t(`overlay.short.${cell.id}`)}
-        <span class="cell" class:blockhead={cell.block}
-          >{#if DOTS[cell.id]}<i
+        <span
+          class="cell"
+          class:blockhead={cell.block}
+          class:groupstart={m.start && mi > 0}
+          >{#if DOTS[cell.id] && (cell.block || m.start)}<i
               class="cdot"
               style={`background:${DOTS[cell.id]}`}
               aria-hidden="true"
@@ -335,7 +357,7 @@
     border-radius: 50%;
     flex: none;
   }
-  .cell + .cell {
+  .cell + .cell.groupstart {
     border-left: 1px solid
       color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
     padding-left: 13px;
@@ -362,7 +384,6 @@
   }
   .bar[data-theme="TauCeti"] .value {
     font-family: "JetBrains Mono", Consolas, monospace;
-    text-transform: uppercase;
     letter-spacing: 0.02em;
   }
   .bar[data-theme="TauCeti"] .vc.gameFps .value {
