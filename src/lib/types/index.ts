@@ -70,6 +70,8 @@ export type CpuTopology =
 export interface SystemStats {
   details: ResourceDetailsData;
   cpu_usage: number[];
+  /** Effective machine-wide clock in MHz (PDH), null until the second sample. */
+  cpu_clock?: number | null;
   cpu_topology?: CpuTopology;
   memory_total: number;
   memory_used: number;

@@ -190,8 +190,13 @@
   box-shadow: inset 0 -1px var(--border);
 }
 .process-table-region [data-slot="table-cell"] {
-  padding-block: 8px;
+  padding-block: 10px;
   white-space: nowrap;
+}
+.process-table-region
+  [data-slot="table-body"]
+  [data-slot="table-row"]:not(:first-child) {
+  border-top: 1px solid var(--border);
 }
 .process-table-region .actions-cell {
   position: sticky;

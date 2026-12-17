@@ -24,6 +24,15 @@
   $: shown = columns.filter((c) => c.visible);
   let row: HTMLTableRowElement | undefined;
   let resizing = "";
+  /** Sorted metric headers light up in their series colour. */
+  const sortTone = (id: string) =>
+    id === "cpu_usage"
+      ? "var(--fob-cpu)"
+      : id === "gpu_usage"
+        ? "var(--fob-gpu)"
+        : id === "memory_usage"
+          ? "var(--fob-memory)"
+          : "var(--foreground)";
 
   function resize(e: PointerEvent, id: string) {
     if (e.button !== 0) return;
@@ -92,7 +101,10 @@
         ><Button
           variant="ghost"
           size="sm"
-          class={`-mx-1 h-8 max-w-[calc(100%+0.5rem)] px-1 text-xs ${sortConfig.field === column.id ? "text-primary" : "text-muted-foreground"}`}
+          class={`-mx-1 h-8 max-w-[calc(100%+0.5rem)] px-1 text-xs ${sortConfig.field === column.id ? "" : "text-muted-foreground"}`}
+          style={sortConfig.field === column.id
+            ? `color:${sortTone(column.id)}`
+            : undefined}
           onclick={() => onToggleSort(column.id)}
           ><span
             >{treeView && column.id === "cpu_usage"

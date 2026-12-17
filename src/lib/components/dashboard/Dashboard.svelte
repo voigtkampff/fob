@@ -1359,8 +1359,18 @@
   .ov-key:first-child {
     padding-left: 2px;
   }
-  .ov-key + .ov-key {
-    border-left: 1px solid var(--border);
+  /* Straight hairline divider; a border on the rounded button would bow. */
+  .ov-key {
+    position: relative;
+  }
+  .ov-key + .ov-key::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 1px;
+    background: var(--border);
   }
   .ov-krow {
     display: flex;

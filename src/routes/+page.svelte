@@ -49,11 +49,7 @@
   } from "$lib/components/index";
   import { themeStore, settingsStore, processStore } from "$lib/stores/index";
   import { column_definitions } from "$lib/definitions/columns";
-  import {
-    PROCESS_CARDS,
-    moveNextTo,
-    normalizeOrder,
-  } from "$lib/utils/layout-order.js";
+  import { moveNextTo, normalizeOrder } from "$lib/utils/layout-order.js";
   import { manualWidths } from "$lib/utils/table-layout.js";
   import type { Process, ProcessIdentity } from "$lib/types";
   import {
@@ -176,10 +172,6 @@
   $: columnOrder = normalizeOrder(
     $settingsStore.behavior.columnOrder,
     COLUMN_IDS,
-  );
-  $: processCards = normalizeOrder(
-    $settingsStore.behavior.processCards,
-    PROCESS_CARDS,
   );
   $: columns = [
     nameColumn,
@@ -444,23 +436,13 @@
         {/if}
       </main>
     {:else}
-      <main class="tab-in">
+      <main class="tab-in proc-page">
         {#if systemStats}
           <StatsBar
-            order={processCards}
-            onReorder={(order) => saveOrder("processCards", order)}
             {systemStats}
             {gpus}
-            capturedAt={$processStore.capturedAt}
             history={resourceHistory}
-            {isFrozen}
-            unavailable={!!error}
-            sensors={$processStore.extra?.sensors?.sensors ?? []}
-            throttle={$processStore.extra?.sensors?.throttle ?? null}
-            started={$processStore.extra?.started ?? null}
-            sources={$processStore.extra?.sensors?.sources ?? []}
-            onOpenSpace={() => (tab = "space")}
-            onOpenDiskHealth={openDiskHealth}
+            onOpenDetail={openDetail}
           />
         {/if}
 
@@ -538,7 +520,12 @@
             ? $t(tree.rootCount === 1 ? "page.family" : "page.families", {
                 n: tree.rootCount.toLocaleString(),
               })
-            : $t("page.processes", {
+            : $t("page.range", {
+                a: (currentPage - 1) * itemsPerPage + 1,
+                b: Math.min(
+                  currentPage * itemsPerPage,
+                  cachedFilteredProcesses.length,
+                ),
                 n: cachedFilteredProcesses.length.toLocaleString(),
               })}
         />
@@ -634,6 +621,11 @@
     min-height: 0;
     min-width: 0;
     overflow: hidden;
+  }
+  /* Processes page: 38px side padding; the toolbar and pagination keep
+     their own 16px, so the container adds 22px. */
+  .proc-page {
+    padding: 0 22px;
   }
   .app-container {
     height: 100vh;

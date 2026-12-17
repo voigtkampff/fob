@@ -60,13 +60,11 @@
   ];
 </script>
 
-<div class="toolbar shrink-0 border-y border-border bg-card px-4 py-3">
+<div class="toolbar shrink-0 px-0 py-3">
   <div class="flex items-center gap-3">
-    <h2 class="mr-1 shrink-0 text-sm font-semibold">
+    <h2 class="page-title">
       {$t("toolbar.processes")}
-      <span class="ml-1 font-normal text-muted-foreground"
-        >{totalProcesses.toLocaleString()}</span
-      >
+      <span class="count-badge">{totalProcesses.toLocaleString()}</span>
     </h2>
     <SearchBox bind:searchTerm /><FilterToggle bind:filters />
     <div class="ml-auto flex shrink-0 items-center gap-2">
@@ -123,3 +121,24 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .page-title {
+    font-size: 25px;
+    font-weight: 660;
+    letter-spacing: -0.04em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: 4px;
+  }
+  .count-badge {
+    padding: 2px 8px;
+    border-radius: 8px;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 560;
+    letter-spacing: 0;
+  }
+</style>

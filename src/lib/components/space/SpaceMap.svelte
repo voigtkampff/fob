@@ -3,8 +3,6 @@
     squarify,
     blocks,
     joinPath,
-    fileKind,
-    tileColor,
     type SpaceNode,
     type Block,
   } from "$lib/utils/treemap.js";
@@ -16,6 +14,9 @@
     root,
     path,
     sep,
+    hotKey,
+    onHot,
+    toneFor,
     onOpen,
     onMenu,
     onOther,
@@ -24,6 +25,11 @@
     root: string;
     path: string[];
     sep: string;
+    /** Hover/focus sync key shared with the folder list. */
+    hotKey: string | null;
+    onHot: (key: string | null) => void;
+    /** Aurora tone for a top-level folder name (shared source). */
+    toneFor: (name: string) => string;
     onOpen: (names: string[]) => void;
     onMenu: (target: string, x: number, y: number) => void;
     onOther: (names: string[], parent: SpaceNode, block: Block) => void;
@@ -31,6 +37,7 @@
 
   type Tile = {
     key: string;
+    sync: string;
     block: Block;
     parent: SpaceNode;
     names: string[];
@@ -54,8 +61,10 @@
     );
     for (const r of outer) {
       const names = r.item.node ? [...path, r.item.node.n] : path;
+      const sync = names.join("/") + (r.item.node ? "" : "/*");
       out.push({
-        key: names.join("/") + (r.item.node ? "" : "/*"),
+        key: sync,
+        sync,
         block: r.item,
         parent: folder,
         names,
@@ -80,6 +89,7 @@
         ))
           out.push({
             key: [...names, c.item.node?.n ?? "*"].join("/"),
+            sync,
             block: c.item,
             parent: inner,
             names: c.item.node ? [...names, c.item.node.n] : names,
@@ -89,13 +99,11 @@
     }
     return out;
   });
-  const color = (tile: Tile) => {
-    const node = tile.block.node;
-    if (!node) return tileColor("rest");
-    return node.d
-      ? tileColor("folder", tile.depth)
-      : tileColor(fileKind(node.n));
-  };
+  /** The tone a tile paints with; folders use the shared sequence. */
+  const tone = (tile: Tile) =>
+    tile.block.node?.d
+      ? toneFor(tile.names[path.length])
+      : "var(--muted-foreground)";
   const label = (tile: Tile) =>
     tile.block.node
       ? tile.block.node.n
@@ -105,7 +113,7 @@
   let tipWidth = $state(0);
   let tipHeight = $state(0);
   const fullPath = (tile: Tile) => joinPath(root, tile.names, sep);
-  function pick(event: MouseEvent): Tile | null {
+  function pick(event: Event): Tile | null {
     const el = (event.target as HTMLElement).closest("[data-tile]");
     return el ? (tiles[Number(el.getAttribute("data-tile"))] ?? null) : null;
   }
@@ -115,6 +123,11 @@
     hover = tile
       ? { tile, x: event.clientX - box.left, y: event.clientY - box.top }
       : null;
+    onHot(tile?.sync ?? null);
+  }
+  function focusTile(event: FocusEvent) {
+    const tile = pick(event);
+    onHot(tile?.sync ?? null);
   }
   function click(event: MouseEvent) {
     const tile = pick(event);
@@ -161,7 +174,12 @@
   tabindex="-1"
   aria-label={$t("space.mapAria")}
   onmousemove={move}
-  onmouseleave={() => (hover = null)}
+  onmouseleave={() => {
+    hover = null;
+    onHot(null);
+  }}
+  onfocusin={focusTile}
+  onfocusout={() => onHot(null)}
   onclick={click}
   oncontextmenu={menu}
 >
@@ -170,13 +188,15 @@
       class="tile"
       class:inner={tile.depth === 2}
       class:folder={tile.block.node?.d}
+      class:toned={!!tile.block.node?.d}
       class:rest={!tile.block.node}
-      class:hot={hover?.tile === tile}
+      class:hot={hotKey != null && hotKey === tile.sync}
+      tabindex={tile.block.node?.d || !tile.block.node ? 0 : -1}
       data-tile={i}
       role="treeitem"
       aria-selected="false"
       aria-label={`${label(tile)} · ${formatBytes(tile.block.size)}`}
-      style={`left:${tile.x}px;top:${tile.y}px;width:${tile.w}px;height:${tile.h}px;background:${color(tile)}`}
+      style={`left:${tile.x}px;top:${tile.y}px;width:${tile.w}px;height:${tile.h}px;--tone:${tone(tile)}`}
     >
       {#if tile.w >= 44 && tile.h >= 16}
         <span class="name">{label(tile)}</span>
@@ -228,25 +248,81 @@
     box-sizing: border-box;
     overflow: hidden;
     padding: 2px 4px;
-    border: 1px solid color-mix(in oklab, var(--foreground) 18%, transparent);
+    border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
     color: var(--foreground);
     font-size: 11px;
     line-height: 14px;
     cursor: default;
+    transition:
+      border-color 0.16s,
+      box-shadow 0.16s,
+      filter 0.16s;
   }
   .tile.folder,
   .tile.rest {
     cursor: pointer;
+  }
+  .tile.toned {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--tone) 30%, var(--card)),
+      color-mix(in srgb, var(--tone) 12%, var(--card))
+    );
+  }
+  .tile.inner.toned {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--tone) 18%, var(--card)),
+      color-mix(in srgb, var(--tone) 8%, var(--card))
+    );
+  }
+  /* Light themes keep the tile gradient untouched on hover; the emphasis
+     is the tone border, the inset ring and the darkened title. */
+  :root.light .tile.toned {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--tone) 19%, var(--card)),
+      color-mix(in srgb, var(--tone) 7%, var(--card))
+    );
+  }
+  :root.light .tile.inner.toned {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--tone) 12%, var(--card)),
+      color-mix(in srgb, var(--tone) 5%, var(--card))
+    );
   }
   .tile.inner {
     border-color: color-mix(in oklab, var(--foreground) 12%, transparent);
     font-size: 10px;
     line-height: 12px;
   }
+  .tile.rest {
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--muted-foreground) 18%, var(--card)) 0 6px,
+      color-mix(in oklab, var(--muted-foreground) 28%, var(--card)) 6px 12px
+    );
+  }
   .tile.hot {
+    z-index: 1;
+    border-color: var(--tone);
+  }
+  :root:not(.light) .tile.hot {
+    filter: brightness(1.07);
+    box-shadow: 0 0 0 1px var(--tone);
+  }
+  :root.light .tile.hot {
+    box-shadow:
+      inset 0 0 0 1px var(--tone),
+      0 3px 9px color-mix(in srgb, var(--tone) 13%, transparent);
+  }
+  :root.light .tile.hot .name {
+    color: color-mix(in srgb, var(--tone) 58%, var(--foreground));
+  }
+  .tile:focus-visible {
     outline: 2px solid var(--ring, var(--primary));
     outline-offset: -2px;
-    z-index: 1;
   }
   .name,
   .size {

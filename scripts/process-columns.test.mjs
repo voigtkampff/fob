@@ -129,8 +129,8 @@ test("the default columns fit a 1920 px screen at 125% before scrolling", () => 
     .filter((c) => c.visible)
     .reduce((sum, c) => sum + columnWidth(c.id), actionsWidth);
   assert.equal(tableWidth(visible), own);
-  assert.equal(tableWidth(visible), 1262);
-  assert.equal(tableWidth(visible, true), 1401);
+  assert.equal(tableWidth(visible), 1232);
+  assert.equal(tableWidth(visible, true), 1373);
   // 1920 px at 125% scaling is 1536 CSS px.
   assert.ok(tableWidth(visible, true) <= 1536);
 });

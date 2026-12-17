@@ -25,6 +25,8 @@
     y: number;
     row: HTMLElement;
   }) => void = () => {};
+  /** Physical memory total, for the memory bar normalization. */
+  export let memoryTotal = 0;
 
   function openMenu(x: number, y: number, target: EventTarget | null) {
     const row = procRowOf(target) as HTMLElement | null;
@@ -128,11 +130,30 @@
               />{/if}
           </div>
         {:else if value == null}<span class="text-muted-foreground">—</span>
-        {:else if column.id === "cpu_usage"}<span
-            class={Number(value) > 50
-              ? "rounded bg-destructive/10 px-1.5 py-1 text-destructive"
-              : ""}>{display}</span
-          >
+        {:else if column.id === "cpu_usage" || column.id === "gpu_usage"}
+          {@const tone =
+            column.id === "cpu_usage" ? "var(--fob-cpu)" : "var(--fob-gpu)"}
+          <span class="cell-metric">
+            <span class="cell-track"
+              ><span
+                style={`width:${Math.min(100, Math.max(0, Number(value)))}%;background:${tone}`}
+              ></span></span
+            ><span
+              class="cell-num"
+              class:hot={Number(value) > 50}
+              style={`color:${tone}`}>{display}</span
+            >
+          </span>
+        {:else if column.id === "memory_usage" && memoryTotal > 0}
+          <span class="cell-metric">
+            <span class="cell-track"
+              ><span
+                style={`width:${Math.min(100, (Number(value) / memoryTotal) * 100).toFixed(1)}%;background:var(--fob-memory)`}
+              ></span></span
+            ><span class="cell-num" style="color:var(--fob-memory)"
+              >{display}</span
+            >
+          </span>
         {:else if column.id === "status"}<span
             class="flex items-center gap-1.5 text-xs text-muted-foreground"
             ><span
@@ -162,3 +183,34 @@
     {onKillProcess}
   /></Table.Row
 >
+
+<style>
+  .cell-metric {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .cell-track {
+    width: 26px;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--foreground) 12%, transparent);
+    overflow: hidden;
+    flex: none;
+  }
+  .cell-track span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+  }
+  .cell-num {
+    font-variant-numeric: tabular-nums;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  .cell-num.hot {
+    font-weight: 700;
+  }
+</style>

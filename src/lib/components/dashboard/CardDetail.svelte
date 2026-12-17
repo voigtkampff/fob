@@ -210,7 +210,13 @@
           label: $t("detail.usage"),
           value: `${formatPercent(averageCpu(cores), $t)}%`,
         },
-        { label: $t("detail.frequency"), value: "—" },
+        {
+          label: $t("detail.frequency"),
+          value:
+            systemStats.cpu_clock != null
+              ? `${(systemStats.cpu_clock / 1000).toFixed(2)} GHz`
+              : "—",
+        },
         {
           label: $t("details.cpuPower"),
           value: summary.cpuPower

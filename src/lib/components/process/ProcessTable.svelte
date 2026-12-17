@@ -177,6 +177,7 @@
             tree={viewMode === "tree" ? row : null}
             expansionLocked={searchActive}
             {onToggleExpand}
+            memoryTotal={systemStats?.memory_total ?? 0}
             isPinned={pinnedProcesses.has(row.process.command)}
             isHighUsage={((row.summary
               ? row.summary.values.cpu_usage

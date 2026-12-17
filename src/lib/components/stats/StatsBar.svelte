@@ -1,136 +1,223 @@
 <script lang="ts">
-  import GpuPanel from "./GpuPanel.svelte";
-  import TempPanel from "./TempPanel.svelte";
+  import Spark from "$lib/components/charts/Spark.svelte";
+  import { SERIES_COLOR } from "$lib/utils/chart-style.js";
+  import {
+    averageCpu,
+    gpuSummary,
+    formatRate,
+    series,
+    chartMax,
+  } from "$lib/utils/dashboard.js";
+  import type { SystemStats, ResourceSample, GpuDevice } from "$lib/types";
+  import type { DetailKind } from "$lib/components/dashboard/detail";
   import { t } from "$lib/i18n";
-  import { setContext } from "svelte";
-  import { dragReorder } from "$lib/utils/drag-reorder.js";
-  import {
-    PROCESS_CARDS,
-    moveNextTo,
-    previewOrder,
-  } from "$lib/utils/layout-order.js";
-  import * as Tooltip from "$lib/components/ui/tooltip/index.js";
-  import type {
-    SystemStats,
-    ResourceSample,
-    GpuDevice,
-    Sensor,
-    ThrottleReport,
-  } from "$lib/types";
-  import {
-    CpuPanel,
-    MemoryPanel,
-    StoragePanel,
-    SystemPanel,
-    NetworkPanel,
-  } from "$lib/components";
+
   export let systemStats: SystemStats | null = null;
   export let history: ResourceSample[] = [];
   export let gpus: GpuDevice[] = [];
-  export let capturedAt = 0;
-  export let isFrozen = false;
-  export let unavailable = false;
-  export let sensors: Sensor[] = [];
-  export let throttle: ThrottleReport | null = null;
-  export let started: [number, string] | null = null;
-  export let sources: string[] = [];
-  export let onOpenSpace: () => void = () => {};
-  export let onOpenDiskHealth: () => void = () => {};
-  export let order: string[] = PROCESS_CARDS;
-  export let onReorder: ((order: string[]) => void) | null = null;
-  let move: { id: string; target: string; after: boolean } | null = null;
-  setContext("movable-cards", !!onReorder);
-  $: shown = previewOrder(order, move);
+  /** Aurora strip: each column opens the matching drawer kind. */
+  export let onOpenDetail: (kind: DetailKind) => void = () => {};
+
+  $: gpu = gpuSummary(gpus);
+  $: gpuDev = gpus.find((g) => g.name === gpu.name) ?? null;
+  $: cpuPct = averageCpu(systemStats?.cpu_usage ?? []);
+  $: memPct =
+    systemStats && systemStats.memory_total > 0
+      ? (systemStats.memory_used / systemStats.memory_total) * 100
+      : null;
+  $: last = history.length ? history[history.length - 1] : null;
+  $: ioRate = last ? (last.disk_read ?? 0) + (last.disk_write ?? 0) : null;
+  $: io = ioRate != null && ioRate > 0 ? formatRate(ioRate) : null;
+  $: downMax = chartMax([series(history, "disk_read")]);
+  $: upMax = chartMax([series(history, "disk_write")]);
+  const pickIo = (s: ResourceSample) =>
+    (s.disk_read ?? 0) + (s.disk_write ?? 0);
 </script>
 
-{#if systemStats}<Tooltip.Provider delayDuration={150}
-    ><section
-      class="resource-grid shrink-0"
-      class:movable={!!onReorder}
-      aria-label={$t("stats.aria")}
-      use:dragReorder={{
-        ids: shown.map((id) => (onReorder ? id : null)),
-        handle: ".sc-title",
-        vertical: true,
-        onMove: (id, target, after) =>
-          onReorder?.(moveNextTo(order, id, target, after)),
-        onPreview: (next) => (move = next),
-      }}
-    >
-      {#each shown as id (id)}
-        {#if id === "cpu"}
-          <CpuPanel
-            stats={systemStats}
-            {capturedAt}
-            cpuUsage={systemStats.cpu_usage}
-            {sensors}
-            {throttle}
+{#if systemStats}
+  <section class="stats-strip shrink-0" aria-label={$t("stats.aria")}>
+    <button class="strip" onclick={() => onOpenDetail("cpu")}>
+      <span class="strip-head"
+        ><i class="strip-dot" style="background:var(--fob-cpu)"></i>CPU</span
+      >
+      <span class="strip-row">
+        <span class="strip-value tabular-nums">
+          {#if cpuPct == null}—{:else}{Math.round(cpuPct)}<small>%</small>{/if}
+        </span>
+        <span class="strip-spark">
+          <Spark
             {history}
-            {isFrozen}
-            {unavailable}
+            width={220}
+            height={34}
+            max={100}
+            lines={[{ key: "cpu", pick: (s) => s.cpu }]}
           />
-        {:else if id === "memory"}
-          <MemoryPanel
-            stats={systemStats}
-            {capturedAt}
+          {#if cpuPct != null}
+            <i class="strip-end" style="background:var(--fob-cpu)"></i>
+          {/if}
+        </span>
+      </span>
+    </button>
+
+    <button class="strip" onclick={() => onOpenDetail("gpu")}>
+      <span class="strip-head"
+        ><i class="strip-dot" style="background:var(--fob-gpu)"></i>GPU</span
+      >
+      <span class="strip-row">
+        <span class="strip-value tabular-nums">
+          {#if gpu.percent == null}—{:else}{Math.round(gpu.percent)}<small
+              >%</small
+            >{/if}
+        </span>
+        <span class="strip-spark">
+          <Spark
             {history}
-            {isFrozen}
-            {unavailable}
-            memoryTotal={systemStats.memory_total}
-            memoryUsed={systemStats.memory_used}
-            memoryFree={systemStats.memory_free}
+            width={220}
+            height={34}
+            max={100}
+            lines={[
+              {
+                key: "gpu",
+                pick: (s) => (gpuDev ? (s.gpus?.[gpuDev.id] ?? null) : null),
+              },
+            ]}
           />
-        {:else if id === "gpu"}
-          <GpuPanel
-            stats={systemStats}
-            {capturedAt}
-            {gpus}
+          {#if gpu.percent != null}<i
+              class="strip-end"
+              style="background:var(--fob-gpu)"
+            ></i>{/if}
+        </span>
+      </span>
+    </button>
+
+    <button class="strip" onclick={() => onOpenDetail("memory")}>
+      <span class="strip-head"
+        ><i class="strip-dot" style="background:var(--fob-memory)"></i>{$t(
+          "dash.memory",
+        )}</span
+      >
+      <span class="strip-row">
+        <span class="strip-value tabular-nums">
+          {#if memPct == null}—{:else}{Math.round(memPct)}<small>%</small>{/if}
+        </span>
+        <span class="strip-spark">
+          <Spark
             {history}
-            {isFrozen}
-            {unavailable}
+            width={220}
+            height={34}
+            max={100}
+            lines={[{ key: "memory", pick: (s) => s.memory }]}
           />
-        {:else if id === "storage"}
-          <StoragePanel
-            stats={systemStats}
-            {capturedAt}
+          {#if memPct != null}<i
+              class="strip-end"
+              style="background:var(--fob-memory)"
+            ></i>{/if}
+        </span>
+      </span>
+    </button>
+
+    <button class="strip" onclick={() => onOpenDetail("storage")}>
+      <span class="strip-head"
+        ><i class="strip-dot" style="background:var(--fob-io)"></i>{$t(
+          "stats.diskIo",
+        )}</span
+      >
+      <span class="strip-row">
+        <span class="strip-value tabular-nums"
+          >{#if io}{io.value}<small>{io.unit}</small>{:else}—{/if}</span
+        >
+        <span class="strip-spark">
+          <Spark
             {history}
-            {isFrozen}
-            {unavailable}
-            diskTotalBytes={systemStats.disk_total_bytes}
-            diskUsedBytes={systemStats.disk_used_bytes}
-            diskFreeBytes={systemStats.disk_free_bytes}
-            onSpace={onOpenSpace}
-            onDiskHealth={onOpenDiskHealth}
+            width={220}
+            height={34}
+            max={Math.max(downMax, upMax)}
+            lines={[{ key: "disk_read", pick: pickIo }]}
           />
-        {:else if id === "system"}
-          <SystemPanel
-            stats={systemStats}
-            {capturedAt}
-            {isFrozen}
-            {unavailable}
-            {started}
-          />
-        {:else if id === "network"}
-          <NetworkPanel
-            stats={systemStats}
-            {capturedAt}
-            {history}
-            {isFrozen}
-            {unavailable}
-            networkRxBytes={systemStats.network_rx_bytes}
-            networkTxBytes={systemStats.network_tx_bytes}
-          />
-        {:else if id === "temp"}
-          <TempPanel
-            stats={systemStats}
-            {capturedAt}
-            {sensors}
-            {sources}
-            {history}
-            {isFrozen}
-            {unavailable}
-          />
-        {/if}
-      {/each}
-    </section></Tooltip.Provider
-  >{/if}
+          {#if io}<i class="strip-end" style="background:var(--fob-io)"
+            ></i>{/if}
+        </span>
+      </span>
+    </button>
+  </section>
+{/if}
+
+<style>
+  .stats-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    flex: none;
+  }
+  .strip + .strip {
+    border-left: 1px solid var(--border);
+  }
+  .strip {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    padding: 12px 20px;
+    min-width: 0;
+    border-radius: 10px;
+  }
+  .strip:hover {
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  .strip-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 590;
+    color: var(--muted-foreground);
+  }
+  .strip-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+  }
+  :global([data-theme="TauCeti"]) .strip-dot {
+    border-radius: 1px;
+  }
+  .strip-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    min-width: 0;
+  }
+  .strip-value {
+    font-size: 30px;
+    font-weight: 610;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    flex: none;
+  }
+  .strip-value small {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    margin-left: 3px;
+    letter-spacing: 0;
+  }
+  .strip-spark {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    padding-bottom: 6px;
+  }
+  .strip-spark :global(svg) {
+    width: 100%;
+    height: 34px;
+    display: block;
+  }
+  .strip-end {
+    position: absolute;
+    right: -2px;
+    bottom: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--background);
+  }
+</style>
