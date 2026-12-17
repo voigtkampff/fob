@@ -20,11 +20,13 @@
     gpus = [],
     started = null,
     capturedAt = 0,
+    compact = false,
   }: {
     stats: SystemStats;
     gpus?: GpuDevice[];
     started?: [number, string] | null;
     capturedAt?: number;
+    compact?: boolean;
   } = $props();
 
   const since = $derived(
@@ -62,6 +64,7 @@
 
 <section
   class="sysdetail"
+  class:compact
   aria-label={$t("detail.aria", { title: $t("detail.system") })}
 >
   <div class="head">
@@ -75,7 +78,7 @@
       <span class="sb-name">{osName}</span>
     </div>
     {#if Number.isFinite(since.seconds)}
-      <Uptime seconds={since.seconds} {units} />
+      <Uptime seconds={since.seconds} {units} {compact} />
     {:else}
       <span class="muted">—</span>
     {/if}
@@ -189,5 +192,35 @@
     white-space: nowrap;
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  /* 360px mini window: same blocks, smaller type, tighter boxes. */
+  .compact {
+    padding-top: 8px;
+  }
+  .compact .host {
+    font-size: 14px;
+  }
+  .compact .check {
+    font-size: 12px;
+  }
+  .compact .softbox {
+    margin-top: 10px;
+    padding: 12px 14px;
+    border-radius: 10px;
+  }
+  .compact .sb-top {
+    font-size: 13px;
+  }
+  .compact .blockname {
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  .compact .block {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .compact .row {
+    min-height: 24px;
+    font-size: 12px;
   }
 </style>

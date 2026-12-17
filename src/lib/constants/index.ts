@@ -1,20 +1,13 @@
-export const ASCII_ART = `
-███╗   ██╗███████╗ ██████╗ ██╗  ██╗████████╗ ██████╗ ██████╗ 
-████╗  ██║██╔════╝██╔═══██╗██║  ██║╚══██╔══╝██╔═══██╗██╔══██╗
-██╔██╗ ██║█████╗  ██║   ██║███████║   ██║   ██║   ██║██████╔╝
-██║╚██╗██║██╔══╝  ██║   ██║██╔══██║   ██║   ██║   ██║██╔═══╝ 
-██║ ╚████║███████╗╚██████╔╝██║  ██║   ██║   ╚██████╔╝██║     
-╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝     
-`;
-
 export const APP_INFO = {
   name: "Fob",
+  /** Upstream project the fork is built on, credited in the About page. */
+  upstream: "https://github.com/Abdenasser/neohtop",
   developer: "Abdenasser",
-  github: "https://github.com/Abdenasser/neohtop",
+  github: "https://github.com/voigtkampff/fob",
   stack: ["Tauri", "Rust", "Svelte", "TypeScript"],
 };
 
-export const ITEMS_PER_PAGE_OPTIONS = [15, 25, 50, 100, 250, 500];
+export const ITEMS_PER_PAGE_OPTIONS = [10, 15, 25, 50, 100, 250, 500];
 
 export const REFRESH_RATE_OPTIONS = [
   { value: 2000, label: "2s" },

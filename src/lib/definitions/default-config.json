@@ -23,7 +23,7 @@
   },
   "behavior": {
     "processColumns": 2,
-    "itemsPerPage": 15,
+    "itemsPerPage": 10,
     "refreshRate": 3000,
     "mainBlur": 50,
     "menuBarEnabled": true,

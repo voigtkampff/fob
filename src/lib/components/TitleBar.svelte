@@ -8,7 +8,6 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import { settingsStore } from "$lib/stores/settings";
-  import { locale } from "$lib/i18n";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import ThemeSwitcher from "./ThemeSwitcher.svelte";
@@ -68,14 +67,6 @@
     }
   }
   $: overlayOn = $settingsStore.behavior.overlayEnabled === true;
-  /** Quick EN/中文 switch: writes the language setting, everything else on
-   * the page (tab, drawer, filters) is untouched. */
-  function toggleLanguage() {
-    const language = $locale === "zh" ? "en" : "zh";
-    settingsStore.updateConfig({
-      behavior: { ...$settingsStore.behavior, language },
-    });
-  }
   const TABS = [
     { id: "dashboard", icon: LayoutDashboard, label: "tabs.dashboard" },
     { id: "processes", icon: List, label: "tabs.processes" },
@@ -124,14 +115,6 @@
                 ? 1.5
                 : $settingsStore.behavior.refreshRate / 1000,
           })}
-    </button>
-    <button
-      class="ctl lang"
-      onclick={toggleLanguage}
-      aria-label={$t("title.language")}
-      title={$t("title.language")}
-    >
-      {$locale === "zh" ? "EN" : "中文"}
     </button>
     <Button
       variant={overlayOn ? "secondary" : "ghost"}
@@ -335,19 +318,6 @@
   .live-dot.paused {
     background: var(--muted-foreground);
   }
-  .ctl.lang {
-    height: 32px;
-    padding: 0 11px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    font-size: 12.5px;
-    font-weight: 590;
-    color: var(--muted-foreground);
-  }
-  .ctl.lang:hover {
-    color: var(--foreground);
-    background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  }
   /* TauCeti: square chips, lime selection with a cut bottom-right corner. */
   :global([data-theme="TauCeti"]) .tab {
     border-radius: 4px;
@@ -367,7 +337,6 @@
       0 100%
     );
   }
-  :global([data-theme="TauCeti"]) .ctl.lang,
   :global([data-theme="TauCeti"]) .live-pill {
     border-radius: 4px;
   }

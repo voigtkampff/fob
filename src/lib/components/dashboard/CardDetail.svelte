@@ -46,7 +46,6 @@
     diskAlert,
     BUS_NAMES,
   } from "$lib/utils/disk-health.js";
-  import ProcessIcon from "$lib/components/process/ProcessIcon.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import {
     ChevronLeft,
@@ -65,6 +64,8 @@
     cpu_usage: number | null;
     memory_usage: number;
     gpu_usage?: number | null;
+    /** Carried through to ProcRank so real exe icons resolve. */
+    start_time?: number;
   };
   let {
     kind,
@@ -431,6 +432,7 @@
         pid: p.pid,
         name: p.name,
         usage: p.cpu_usage,
+        start_time: p.start_time,
       }))}
       color="var(--fob-cpu)"
       {compact}
@@ -578,6 +580,7 @@
         pid: p.pid,
         name: p.name,
         usage: p.gpu_usage,
+        start_time: p.start_time,
       }))}
       color="var(--fob-gpu)"
       {compact}
@@ -709,6 +712,7 @@
         pid: p.pid,
         name: p.name,
         usage: p.memory_usage,
+        start_time: p.start_time,
       }))}
       unit="GB"
       color="var(--fob-memory)"
@@ -1516,13 +1520,75 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
-  .compact .model {
+  /* ---- 360px mini window scope: a second, smaller type scale so the
+     drawer breathes instead of squeezing the 554px drawer's sizes. ---- */
+  .compact .head {
+    height: 42px;
+    padding-bottom: 0;
+  }
+  .compact .head h2 {
     font-size: 14px;
   }
-  .compact .bigv {
-    font-size: 20px;
+  .compact .model {
+    font-size: 13.5px;
   }
   .compact .readings {
-    margin: 12px 0 10px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin: 10px 0 12px;
+  }
+  .compact .reading:not(:first-child) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .compact .rlabel {
+    font-size: 11px;
+  }
+  .compact .bigv {
+    font-size: 17px;
+  }
+  .compact .bigv small {
+    font-size: 11px;
+  }
+  .compact .block {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .compact .blockname {
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  .compact .datum {
+    min-height: 24px;
+    font-size: 12px;
+    gap: 8px;
+  }
+  .compact .datum .muted {
+    font-size: 12px;
+  }
+  .compact .tilesD {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+  .compact .threadD {
+    height: 34px;
+    padding: 5px 5px 3px;
+    font-size: 10.5px;
+  }
+  .compact .engine {
+    gap: 8px;
+  }
+  .compact .engine > div {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+  }
+  .compact .donutRow {
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .compact .kvcol {
+    font-size: 11.5px;
   }
 </style>

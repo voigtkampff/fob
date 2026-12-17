@@ -42,11 +42,11 @@
     color: var(--muted-foreground);
   }
   .compact {
-    font-size: clamp(21px, 8.6vw, 31px);
-    gap: 10px;
+    font-size: 19px;
+    gap: 8px;
   }
   .compact small {
-    font-size: 14px;
+    font-size: 11px;
     margin-inline-start: 3px;
   }
 </style>

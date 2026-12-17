@@ -250,17 +250,27 @@ html.maximized .app-container {
   table-layout: fixed;
   font-size: 13px;
 }
+/* Light, rounded header band (design: 41px, no hard bottom line). The
+   tint reads over the glass; the blur only matters when rows stick under
+   it while scrolling. */
 .process-table-region [data-slot="table-head"] {
-  height: 40px;
+  height: 41px;
   padding-block: 0;
-  background: var(--card);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  backdrop-filter: blur(14px);
   position: sticky;
   top: 0;
   z-index: 2;
-  box-shadow: inset 0 -1px var(--border);
+}
+html.light .process-table-region [data-slot="table-head"] {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.process-table-region [data-slot="table-head"]:first-child {
+  border-radius: var(--surface-radius, 9px) 0 0 var(--surface-radius, 9px);
 }
 .process-table-region [data-slot="table-cell"] {
-  padding-block: 10px;
+  padding-block: 0;
+  vertical-align: middle;
   white-space: nowrap;
 }
 .process-table-region
@@ -268,43 +278,50 @@ html.maximized .app-container {
   [data-slot="table-row"]:not(:first-child) {
   border-top: 1px solid var(--border);
 }
+/* Sticky columns carry a near-opaque tint of the window base colour so
+   horizontally scrolled columns never bleed through, without the old solid
+   --card block that clashed with the glass. */
+.process-table-region .actions-cell,
+.process-table-region .tree-name {
+  background: color-mix(in srgb, var(--background) 96%, transparent);
+}
 .process-table-region .actions-cell {
   position: sticky;
   right: 0;
-  z-index: 1;
-  background: var(--card);
+  z-index: 2;
   box-shadow: inset 1px 0 var(--border);
 }
 .process-table-region [data-slot="table-head"].actions-heading {
   right: 0;
-  z-index: 4;
-  box-shadow:
-    inset 1px 0 var(--border),
-    inset 0 -1px var(--border);
+  z-index: 5;
+  background: color-mix(in srgb, var(--background) 96%, transparent);
+  box-shadow: inset 1px 0 var(--border);
+  border-radius: 0 var(--surface-radius, 9px) var(--surface-radius, 9px) 0;
 }
-.process-table-region [data-slot="table-row"]:hover .actions-cell {
-  background: color-mix(in srgb, var(--card), var(--muted) 50%);
+.process-table-region [data-slot="table-row"]:hover .actions-cell,
+.process-table-region [data-slot="table-row"]:hover .tree-name {
+  background: color-mix(
+    in srgb,
+    var(--foreground) 5%,
+    color-mix(in srgb, var(--background) 96%, transparent)
+  );
 }
 .process-table-region [data-slot="table-row"][data-pinned="true"],
-.process-table-region
-  [data-slot="table-row"][data-pinned="true"]
-  .actions-cell {
-  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+.process-table-region [data-slot="table-row"][data-pinned="true"] .actions-cell,
+.process-table-region [data-slot="table-row"][data-pinned="true"] .tree-name {
+  background: color-mix(
+    in srgb,
+    var(--primary) 6%,
+    color-mix(in srgb, var(--background) 96%, transparent)
+  );
 }
 .process-table-region .tree-name {
   position: sticky;
   left: 0;
-  background: var(--card);
   z-index: 1;
 }
 .process-table-region [data-slot="table-head"].tree-name {
   z-index: 4;
-}
-.process-table-region [data-slot="table-row"]:hover .tree-name {
-  background: color-mix(in srgb, var(--card), var(--muted) 50%);
-}
-.process-table-region [data-slot="table-row"][data-pinned="true"] .tree-name {
-  background: color-mix(in srgb, var(--primary) 6%, var(--card));
 }
 /* A column's right edge can be dragged to set its width (TableHeader). The
    handle is invisible; a thin mark shows only while it is hovered or

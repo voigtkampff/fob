@@ -118,7 +118,7 @@ fn merge(config: &mut Value, patch: &Value) {
             let valid = match key.as_str() {
                 "itemsPerPage" => value
                     .as_u64()
-                    .is_some_and(|n| [15, 25, 50, 100, 250, 500].contains(&n)),
+                    .is_some_and(|n| [10, 15, 25, 50, 100, 250, 500].contains(&n)),
                 "refreshRate" => value.as_u64().is_some_and(|n| (1000..=30000).contains(&n)),
                 "menuBarEnabled" | "keepRunning" | "startInTray" | "miniPinned"
                 | "overlayEnabled" | "overlayLocked" | "launchAtLogin" => value.is_boolean(),
@@ -634,7 +634,7 @@ mod tests {
             &json!({"behavior":{"refreshRate":5000,"keepRunning":true,"itemsPerPage":0,"processView":"bad"},"appearance":{"columnVisibility":{"name":false,"pid":false,"unknown":true}}}),
         );
         assert_eq!(config["behavior"]["refreshRate"], 5000);
-        assert_eq!(config["behavior"]["itemsPerPage"], 15);
+        assert_eq!(config["behavior"]["itemsPerPage"], 10);
         assert_eq!(config["behavior"]["processView"], "flat");
         assert_eq!(config["appearance"]["columnVisibility"]["name"], true);
         assert_eq!(config["appearance"]["columnVisibility"]["pid"], false);

@@ -240,7 +240,7 @@
             <h2>{$t("rd.system.title")}</h2>
           </div>
           <div class="mini-sub-body">
-            <SystemDetail stats={systemStats} {gpus} />
+            <SystemDetail stats={systemStats} {gpus} {compact} />
           </div>
         {:else}
           <CardDetail
@@ -385,7 +385,12 @@
             />
           </span>
         </button>
-        <div class="mini-fan">
+        <button
+          type="button"
+          class="mini-fan"
+          title={$t("dash.temp")}
+          onclick={() => open("temp")}
+        >
           {#each fanDeviceRows as f (f.label)}
             <span class="fan"
               ><Fan class="size-3.5" />{f.label}
@@ -394,7 +399,7 @@
           {:else}
             <span class="fan muted">{$t("dash.noSensorShort")}</span>
           {/each}
-        </div>
+        </button>
         <section class="mini-procs" aria-label={$t("dash.topProcs")}>
           <div class="mini-proc-head">
             <span>{$t("dash.topProcs")}</span><span>{$t("mini.colCpu")}</span
@@ -1051,8 +1056,14 @@
     justify-content: space-between;
     gap: 8px;
     height: var(--mini-fan, 34px);
+    /* the fan strip doubles as the tap target for the temp drawer */
+    border: 0;
     border-top: 1px solid var(--border);
-    padding-top: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 8px 0 0;
     font-size: 12px;
     flex: none;
   }
@@ -1107,15 +1118,22 @@
     font-variant-numeric: tabular-nums;
   }
   .mini-detail {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    /* 360px window: the container carries the page padding so the compact
+       drawers get one consistent 14px gutter. */
+    padding: 12px 14px 16px;
   }
   .mini-sub {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 var(--mini-gutter, 18px) 8px;
+    min-height: 42px;
+    padding: 0 0 4px;
+    flex: none;
   }
   .mini-sub .back {
     display: inline-flex;
@@ -1133,9 +1151,9 @@
     font-weight: 700;
   }
   .mini-sub-body {
-    height: calc(100% - 34px);
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    padding: 0 var(--mini-gutter, 18px);
     scrollbar-width: thin;
   }
   .mini-detail.entering {

@@ -14,6 +14,8 @@
     pid: number;
     name: string;
     usage: number | null | undefined;
+    /** Process start time, so the real exe icon can be resolved. */
+    start_time?: number;
   }[] = [];
   /** "%" for CPU/GPU drawers, "GB" for the memory drawer. */
   export let unit: "%" | "GB" = "%";
@@ -33,7 +35,7 @@
     v == null ? "—" : unit === "%" ? `${v.toFixed(1)}%` : formatGB(v, 2);
 </script>
 
-<div class="block">
+<div class="block" class:compact>
   <div class="blockname">
     <span>{$t(title)}</span>
     {#if right}<span class="muted">{right}</span>{/if}
@@ -48,7 +50,11 @@
       title={r.name}
       onclick={() => onOpen(r.pid)}
     >
-      <ProcessIcon pid={r.pid} size={compact ? 16 : 18} />
+      <ProcessIcon
+        pid={r.pid}
+        startTime={r.start_time}
+        size={compact ? 16 : 18}
+      />
       <span class="pname">{r.name}</span>
       <span class="meter" class:compact>
         <i style={`width:${width(r.usage)}%;background:${color}`}></i>
@@ -126,7 +132,22 @@
     flex: none;
   }
   .meter.compact {
-    width: 70px;
+    width: 52px;
+  }
+  /* 360px mini window: tighter rows, narrower meters, smaller values. */
+  .block.compact .blockname {
+    font-size: 13px;
+  }
+  .block.compact .prow {
+    padding: 3px 0;
+    font-size: 12px;
+  }
+  .block.compact .pname {
+    font-size: 12px;
+  }
+  .block.compact .pval {
+    width: 3.6rem;
+    font-size: 11.5px;
   }
   .meter i {
     display: block;

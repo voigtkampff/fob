@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Process, Column, ProcessTreeRow } from "$lib/types";
   import { ProcessIcon } from "$lib/components";
+  import ActionButtons from "./ActionButtons.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
-  import { ChevronRight, ChevronDown, Pin, Ellipsis } from "@lucide/svelte";
+  import { ChevronRight, ChevronDown, Pin } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { statusLabel } from "$lib/utils/process-status";
   import { procRowOf } from "$lib/utils/process-menu.js";
@@ -17,6 +18,8 @@
   export let expansionLocked = false;
   export let onToggleExpand: (key: string) => void = () => {};
   export let onShowDetails: (process: Process) => void;
+  export let onTogglePin: (command: string) => void;
+  export let onKillProcess: (process: Process) => void;
   export let onRowMenu: (menu: {
     process: Process;
     x: number;
@@ -144,7 +147,7 @@
             >
           </span>
         {:else if column.id === "memory_usage" && memoryTotal > 0}
-          <span class="cell-metric">
+          <span class="cell-metric mem">
             <span class="cell-track"
               ><span
                 style={`width:${Math.min(100, (Number(value) / memoryTotal) * 100).toFixed(1)}%;background:var(--fob-memory)`}
@@ -174,50 +177,32 @@
           >{/if}
       </div></Table.Cell
     >{/each}<Table.Cell class="col-filler p-0" aria-hidden="true"
-  ></Table.Cell><button
-    type="button"
-    class="row-menu"
-    aria-label={$t("proc.rowMenu")}
-    title={$t("proc.rowMenu")}
-    onclick={(event) => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      openMenu(rect.left - 8, rect.bottom + 4, event.currentTarget);
-    }}><Ellipsis class="size-4" aria-hidden="true" /></button
-  ></Table.Row
+  ></Table.Cell><ActionButtons
+    {process}
+    {isPinned}
+    {onTogglePin}
+    {onShowDetails}
+    {onKillProcess}
+  /></Table.Row
 >
 
 <style>
-  /* One quiet “...” trigger per row instead of three icon buttons. */
-  .row-menu {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--muted-foreground);
-    cursor: pointer;
-  }
-  .row-menu:hover {
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-    color: var(--foreground);
-  }
+  /* 52 px design rows; the metric cells keep fixed track + number widths so
+     long and short values stay in the same column rhythm. */
   .proc-row {
-    height: 46px;
+    height: 52px;
   }
   .cell-metric {
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 10px;
     margin-left: auto;
   }
   .cell-track {
-    width: 26px;
-    height: 3px;
-    border-radius: 2px;
+    width: 42px;
+    height: 4px;
+    border-radius: 8px;
     background: color-mix(in oklab, var(--foreground) 12%, transparent);
     overflow: hidden;
     flex: none;
@@ -225,12 +210,21 @@
   .cell-track span {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: 8px;
   }
   .cell-num {
+    width: 48px;
+    text-align: right;
     font-variant-numeric: tabular-nums;
     font-weight: 560;
     white-space: nowrap;
+    flex: none;
+  }
+  .cell-metric.mem .cell-track {
+    width: 48px;
+  }
+  .cell-metric.mem .cell-num {
+    width: 72px;
   }
   .cell-num.hot {
     font-weight: 700;

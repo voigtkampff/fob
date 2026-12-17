@@ -65,7 +65,7 @@
 {#if process}
   <div class="pd-body">
     <div class="head">
-      <ProcessIcon pid={process.pid} size={28} />
+      <ProcessIcon pid={process.pid} startTime={process.start_time} size={28} />
       <span class="pname" title={process.name}>{process.name}</span>
       <span class="muted pid">{$t("pd.pid", { v: process.pid })}</span>
     </div>

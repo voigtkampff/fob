@@ -136,11 +136,12 @@
 >
 
 <style>
-  /* Open header: no heavy grey band, just a hairline under the row. */
+  /* Open header: a light rounded band over the glass, no grey slab, no hard
+     bottom line (app.css paints the tint). */
   :global(thead) {
     background: transparent;
   }
   :global(thead tr) {
-    border-bottom: 1px solid var(--border);
+    border-bottom: none;
   }
 </style>
