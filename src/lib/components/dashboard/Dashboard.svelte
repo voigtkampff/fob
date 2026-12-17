@@ -267,7 +267,7 @@
             <span class="duo-head">
               <i class="duo-dot" style="background:var(--fob-cpu)"></i>CPU
               {#if cpuTemp != null}
-                <span class="duo-temp">{cpuTemp.toFixed(0)} °C</span>
+                <span class="duo-temp">{cpuTemp.toFixed(0)}°C</span>
               {/if}
             </span>
             <span class="duo-big">{formatPercent(cpu, $t)}<small>%</small></span
@@ -276,8 +276,9 @@
               class="duo-spark"
               {history}
               width={150}
-              height={44}
+              height={40}
               max={100}
+              dot="none"
               lines={[{ key: "cpu", pick: (s) => s.cpu }]}
             />
           </button>
@@ -286,7 +287,7 @@
             <span class="duo-head">
               <i class="duo-dot" style="background:var(--fob-gpu)"></i>GPU
               {#if gpuTemp != null}
-                <span class="duo-temp">{gpuTemp.toFixed(0)} °C</span>
+                <span class="duo-temp">{gpuTemp.toFixed(0)}°C</span>
               {/if}
             </span>
             <span class="duo-big"
@@ -296,8 +297,9 @@
               class="duo-spark"
               {history}
               width={150}
-              height={44}
+              height={40}
               max={100}
+              dot="none"
               lines={[{ key: "gpu", pick: pickGpu }]}
             />
           </button>
@@ -336,7 +338,7 @@
             <strong class="mrow-pct">{formatPercent(usedPct, $t)}%</strong>
             <span class="mrow-track" aria-hidden="true"
               ><span
-                class="mrow-fill io"
+                class="mrow-fill store"
                 style={`width:${Math.min(100, usedPct ?? 0)}%`}
               ></span></span
             >
@@ -357,9 +359,10 @@
           <span class="net-sparks">
             <Spark
               {history}
-              width={150}
+              width={148}
               height={20}
               max={netDownMax}
+              dot="none"
               lines={[
                 {
                   key: "received",
@@ -371,9 +374,10 @@
             />
             <Spark
               {history}
-              width={150}
+              width={148}
               height={20}
               max={netUpMax}
+              dot="none"
               lines={[
                 {
                   key: "sent",
@@ -393,8 +397,8 @@
         >
           {#each fanDeviceRows as f (f.label)}
             <span class="fan"
-              ><Fan class="size-3.5" />{f.label}
-              {f.rpm.toLocaleString()} rpm</span
+              ><Fan class="size-3.5" /><em>{f.label}</em>
+              <strong>{f.rpm.toLocaleString()} rpm</strong></span
             >
           {:else}
             <span class="fan muted">{$t("dash.noSensorShort")}</span>
@@ -412,10 +416,12 @@
                 class="mini-proc"
                 onclick={() => onOpenProcess?.({ pid: p.pid, name: p.name })}
               >
-                <ProcessIcon pid={p.pid} size={16} />
+                <ProcessIcon pid={p.pid} startTime={p.start_time} size={17} />
                 <span class="ellipsis">{p.name}</span>
                 <span class="num"
-                  >{p.cpu_usage == null ? "—" : p.cpu_usage.toFixed(1)}</span
+                  >{p.cpu_usage == null
+                    ? "—"
+                    : `${p.cpu_usage.toFixed(1)}%`}</span
                 >
                 <span class="num">{formatGB(p.memory_usage, 2)}</span>
               </button>
@@ -848,7 +854,8 @@
     display: flex;
     align-items: stretch;
     gap: 14px;
-    height: var(--mini-duo, 112px);
+    height: var(--mini-duo, 128px);
+    padding: 16px 0 14px;
     flex: none;
   }
   .duo {
@@ -873,7 +880,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 520;
     white-space: nowrap;
   }
   .duo-dot {
@@ -888,20 +895,21 @@
   .duo-temp {
     margin-left: auto;
     color: var(--muted-foreground);
+    font-size: 11.5px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
   .duo-big {
-    font-size: 36px;
-    font-weight: 650;
+    font-size: 31px;
+    font-weight: 490;
     line-height: 1.1;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.055em;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .duo-big small {
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 17px;
+    font-weight: 400;
     color: var(--muted-foreground);
     margin-left: 3px;
   }
@@ -920,16 +928,16 @@
   .mini-rows {
     display: flex;
     flex-direction: column;
-    gap: 9px;
     border-top: 1px solid var(--border);
-    padding-top: 10px;
+    padding-top: 0;
     flex: none;
   }
   .mrow {
     display: grid;
     grid-template-columns: 1fr auto auto;
     align-items: center;
-    gap: 4px 8px;
+    gap: 7px 8px;
+    padding: 12px 0 0;
     width: 100%;
     border: 0;
     background: none;
@@ -947,18 +955,22 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    font-weight: 560;
+    font-weight: 520;
     white-space: nowrap;
+  }
+  .mrow-label :global(svg) {
+    width: 15px;
+    height: 15px;
   }
   .mrow-num {
     color: var(--muted-foreground);
-    font-size: 12px;
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .mrow-pct {
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .mrow-track {
@@ -977,8 +989,8 @@
   .mrow-fill.mem {
     background: var(--fob-memory);
   }
-  .mrow-fill.io {
-    background: var(--fob-io);
+  .mrow-fill.store {
+    background: var(--fob-temperature);
   }
   :global([data-theme="TauCeti"]) .mrow-track,
   :global([data-theme="TauCeti"]) .mrow-track > span {
@@ -995,9 +1007,10 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    height: var(--mini-net, 52px);
+    height: var(--mini-net, 86px);
     border-top: 1px solid var(--border);
-    padding-top: 8px;
+    margin-top: 14px;
+    padding: 10px 0 4px;
     width: 100%;
     border-left: 0;
     border-right: 0;
@@ -1020,27 +1033,29 @@
   }
   .net-rate {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: 4px;
-    font-size: 14px;
-    font-weight: 700;
+    height: 28px;
+    font-size: 15px;
+    font-weight: 510;
+    color: var(--foreground);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .net-rate small {
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--muted-foreground);
   }
-  .net-down {
+  .net-down :global(svg) {
     color: var(--fob-cpu);
   }
-  .net-up {
+  .net-up :global(svg) {
     color: var(--fob-memory);
   }
   .net-sparks {
-    flex: 1;
-    min-width: 0;
+    width: 148px;
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -1055,16 +1070,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: var(--mini-fan, 34px);
-    /* the fan strip doubles as the tap target for the temp drawer */
+    height: var(--mini-fan, 44px);
+    /* the fan strip doubles as the tap target for the temp drawer; the
+       hairline below it separates the ranking, never above (design) */
     border: 0;
-    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     background: none;
     color: inherit;
     font: inherit;
     cursor: pointer;
-    padding: 8px 0 0;
-    font-size: 12px;
+    padding: 0;
+    font-size: 13px;
     flex: none;
   }
   .fan {
@@ -1073,22 +1089,33 @@
     gap: 6px;
     white-space: nowrap;
   }
+  .fan em {
+    font-style: normal;
+    color: var(--muted-foreground);
+  }
+  .fan strong {
+    font-weight: 600;
+  }
   .mini-procs {
-    border-top: 1px solid var(--border);
     padding-top: 8px;
     flex: none;
   }
   .mini-proc-head,
   .mini-proc {
     display: grid;
-    grid-template-columns: 1fr 52px 76px;
+    grid-template-columns: 1fr 55px 67px;
     align-items: center;
     gap: 8px;
   }
   .mini-proc-head {
     color: var(--muted-foreground);
-    font-size: 11px;
+    font-size: 11.5px;
     padding: 0 4px;
+  }
+  .mini-proc-head span:first-child {
+    color: var(--foreground);
+    font-size: 13px;
+    font-weight: 580;
   }
   .mini-proc-head span:nth-child(2),
   .mini-proc-head span:nth-child(3) {
@@ -1096,7 +1123,7 @@
   }
   .mini-proc {
     width: 100%;
-    height: var(--mini-procRow, 38px);
+    height: var(--mini-procRow, 35px);
     border: 0;
     background: none;
     color: var(--foreground);
@@ -1104,7 +1131,7 @@
     text-align: start;
     cursor: pointer;
     padding: 0 4px;
-    grid-template-columns: 16px 1fr 52px 76px;
+    grid-template-columns: 17px 1fr 55px 67px;
   }
   .mini-proc:hover {
     background: color-mix(in oklab, var(--foreground) 5%, transparent);

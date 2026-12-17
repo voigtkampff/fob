@@ -38,7 +38,10 @@ let mainBlurCache = 50;
 export function syncMainBackdrop(themeName: string, mainBlur: number) {
   mainBlurCache = mainBlur;
   if (!isTauri()) return;
-  if (getCurrentWindow().label !== "main") return;
+  // The settings window runs bindGlass too so its blur slider and theme
+  // follow the same path; the command repaints main + settings + mini.
+  const label = getCurrentWindow().label;
+  if (label !== "main" && label !== "settings") return;
   const glass = themeName !== "TauCeti" && mainBlur > 0;
   void invoke("set_main_backdrop", {
     glass,

@@ -151,6 +151,39 @@ pub fn apply_main_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option
         .set(want, &mut Native(window))
 }
 
+/// The frameless settings window tracks the main window's material but keeps
+/// its own state so neither window clears the other's backdrop.
+#[cfg(target_os = "windows")]
+static SETTINGS_BACKDROP: std::sync::Mutex<BackdropState> = std::sync::Mutex::new(BackdropState {
+    requested: None,
+    applied: None,
+});
+
+#[cfg(target_os = "windows")]
+pub fn apply_settings_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option<MainBackdrop> {
+    SETTINGS_BACKDROP
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .set(want, &mut Native(window))
+}
+
+/// Startup glass for the frameless settings window: same material and corner
+/// treatment as the main window until the first theme/blur sync corrects it.
+#[cfg(target_os = "windows")]
+pub fn setup_settings_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
+    apply_settings_backdrop(window, MainBackdrop::Mica).ok_or("no settings backdrop")?;
+    round_corners(window, false);
+    if let Ok(hwnd) = window.hwnd() {
+        keep_frame_active(hwnd.0 as isize);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn setup_settings_effects(_window: &WebviewWindow) -> Result<(), ()> {
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_main_backdrop(
     app: tauri::AppHandle,
@@ -162,10 +195,22 @@ pub async fn set_main_backdrop(
         use tauri::Manager;
         let handle = app.clone();
         app.run_on_main_thread(move || {
+            let want = MainBackdrop::for_page(glass);
             if let Some(window) = handle.get_webview_window("main") {
-                if apply_main_backdrop(&window, MainBackdrop::for_page(glass)).is_none() {
+                if apply_main_backdrop(&window, want).is_none() {
                     eprintln!("main backdrop: none applied");
                 }
+                round_corners(&window, small);
+            }
+            // The settings window is frameless glass too: one theme switch
+            // repaints both, and the mini window follows the corner style.
+            if let Some(window) = handle.get_webview_window("settings") {
+                if apply_settings_backdrop(&window, want).is_none() {
+                    eprintln!("settings backdrop: none applied");
+                }
+                round_corners(&window, small);
+            }
+            if let Some(window) = handle.get_webview_window("overview") {
                 round_corners(&window, small);
             }
         })

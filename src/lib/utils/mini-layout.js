@@ -6,14 +6,14 @@ export const MINI = {
   header: 53,
   footer: 44,
   gutter: 18,
-  duo: 112,
-  row: 46,
-  net: 52,
-  fan: 34,
-  procHead: 24,
-  procRow: 38,
+  duo: 128,
+  row: 42,
+  net: 86,
+  fan: 44,
+  procHead: 26,
+  procRow: 35,
   procRows: 4,
-  gap: 10,
+  gap: 0,
 };
 
 /** Header + body blocks + footer: the whole mini window column. */

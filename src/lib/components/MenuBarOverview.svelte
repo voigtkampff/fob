@@ -8,7 +8,7 @@
     Pause,
     Play,
     Maximize2,
-    Power,
+    X,
     Pin,
     PinOff,
     Blend,
@@ -220,7 +220,7 @@
       onmouseup={() => (press = null)}
       ondblclick={backToTray}
     >
-      <img src="/fob.svg" alt="" class="size-4" />
+      <img src="/fob.svg" alt="" class="mini-logo" />
       <span class="mini-title">{$t("app.name")}</span>
       <i
         class="mini-status-dot"
@@ -285,7 +285,7 @@
         size="icon-sm"
         aria-label={$t("mini.quit")}
         title={$t("mini.quit")}
-        onclick={() => invoke("quit_app")}><Power /></Button
+        onclick={() => invoke("quit_app")}><X /></Button
       >
     </div>
     <div class="mini-content">
@@ -357,15 +357,13 @@
     height: 100vh;
   }
   .mini {
+    /* The Aurora surface gradient rides the window's own alpha so the
+       opacity slider thins the glass without touching the desktop blur. */
+    --surface-alpha: calc(var(--mini-alpha, 1) * 0.92);
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: color-mix(
-        in oklab,
-        var(--background) calc(var(--mini-alpha, 1) * 100%),
-        transparent
-      )
-      linear-gradient(var(--glass-tint), var(--glass-tint));
+    background: var(--surface, var(--background));
     box-shadow:
       inset 0 1px 0 var(--glass-edge),
       inset 0 0 0 1px var(--glass-rim),
@@ -389,7 +387,23 @@
     gap: 6px;
     height: var(--mini-header, 53px);
     padding: 0 var(--mini-gutter, 18px);
+    border-bottom: 1px solid var(--border);
     flex: none;
+  }
+  .mini-logo {
+    width: 21px;
+    height: 21px;
+    flex: none;
+  }
+  .mini-bar :global(button) {
+    width: 26px;
+    height: 28px;
+    border-radius: 7px;
+  }
+  .mini-bar :global(button svg) {
+    width: 15px;
+    height: 15px;
+    stroke-width: 1.65;
   }
   :global([data-theme="TauCeti"]) .mini-bar::before {
     content: "";
@@ -401,8 +415,8 @@
     background: var(--fob-selected);
   }
   .mini-status-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--green);
     flex: none;
@@ -433,10 +447,8 @@
     height: var(--mini-footer, 44px);
     padding: 0 var(--mini-gutter, 18px);
     border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
     flex: none;
-  }
-  :global([data-theme="TauCeti"]) .mini-foot {
-    background: #0a0c10;
   }
   .foot-up {
     display: inline-flex;
@@ -470,7 +482,7 @@
     gap: 4px;
     border: 0;
     background: none;
-    color: var(--muted-foreground);
+    color: var(--fob-selected);
     font-size: 12px;
     font-weight: 560;
     cursor: pointer;
@@ -478,19 +490,16 @@
     white-space: nowrap;
   }
   .foot-all:hover {
-    color: var(--foreground);
-  }
-  :global([data-theme="TauCeti"]) .foot-all {
-    color: var(--fob-selected);
+    color: color-mix(in srgb, var(--fob-selected) 70%, var(--foreground));
   }
   .mini-bar.movable {
     cursor: move;
   }
   .mini-title {
     font-family: "Manrope", "Inter", sans-serif;
-    font-size: 13px;
-    font-weight: 750;
-    letter-spacing: -0.5px;
+    font-size: 17px;
+    font-weight: 680;
+    letter-spacing: -0.04em;
   }
   .mini-status {
     font-size: 11px;

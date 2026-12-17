@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { emit, listen } from "@tauri-apps/api/event";
   import { settingsStore, settingsStatus } from "$lib/stores/settings";
   import { REFRESH_RATE_OPTIONS } from "$lib/constants";
@@ -28,7 +29,10 @@
     Zap,
     Clock,
     TrendingDown,
+    Minus,
+    X,
   } from "@lucide/svelte";
+  import TauCetiMark from "./TauCetiMark.svelte";
   import {
     overlaySettings,
     OVERLAY_PRESET_IDS,
@@ -52,7 +56,7 @@
   import { dragReorder } from "$lib/utils/drag-reorder.js";
   import { moveNextTo, previewOrder } from "$lib/utils/layout-order.js";
   import { themes } from "$lib/definitions/themes";
-  import { themeStore } from "$lib/stores/theme";
+  import { themeStore, bindGlass } from "$lib/stores/theme";
   import ThemeDots from "./ThemeDots.svelte";
   const FIELD_ICONS = /** @type {Record<string, typeof Gauge>} */ {
     cpu: Gauge,
@@ -216,6 +220,7 @@
       );
       await settingsStore.init();
       await readDragged();
+      bindGlass();
       await emit("preferences-runtime-status-request");
     })();
     return () => {
@@ -227,22 +232,49 @@
 
 <svelte:window onfocus={readDragged} />
 
-<div class="settings-window flex h-screen flex-col bg-background">
-  <header class="flex shrink-0 justify-center border-b border-border px-6 py-4">
-    <ToggleGroup.Root
-      type="single"
-      value={pane}
-      onValueChange={select}
-      variant="outline"
-      aria-label={$t("settings.section")}
-    >
-      <ToggleGroup.Item value="general" class="px-5"
-        ><Settings2 />{$t("settings.general")}</ToggleGroup.Item
+<div class="settings-window">
+  <i class="grain" aria-hidden="true"></i>
+  <header class="settings-bar" data-tauri-drag-region>
+    <span class="sbar-brand">
+      <img src="/fob.svg" alt="" class="sbar-logo" />
+      <span class="sbar-title">{$t("settings.title")}</span>
+      <TauCetiMark />
+    </span>
+    <nav class="sbar-tabs" aria-label={$t("settings.section")}>
+      <button
+        type="button"
+        class="tab"
+        class:active={pane === "general"}
+        aria-pressed={pane === "general"}
+        onclick={() => select("general")}
+        ><Settings2 />{$t("settings.general")}</button
       >
-      <ToggleGroup.Item value="appearance" class="px-5"
-        ><Palette />{$t("settings.appearance")}</ToggleGroup.Item
+      <button
+        type="button"
+        class="tab"
+        class:active={pane === "appearance"}
+        aria-pressed={pane === "appearance"}
+        onclick={() => select("appearance")}
+        ><Palette />{$t("settings.appearance")}</button
       >
-    </ToggleGroup.Root>
+    </nav>
+    <span class="sbar-drag" data-tauri-drag-region></span>
+    <span class="sbar-btns">
+      <button
+        type="button"
+        class="winbtn"
+        aria-label={$t("title.minimize")}
+        title={$t("title.minimize")}
+        onclick={() => void getCurrentWindow().minimize()}><Minus /></button
+      >
+      <button
+        type="button"
+        class="winbtn win-close"
+        aria-label={$t("title.close")}
+        title={$t("title.close")}
+        onclick={() => void getCurrentWindow().close()}><X /></button
+      >
+    </span>
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto p-6">
     {#if pane === "general"}
@@ -900,6 +932,129 @@
 </div>
 
 <style>
+  /* Frameless Aurora shell: same rounded glass surface as the main window,
+     the native DWM backdrop blurs the desktop behind it. */
+  .settings-window {
+    position: relative;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--surface-radius, 8px);
+    background: var(--surface, var(--background));
+    box-shadow: var(--surface-shadow, none);
+    overflow: hidden;
+  }
+  .settings-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 64px;
+    padding: 0 16px;
+    flex: none;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+  }
+  .sbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .sbar-logo {
+    width: 22px;
+    height: 22px;
+  }
+  .sbar-title {
+    font-family: "Manrope", "Inter", sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .sbar-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--muted-foreground);
+    background: none;
+    cursor: pointer;
+  }
+  .tab:hover {
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+  .tab.active {
+    background: var(--secondary);
+    color: var(--foreground);
+  }
+  .tab :global(svg) {
+    width: 15px;
+    height: 15px;
+  }
+  :global([data-theme="TauCeti"]) .tab {
+    border-radius: 4px;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+  :global([data-theme="TauCeti"]) .tab.active {
+    background: var(--fob-selected);
+    color: #101217;
+    font-weight: 730;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 7px),
+      calc(100% - 7px) 100%,
+      0 100%
+    );
+  }
+  .sbar-drag {
+    flex: 1;
+    height: 100%;
+    min-width: 8px;
+  }
+  .sbar-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .winbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition:
+      background 120ms,
+      color 120ms;
+  }
+  .winbtn:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+  .win-close:hover {
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+  }
   /* Active preset chip: the same glass-selected tint the view switcher uses. */
   .preset-active {
     background: color-mix(

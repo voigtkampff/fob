@@ -34,7 +34,7 @@
   button {
     display: grid;
     width: 100%;
-    gap: 6px;
+    gap: 7px;
     padding: 0;
     color: var(--foreground);
     text-align: start;
@@ -48,15 +48,23 @@
     gap: 6px;
     white-space: nowrap;
     font-size: 12px;
+    font-weight: 520;
     line-height: 16px;
     font-variant-numeric: tabular-nums;
+  }
+  .label :global(svg) {
+    width: 15px;
+    height: 15px;
   }
   .numbers {
     margin-inline-start: auto;
     color: var(--muted-foreground);
+    font-size: 11.5px;
+    font-weight: 400;
   }
   strong {
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
   }
   .track {
     height: 5px;

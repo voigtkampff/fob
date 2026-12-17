@@ -564,7 +564,7 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
   );
   assert.ok(MINI_HEIGHT - cards <= 8, "no large empty band under the cards");
   assert.equal(miniProcsHeight(), MINI.procHead + MINI.procRows * MINI.procRow);
-  assert.match(miniStyle(), /--mini-procs:176px/);
+  assert.match(miniStyle(), /--mini-procs:166px/);
   // Exactly MINI.procRows process rows whatever the data (0..12 processes).
   for (let n = 0; n <= 12; n++) {
     const rows = fixedRows(
@@ -722,7 +722,7 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     cardDetail,
     /\.bigv \{[^}]*font-variant-numeric: tabular-nums/,
     "the readings keep one tabular size and weight",
-  );  // The voltage hint is the app's own native `title` (the yellow system box),
+  ); // The voltage hint is the app's own native `title` (the yellow system box),
   // not a bubble: one title on the row label itself, and no tooltip markup in
   // either place, so a trigger on the card or list container cannot come back.
   assert.match(

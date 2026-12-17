@@ -1,11 +1,11 @@
 <script lang="ts">
   import {
-    squarify,
-    blocks,
+    readableLayout,
     joinPath,
     type SpaceNode,
     type Block,
   } from "$lib/utils/treemap.js";
+  import { Folder, ArrowUpRight } from "@lucide/svelte";
   import { tooltipLeft } from "$lib/utils/chart-cursor.js";
   import { formatBytes } from "$lib/utils";
   import { t } from "$lib/i18n";
@@ -46,22 +46,27 @@
     y: number;
     w: number;
     h: number;
+    head: number;
   };
-  const HEADER = 18;
-  const PAD = 3;
   let width = $state(0);
   let height = $state(0);
   const tiles = $derived.by(() => {
     const out: Tile[] = [];
-    const outer = squarify(
-      blocks(folder, { area: width * height, maxItems: 250 }),
-      (b) => b.size,
+    // Outer directories: readability guard folds needle-thin or tiny blocks
+    // into the rest block; 4px clean gaps between cards (x+2/y+2/w-4/h-4).
+    const outer = readableLayout(
+      folder,
       { x: 0, y: 0, w: width, h: height },
-      { last: (b) => !b.node },
+      { minW: 84, minH: 58, maxAspect: 5.5, maxItems: 18, keep: 2 },
     );
     for (const r of outer) {
       const names = r.item.node ? [...path, r.item.node.n] : path;
       const sync = names.join("/") + (r.item.node ? "" : "/*");
+      const x = r.x + 2;
+      const y = r.y + 2;
+      const w = r.w - 4;
+      const h = r.h - 4;
+      const head = h >= 120 ? 56 : 44;
       out.push({
         key: sync,
         sync,
@@ -69,23 +74,22 @@
         parent: folder,
         names,
         depth: 1,
-        ...r,
+        x,
+        y,
+        w,
+        h,
+        head,
       });
       const inner = r.item.node;
-      if (inner?.d && r.w >= 70 && r.h >= 44)
-        for (const c of squarify(
-          blocks(inner, {
-            area: (r.w - 2 * PAD) * (r.h - HEADER - PAD),
-            maxItems: 60,
-          }),
-          (b) => b.size,
-          {
-            x: r.x + PAD,
-            y: r.y + HEADER,
-            w: r.w - 2 * PAD,
-            h: r.h - HEADER - PAD,
-          },
-          { last: (b) => !b.node },
+      // Inner kids only when the parent's content area can carry a readable
+      // card; 8px side/bottom padding, kids start under the two-line header.
+      const innerW = w - 16;
+      const innerH = h - head - 8;
+      if (inner?.d && innerW >= 115 && innerH >= 68)
+        for (const c of readableLayout(
+          inner,
+          { x: 0, y: 0, w: innerW, h: innerH },
+          { minW: 58, minH: 34, maxAspect: 4.8, maxItems: 10, keep: 1 },
         ))
           out.push({
             key: [...names, c.item.node?.n ?? "*"].join("/"),
@@ -94,7 +98,11 @@
             parent: inner,
             names: c.item.node ? [...names, c.item.node.n] : names,
             depth: 2,
-            ...c,
+            x: x + 8 + c.x,
+            y: y + head + c.y,
+            w: c.w,
+            h: c.h,
+            head,
           });
     }
     return out;
@@ -198,13 +206,28 @@
       aria-label={`${label(tile)} · ${formatBytes(tile.block.size)}`}
       style={`left:${tile.x}px;top:${tile.y}px;width:${tile.w}px;height:${tile.h}px;--tone:${tone(tile)}`}
     >
-      {#if tile.w >= 44 && tile.h >= 16}
-        <span class="name">{label(tile)}</span>
-        {#if tile.h >= 32 && !(tile.depth === 1 && tile.block.node?.d && tile.h >= 44)}<span
-            class="size">{formatBytes(tile.block.size)}</span
-          >{:else if tile.depth === 1 && tile.block.node?.d}<span
-            class="size head">{formatBytes(tile.block.size)}</span
-          >{/if}
+      {#if tile.depth === 1}
+        {#if tile.w >= 44 && tile.h >= 40}
+          <span class="head" class:small={tile.h < 120}>
+            <span class="head-row">
+              <span class="head-ic"><Folder aria-hidden="true" /></span>
+              <span class="head-name">{label(tile)}</span>
+              {#if tile.w >= 120 && tile.block.node?.d}
+                <span class="head-arrow"
+                  ><ArrowUpRight aria-hidden="true" /></span
+                >
+              {/if}
+            </span>
+            <span class="head-size">{formatBytes(tile.block.size)}</span>
+          </span>
+        {/if}
+      {:else}
+        <span class="in-body" class:tight={tile.h < 52}>
+          <span class="in-name">{label(tile)}</span>
+          {#if tile.h >= 52}
+            <span class="in-size">{formatBytes(tile.block.size)}</span>
+          {/if}
+        </span>
       {/if}
     </div>
   {/each}
@@ -247,8 +270,7 @@
     position: absolute;
     box-sizing: border-box;
     overflow: hidden;
-    padding: 2px 4px;
-    border-radius: 8px;
+    border-radius: 12px;
     border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
     color: var(--foreground);
     font-size: 11px;
@@ -269,6 +291,7 @@
       color-mix(in srgb, var(--tone) 30%, var(--card)),
       color-mix(in srgb, var(--tone) 12%, var(--card))
     );
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
   }
   .tile.inner.toned {
     background: linear-gradient(
@@ -294,20 +317,97 @@
     );
   }
   .tile.inner {
-    border-color: color-mix(in oklab, var(--foreground) 12%, transparent);
-    font-size: 10px;
-    line-height: 12px;
-    /* Transparent border + clipped background leaves a real gap between
-       nested pieces and rounds each fill (soft-card look). */
-    border: 2px solid transparent;
+    /* Transparent border + clipped background leaves the 3px gap between
+       nested cards and rounds each fill. */
+    border: 3px solid transparent;
     background-clip: padding-box;
-    border-radius: 6px;
+    border-radius: 7px;
+    display: flex;
   }
   :global([data-theme="TauCeti"]) .tile {
-    border-radius: 4px;
+    border-radius: 5px;
   }
   :global([data-theme="TauCeti"]) .tile.inner {
     border-radius: 3px;
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 11px 13px 0;
+  }
+  .head.small {
+    padding: 8px 10px 0;
+  }
+  .head-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .head-ic {
+    display: inline-flex;
+    color: var(--tone);
+    flex: none;
+  }
+  .head-ic :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+  .head-name {
+    font-size: 15px;
+    font-weight: 580;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .head.small .head-name {
+    font-size: 13.5px;
+  }
+  .head-arrow {
+    display: inline-flex;
+    color: var(--tone);
+    margin-left: auto;
+    flex: none;
+  }
+  .head-arrow :global(svg) {
+    width: 13px;
+    height: 13px;
+  }
+  .head-size {
+    font-size: 12.5px;
+    color: color-mix(in oklab, var(--foreground) 62%, transparent);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .in-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 2px;
+    padding: 8px 10px;
+    min-width: 0;
+  }
+  .in-body.tight {
+    padding: 5px 8px;
+  }
+  .in-name {
+    font-size: 12.5px;
+    font-weight: 540;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .in-size {
+    font-size: 11.5px;
+    color: color-mix(in oklab, var(--foreground) 62%, transparent);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tile.rest {
     background: repeating-linear-gradient(
@@ -339,33 +439,15 @@
       inset 0 0 0 1px var(--tone),
       0 3px 9px color-mix(in srgb, var(--tone) 13%, transparent);
   }
-  :root.light .tile.hot .name {
+  :root.light .tile.hot .head-name,
+  :root.light .tile.hot .in-name {
     color: color-mix(in srgb, var(--tone) 58%, var(--foreground));
   }
   .tile:focus-visible {
     outline: 2px solid var(--ring, var(--primary));
     outline-offset: -2px;
   }
-  .name,
-  .size {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tile:not(.inner).folder .name {
-    font-weight: 600;
-    padding-right: 64px;
-  }
-  .size {
-    color: color-mix(in oklab, var(--foreground) 70%, transparent);
-    font-variant-numeric: tabular-nums;
-  }
-  .size.head {
-    position: absolute;
-    top: 2px;
-    right: 4px;
-  }
+
   .tip {
     position: absolute;
     z-index: 10;
