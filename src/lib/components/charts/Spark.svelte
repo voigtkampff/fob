@@ -24,6 +24,8 @@
     lines: {
       key: Key;
       pick: (s: ResourceSample) => number | null | undefined;
+      /** Force a solid stroke even for keys the style sheet dashes. */
+      solid?: boolean;
     }[];
     max: number;
     width: number;
@@ -40,7 +42,12 @@
         max,
         windowMs,
       });
-      return { key: l.key, d, area: d ? sparkAreaPath(d, height) : "" };
+      return {
+        key: l.key,
+        d,
+        area: d ? sparkAreaPath(d, height) : "",
+        solid: l.solid,
+      };
     }),
   );
 </script>
@@ -78,7 +85,7 @@
       fill="none"
       stroke={SERIES_COLOR[p.key]}
       stroke-width={STROKE_WIDTH}
-      stroke-dasharray={DASHED.has(p.key) ? "3 2" : undefined}
+      stroke-dasharray={p.solid || !DASHED.has(p.key) ? undefined : "3 2"}
       stroke-linecap="round"
       stroke-linejoin="round"
       vector-effect="non-scaling-stroke"

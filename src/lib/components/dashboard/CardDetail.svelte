@@ -38,6 +38,7 @@
   import ChartCursor from "$lib/components/charts/ChartCursor.svelte";
   import { percentText as pct1 } from "$lib/utils/chart-cursor.js";
   import SensorSetup from "./SensorSetup.svelte";
+  import TauCetiMark from "../TauCetiMark.svelte";
   import DiskHealth from "./DiskHealth.svelte";
   import { sensorSetup } from "$lib/stores/sensorSetup";
   import { locale, t } from "$lib/i18n";
@@ -166,18 +167,33 @@
   };
 </script>
 
-{#snippet detailHead(model: string, sub: string, percent: number | null)}
+{#snippet detailHead(
+  model: string,
+  sub: string,
+  cols: { label: string; value: string }[],
+)}
   <div class="head-block">
-    <span class="model" title={model}>{model}</span>
-    <span class="muted" title={sub}>{sub}</span>
-    <span class="big"
-      >{formatPercent(percent, $t)}{#if percent != null}<small>%</small
-        >{/if}</span
-    >
+    <div class="hb-top">
+      <span class="model" title={model}>{model}</span>
+      <span class="muted" title={sub}>{sub}</span>
+    </div>
+    <div class="hb-reads">
+      {#each cols as c, i (i)}
+        <span class="hb-read">
+          <span class="hb-label">{c.label}</span>
+          <span class="hb-value">{c.value}</span>
+        </span>
+      {/each}
+    </div>
   </div>
 {/snippet}
 
-<section class="detail" class:compact aria-label={$t("detail.aria", { title })}>
+<section
+  class="detail"
+  class:compact
+  class:embedded
+  aria-label={$t("detail.aria", { title })}
+>
   {#if !embedded}
     <header class="head">
       <button class="back" onclick={onBack} aria-label={$t("detail.backAria")}
@@ -189,7 +205,19 @@
 
   {#if kind === "cpu"}
     <div class="panel">
-      {@render detailHead(cpuModel, coresText, averageCpu(cores))}
+      {@render detailHead(cpuModel, coresText, [
+        {
+          label: $t("detail.usage"),
+          value: `${formatPercent(averageCpu(cores), $t)}%`,
+        },
+        { label: $t("detail.frequency"), value: "—" },
+        {
+          label: $t("details.cpuPower"),
+          value: summary.cpuPower
+            ? `${summary.cpuPower.value.toFixed(1)} W`
+            : "—",
+        },
+      ])}
       <ChartCursor
         {history}
         max={100}
@@ -209,7 +237,11 @@
     </div>
     {#if voltageRows.length}
       <div class="panel">
-        <div class="list-head"><span>{$t("details.voltages")}</span></div>
+        <div class="list-head">
+          <span class="lh"
+            ><TauCetiMark /><span>{$t("details.voltages")}</span></span
+          >
+        </div>
         {#each voltageRows as row (row.key)}
           <div class="item">
             <span class="name" title={$t(`voltage.tip.${row.key}`)}
@@ -220,7 +252,11 @@
       </div>
     {/if}
     <div class="panel">
-      <div class="list-head"><span>{$t("throttle.title")}</span></div>
+      <div class="list-head">
+        <span class="lh"
+          ><TauCetiMark /><span>{$t("throttle.title")}</span></span
+        >
+      </div>
       {#if throttle?.supported}
         <div class="item">
           <span class="name">{$t("throttle.tjmaxDistance")}</span><span
@@ -236,7 +272,9 @@
     </div>
     <div class="panel">
       <div class="list-head">
-        <span>{$t("detail.topProcs")}</span><span>% CPU</span>
+        <span class="lh"
+          ><TauCetiMark /><span>{$t("detail.topProcs")}</span></span
+        ><span>% CPU</span>
       </div>
       {#each lists.cpu.slice(0, n) as p (p.pid)}
         <div class="item">
@@ -249,7 +287,31 @@
   {:else if kind === "gpu"}
     {#each gpus as g (g.id)}
       <div class="panel">
-        {@render detailHead(g.name, gpuSpecs(g), g.utilization)}
+        {@render detailHead(g.name, gpuSpecs(g), [
+          {
+            label: $t("detail.usage"),
+            value: `${formatPercent(g.utilization, $t)}%`,
+          },
+          {
+            label: $t("detail.frequency"),
+            value:
+              g.core_clock_mhz != null
+                ? `${(g.core_clock_mhz / 1000).toFixed(2)} GHz`
+                : "—",
+          },
+          {
+            label: $t("gpu.power"),
+            value:
+              g.power_watts != null ? `${g.power_watts.toFixed(0)} W` : "—",
+          },
+          {
+            label: $t("detail.vram"),
+            value:
+              g.memory_used != null && g.memory_total != null
+                ? `${formatGB(g.memory_used, 1)} / ${formatGB(g.memory_total, 0)}`
+                : "—",
+          },
+        ])}
         <ChartCursor
           {history}
           max={100}
@@ -283,7 +345,9 @@
     {/each}
     <div class="panel">
       <div class="list-head">
-        <span>{$t("detail.topProcs")}</span><span>{$t("detail.gpuPct")}</span>
+        <span class="lh"
+          ><TauCetiMark /><span>{$t("detail.topProcs")}</span></span
+        ><span>{$t("detail.gpuPct")}</span>
       </div>
       {#each lists.gpu.slice(0, n) as p (p.pid)}
         <div class="item">
@@ -353,7 +417,9 @@
     </div>
     <div class="panel">
       <div class="list-head">
-        <span>{$t("detail.topProcs")}</span><span>{$t("detail.memory")}</span>
+        <span class="lh"
+          ><TauCetiMark /><span>{$t("detail.topProcs")}</span></span
+        ><span>{$t("detail.memory")}</span>
       </div>
       {#each lists.memory.slice(0, n) as p (p.pid)}
         <div class="item">
@@ -442,8 +508,10 @@
     {#if netApps}
       <div class="panel">
         <div class="list-head apps-head">
-          <span>{$t("detail.app")}</span><span><i class="dot blue"></i>↓</span
-          ><span><i class="dot green"></i>↑</span>
+          <span class="lh"><TauCetiMark /><span>{$t("detail.app")}</span></span
+          ><span><i class="dot blue"></i>↓</span><span
+            ><i class="dot green"></i>↑</span
+          >
         </div>
         {#each appRows as app (app.name)}
           <div class="item app" class:idle={app.rx + app.tx === 0}>
@@ -479,7 +547,9 @@
     {/if}
     <div class="panel">
       <div class="list-head">
-        <span>{$t("detail.adapter")}</span><span>↓ / ↑</span>
+        <span class="lh"
+          ><TauCetiMark /><span>{$t("detail.adapter")}</span></span
+        ><span>↓ / ↑</span>
       </div>
       {#each shownInterfaces as i (i.name)}
         <div class="item">
@@ -533,9 +603,11 @@
       <div class="panel">
         {#each fans as group (group.hardware)}
           <div class="list-head">
-            <span>{$t("detail.fansOf", { hw: group.hardware })}</span><span
-              >{$t("detail.rpm")}</span
-            >
+            <span class="lh"
+              ><TauCetiMark /><span
+                >{$t("detail.fansOf", { hw: group.hardware })}</span
+              ></span
+            ><span>{$t("detail.rpm")}</span>
           </div>
           {#each group.fans as f (f.id || f.name)}
             <div class="item">
@@ -553,7 +625,9 @@
     {/if}
     {#each groups as group (group.hardware)}
       <div class="panel">
-        <div class="list-head"><span>{group.hardware}</span></div>
+        <div class="list-head">
+          <span class="lh"><TauCetiMark /><span>{group.hardware}</span></span>
+        </div>
         {#each byKind(group.sensors) as s (s.id || `${s.kind}:${s.name}`)}
           <div class="item">
             <span class="name"
@@ -680,10 +754,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .head-block .big {
-    margin-top: 3px;
-    line-height: 1.1;
-  }
   .rates {
     justify-content: flex-start;
     gap: 28px;
@@ -775,8 +845,61 @@
   .list-head {
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 6px;
     font-size: 11.5px;
     color: var(--muted-foreground);
+    --mark-width: 15px;
+  }
+  .lh {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  /* Embedded (drawer) mode: frameless flow sections split by hairlines. */
+  .detail.embedded .panel {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .detail.embedded .panel + .panel {
+    border-top: 1px solid var(--border);
+    margin-top: 16px;
+    padding-top: 16px;
+  }
+  .hb-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+  }
+  .hb-reads {
+    display: flex;
+    margin-top: 10px;
+  }
+  .hb-read {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .hb-read + .hb-read {
+    border-left: 1px solid var(--border);
+    padding-left: 18px;
+    margin-left: 18px;
+  }
+  .hb-label {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .hb-value {
+    font-size: 26px;
+    font-weight: 620;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
   }
   .item {
     display: flex;

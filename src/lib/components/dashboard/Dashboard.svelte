@@ -56,6 +56,7 @@
     ArrowDown,
     ArrowUp,
     ArrowUpRight,
+    ChevronRight,
   } from "@lucide/svelte";
 
   export let systemStats: SystemStats;
@@ -111,7 +112,13 @@
     { color: SERIES_COLOR.memory, value: trendLast((s) => s.memory) },
   ];
   $: gpuDev = gpus.find((g) => g.name === gpu.name) ?? null;
-  $: fanRows = fanGroups(sensors).slice(0, 3);
+  /** One fan row per device (CPU / GPU) with the fastest fan's RPM. */
+  $: fanDeviceRows = fanGroups(sensors)
+    .map((g) => ({
+      label: /nvidia|geforce|radeon|arc/i.test(g.hardware) ? "GPU" : "CPU",
+      rpm: Math.max(...g.fans.map((f) => f.value)),
+    }))
+    .slice(0, 2);
   function openKey(event: KeyboardEvent, kind: DetailKind) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -168,6 +175,13 @@
   $: pickGpu = (s: ResourceSample) =>
     gpuId ? (s.gpus?.[gpuId] ?? null) : null;
   $: netMax = chartMax([series(history, "received"), series(history, "sent")]);
+  $: netDownMax = chartMax([series(history, "received")]);
+  $: netUpMax = chartMax([series(history, "sent")]);
+  /** Even x-axis ticks: six labels from -window to -step, then "Now". */
+  $: axisSecs = Array.from(
+    { length: 6 },
+    (_, i) => Math.round(windowMs / 6000) * (6 - i),
+  );
   const rateText = (v: number) => {
     const r = formatRate(v);
     return `${r.value} ${r.unit}`.trim();
@@ -608,7 +622,9 @@
   <div class="overview">
     <header class="ov-head">
       <button class="ov-title" onclick={() => open("system")}
-        >{$t("dash.overview")}</button
+        >{$t("dash.overview")}<span class="ov-chev"
+          ><ChevronRight class="size-4" /></span
+        ></button
       >
       <div class="ov-times" role="group" aria-label={$t("dash.windowAria")}>
         <button
@@ -627,41 +643,50 @@
         <span class="ov-klabel"
           ><i class="ov-dot" style="background:var(--fob-cpu)"></i>CPU</span
         >
-        <span class="ov-kvalue">{formatPercent(cpu, $t)}<small>%</small></span>
-        <span class="ov-ksub ellipsis" title={identity.cpu_model ?? ""}
-          >{identity.cpu_model || "—"}</span
-        >
-        {#if coreGroups}
-          <span class="ov-kcore">
-            {#each coreGroups as g, k (g.kind)}{k ? " · " : ""}{$t(
-                g.label,
-              )}{" "}
-              <span class:muted={g.usage == null}
-                >{groupPercent(g.usage)}{g.usage == null ? "" : "%"}</span
-              >{/each}
+        <span class="ov-krow">
+          <span class="ov-kvalue">{formatPercent(cpu, $t)}<small>%</small></span
+          >
+          <span class="ov-kside">
+            <span class="ov-ksub ellipsis" title={identity.cpu_model ?? ""}
+              >{identity.cpu_model || "—"}</span
+            >
+            {#if coreGroups}
+              <span class="ov-kcore">
+                {#each coreGroups as g, k (g.kind)}{k ? " · " : ""}{$t(
+                    g.label,
+                  )}{" "}
+                  <span class:muted={g.usage == null}
+                    >{groupPercent(g.usage)}{g.usage == null ? "" : "%"}</span
+                  >{/each}
+              </span>
+            {/if}
           </span>
-        {/if}
+        </span>
       </button>
       <button class="ov-key" onclick={() => open("gpu")}>
         <span class="ov-klabel"
           ><i class="ov-dot" style="background:var(--fob-gpu)"></i>GPU</span
         >
-        <span class="ov-kvalue"
-          >{formatPercent(gpu.percent, $t)}{#if gpu.percent != null}<small
-              >%</small
-            >{/if}</span
-        >
-        <span class="ov-ksub ellipsis" title={gpu.name ?? ""}
-          >{gpu.name || $t("dash.noGpu")}</span
-        >
-        {#if gpuDev?.memory_used != null && gpuDev?.memory_total != null}
-          <span class="ov-kcore tabular-nums"
-            >VRAM {formatGB(gpuDev.memory_used, 1)} / {formatGB(
-              gpuDev.memory_total,
-              0,
-            )}</span
+        <span class="ov-krow">
+          <span class="ov-kvalue"
+            >{formatPercent(gpu.percent, $t)}{#if gpu.percent != null}<small
+                >%</small
+              >{/if}</span
           >
-        {/if}
+          <span class="ov-kside">
+            <span class="ov-ksub ellipsis" title={gpu.name ?? ""}
+              >{gpu.name || $t("dash.noGpu")}</span
+            >
+            {#if gpuDev?.memory_used != null && gpuDev?.memory_total != null}
+              <span class="ov-kcore tabular-nums"
+                >VRAM {formatGB(gpuDev.memory_used, 1)} / {formatGB(
+                  gpuDev.memory_total,
+                  0,
+                )}</span
+              >
+            {/if}
+          </span>
+        </span>
       </button>
       <button class="ov-key" onclick={() => open("memory")}>
         <span class="ov-klabel"
@@ -669,23 +694,30 @@
             "dash.memory",
           )}</span
         >
-        <span class="ov-kvalue"
-          >{formatPercent(memPct, $t)}<small>%</small></span
-        >
-        <span class="ov-ksub tabular-nums"
-          >{formatGB(systemStats.memory_used, 1)} / {formatGB(
-            systemStats.memory_total,
-            0,
-          )}</span
-        >
-        <span class="ov-kcore tabular-nums"
-          >{$t("dash.available", {
-            v: formatGB(
-              Math.max(0, systemStats.memory_total - systemStats.memory_used),
-              1,
-            ),
-          })}</span
-        >
+        <span class="ov-krow">
+          <span class="ov-kvalue"
+            >{formatPercent(memPct, $t)}<small>%</small></span
+          >
+          <span class="ov-kside">
+            <span class="ov-ksub tabular-nums"
+              >{formatGB(systemStats.memory_used, 1)} / {formatGB(
+                systemStats.memory_total,
+                0,
+              )}</span
+            >
+            <span class="ov-kcore tabular-nums"
+              >{$t("dash.available", {
+                v: formatGB(
+                  Math.max(
+                    0,
+                    systemStats.memory_total - systemStats.memory_used,
+                  ),
+                  1,
+                ),
+              })}</span
+            >
+          </span>
+        </span>
       </button>
     </section>
 
@@ -723,9 +755,11 @@
         {#each [25, 50, 75, 100] as g (g)}
           <span class="ov-gridline" style={`bottom:${g}%`}></span>
         {/each}
-        <span class="ov-ylab" style="top:-2px">100</span>
-        <span class="ov-ylab" style="top:calc(50% - 6px)">50</span>
-        <span class="ov-ylab" style="bottom:-2px">0</span>
+        <span class="ov-ylab" style="top:-5px">100%</span>
+        <span class="ov-ylab" style="top:calc(25% - 5px)">75%</span>
+        <span class="ov-ylab" style="top:calc(50% - 5px)">50%</span>
+        <span class="ov-ylab" style="top:calc(75% - 5px)">25%</span>
+        <span class="ov-ylab" style="bottom:-5px">0%</span>
         {#each trendDots as d, i (i)}
           {#if d.value != null}
             <span
@@ -736,7 +770,9 @@
         {/each}
       </div>
       <div class="ov-xaxis">
-        <span>{windowMs === 60_000 ? "-1m" : "-2m"}</span>
+        {#each axisSecs as s (s)}
+          <span>{$t("chart.axisSeconds", { s })}</span>
+        {/each}
         <span>{$t("chart.now")}</span>
       </div>
     </section>
@@ -750,14 +786,14 @@
               ><ArrowDown class="size-3.5" />{$t("dash.down")}</span
             >
             <span class="ov-netvalue tabular-nums"
-              >{down.value} {down.unit}</span
+              >{down.value}<small>{down.unit}</small></span
             >
             <Spark
               class="ov-minispark"
               {history}
               width={120}
               height={26}
-              max={netMax}
+              max={netDownMax}
               lines={[{ key: "received", pick: (s) => s.received }]}
             />
           </span>
@@ -765,14 +801,16 @@
             <span class="ov-netlabel"
               ><ArrowUp class="size-3.5" />{$t("dash.up")}</span
             >
-            <span class="ov-netvalue tabular-nums">{up.value} {up.unit}</span>
+            <span class="ov-netvalue tabular-nums"
+              >{up.value}<small>{up.unit}</small></span
+            >
             <Spark
               class="ov-minispark"
               {history}
               width={120}
               height={26}
-              max={netMax}
-              lines={[{ key: "sent", pick: (s) => s.sent }]}
+              max={netUpMax}
+              lines={[{ key: "sent", pick: (s) => s.sent, solid: true }]}
             />
           </span>
         </button>
@@ -784,10 +822,9 @@
           >
           {#if volume}
             <span class="ov-storagevalue tabular-nums"
-              >{formatGB(volume.available, 0)} / {formatGB(
-                volume.total,
-                0,
-              )}</span
+              >{formatGB(volume.available, 0)}<small
+                >{$t("dash.ofTotal", { v: formatGB(volume.total, 0) })}</small
+              ></span
             >
             <span class="ov-track"
               ><span class="ov-fill" style={`width:${usedPct ?? 0}%`}></span>
@@ -803,11 +840,8 @@
             ><Thermometer class="size-4" />{$t("dash.temp")}</span
           >
           {#if summary.cpuTemp || summary.gpuTemp}
-            <span class="ov-netrow">
+            <span class="ov-netrow ov-trow">
               <span class="ov-netlabel">CPU</span>
-              <span class="ov-netvalue tabular-nums"
-                >{summary.cpuTemp ? formatSensor(summary.cpuTemp) : "—"}</span
-              >
               <Spark
                 class="ov-minispark"
                 {history}
@@ -816,12 +850,12 @@
                 max={TEMP_MAX}
                 lines={[{ key: "cpu_temp", pick: (s) => s.cpu_temp }]}
               />
-            </span>
-            <span class="ov-netrow">
-              <span class="ov-netlabel">GPU</span>
               <span class="ov-netvalue tabular-nums"
-                >{summary.gpuTemp ? formatSensor(summary.gpuTemp) : "—"}</span
+                >{summary.cpuTemp ? formatSensor(summary.cpuTemp) : "—"}</span
               >
+            </span>
+            <span class="ov-netrow ov-trow">
+              <span class="ov-netlabel">GPU</span>
               <Spark
                 class="ov-minispark"
                 {history}
@@ -830,6 +864,9 @@
                 max={TEMP_MAX}
                 lines={[{ key: "gpu_temp", pick: (s) => s.gpu_temp }]}
               />
+              <span class="ov-netvalue tabular-nums"
+                >{summary.gpuTemp ? formatSensor(summary.gpuTemp) : "—"}</span
+              >
             </span>
           {:else}
             <span class="ov-storagevalue muted">{$t("dash.noSensorShort")}</span
@@ -838,12 +875,12 @@
         </button>
         <div class="ov-block">
           <span class="ov-h"><Fan class="size-4" />{$t("dash.fansOnly")}</span>
-          {#if fanRows.length}
-            {#each fanRows as g (g.hardware)}
+          {#if fanDeviceRows.length}
+            {#each fanDeviceRows as g, i (i)}
               <span class="ov-fanrow">
-                <span class="ellipsis">{g.hardware}</span>
-                <span class="tabular-nums"
-                  >{g.fans.map((f) => Math.round(f.value)).join(" · ")} RPM</span
+                <span class="ellipsis">{g.label}</span>
+                <span class="ov-fanrpm tabular-nums"
+                  >{g.rpm.toLocaleString()} RPM</span
                 >
               </span>
             {/each}
@@ -887,8 +924,16 @@
                 ></span
               >
               <span>{formatGB(p.memory_usage, 2)}</span>
-              <span>{p.cpu_usage == null ? "—" : p.cpu_usage.toFixed(1)}</span>
-              <span>{p.gpu_usage == null ? "—" : p.gpu_usage.toFixed(1)}</span>
+              <span
+                >{p.cpu_usage == null
+                  ? "—"
+                  : `${p.cpu_usage.toFixed(1)}%`}</span
+              >
+              <span
+                >{p.gpu_usage == null
+                  ? "—"
+                  : `${p.gpu_usage.toFixed(1)}%`}</span
+              >
             </button>
           {:else}
             <div class="ov-proc" aria-hidden="true"></div>
@@ -1261,6 +1306,11 @@
     flex: none;
   }
   .ov-title {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .ov-title {
     font-size: 25px;
     font-weight: 660;
     letter-spacing: -0.04em;
@@ -1295,7 +1345,6 @@
   .ov-keys {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
     flex: none;
   }
   .ov-key {
@@ -1303,9 +1352,30 @@
     flex-direction: column;
     align-items: flex-start;
     text-align: left;
-    padding: 10px 12px;
+    padding: 10px 20px;
     border-radius: 12px;
     min-width: 0;
+  }
+  .ov-key:first-child {
+    padding-left: 2px;
+  }
+  .ov-key + .ov-key {
+    border-left: 1px solid var(--border);
+  }
+  .ov-krow {
+    display: flex;
+    align-items: flex-end;
+    gap: 20px;
+    width: 100%;
+    min-width: 0;
+  }
+  .ov-kside {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+    padding-bottom: 7px;
   }
   .ov-key:hover {
     background: color-mix(in oklab, var(--foreground) 5%, transparent);
@@ -1318,9 +1388,9 @@
     font-weight: 590;
   }
   .ov-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
     flex: none;
   }
   .ov-kvalue {
@@ -1340,7 +1410,6 @@
   .ov-ksub {
     font-size: 13px;
     color: var(--muted-foreground);
-    margin-top: 2px;
     max-width: 100%;
   }
   .ov-kcore {
@@ -1350,6 +1419,7 @@
   }
   .ov-trendwrap {
     flex: none;
+    padding-right: 42px;
   }
   .ov-trend {
     position: relative;
@@ -1371,7 +1441,7 @@
   }
   .ov-ylab {
     position: absolute;
-    left: 4px;
+    right: 0;
     font-size: 10px;
     color: var(--muted-foreground);
     pointer-events: none;
@@ -1395,30 +1465,38 @@
   .ov-bottom {
     display: grid;
     grid-template-columns: 1fr 1fr 1.95fr;
-    gap: 22px;
     flex: none;
-    align-items: start;
+    align-items: stretch;
+    border-top: 1px solid var(--border);
+    padding-top: 18px;
   }
   .ov-col {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 0;
     min-width: 0;
+  }
+  .ov-col + .ov-col {
+    border-left: 1px solid var(--border);
+    padding-left: 22px;
+    margin-left: 22px;
   }
   .ov-block {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     text-align: left;
-    padding: 12px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: var(--card);
+    padding: 0;
     min-width: 0;
     width: 100%;
   }
+  .ov-col > .ov-block + .ov-block {
+    border-top: 1px solid var(--border);
+    margin-top: 16px;
+    padding-top: 16px;
+  }
   button.ov-block:hover {
-    border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+    color: var(--foreground);
   }
   .ov-h {
     display: flex;
@@ -1451,6 +1529,19 @@
     font-weight: 590;
     flex: none;
     min-width: 72px;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  .ov-netvalue small {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    margin-left: 5px;
+    letter-spacing: 0;
+  }
+  .ov-trow .ov-netvalue {
+    margin-left: auto;
+    font-size: 14px;
   }
   :global(svg.ov-minispark) {
     width: 120px;
@@ -1459,8 +1550,16 @@
     flex: none;
   }
   .ov-storagevalue {
-    font-size: 15px;
-    font-weight: 590;
+    font-size: 22px;
+    font-weight: 620;
+    letter-spacing: -0.03em;
+  }
+  .ov-storagevalue small {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    margin-left: 6px;
+    letter-spacing: 0;
   }
   .ov-track {
     height: 6px;
@@ -1482,6 +1581,10 @@
     font-size: 13px;
     width: 100%;
   }
+  .ov-fanrpm {
+    white-space: nowrap;
+    font-weight: 590;
+  }
   .ov-link {
     display: inline-flex;
     align-items: center;
@@ -1495,7 +1598,7 @@
   }
   .ov-proc {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 76px 52px 48px;
+    grid-template-columns: minmax(0, 1fr) 96px 68px 68px;
     align-items: center;
     gap: 8px;
     width: 100%;
@@ -1512,6 +1615,9 @@
     color: var(--muted-foreground);
     font-size: 12px;
     font-weight: 560;
+  }
+  .ov-proc-head > :first-child {
+    text-align: left;
   }
   .ov-pname {
     display: flex;
@@ -1530,6 +1636,16 @@
   }
   :global([data-theme="TauCeti"]) .ov-dot {
     border-radius: 1px;
+  }
+  :global([data-theme="TauCeti"]) .ov-times button.active {
+    background: var(--fob-selected);
+    color: #101217;
+    font-weight: 730;
+    box-shadow: none;
+  }
+  .ov-chev {
+    opacity: 0.55;
+    margin-left: 2px;
   }
   :global([data-theme="TauCeti"]) .ov-key,
   :global([data-theme="TauCeti"]) .ov-block,

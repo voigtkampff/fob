@@ -700,8 +700,8 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     "the Processes cards keep one spacing at every window width",
   );
   // CPU and GPU detail headers are one block: model, specs line, then the
-  // reading in the same size and weight, left aligned. Two renders, one
-  // snippet, so the two panels cannot drift apart again.
+  // readings in a shared multi-column row. Two renders, one snippet, so the
+  // two panels cannot drift apart again.
   const cardDetail = src("lib/components/dashboard/CardDetail.svelte");
   assert.equal(
     cardDetail.split("{@render detailHead(").length - 1,
@@ -716,8 +716,13 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
   );
   assert.match(
     cardDetail,
-    /\.head-block \.big \{[^}]*line-height:/,
-    "the reading's line height belongs to the shared header",
+    /\.hb-reads \{[^}]*display: flex/,
+    "the readings row belongs to the shared header",
+  );
+  assert.match(
+    cardDetail,
+    /\.hb-value \{[^}]*font-variant-numeric: tabular-nums/,
+    "the readings keep one tabular size and weight",
   );
   // The voltage hint is the app's own native `title` (the yellow system box),
   // not a bubble: one title on the row label itself, and no tooltip markup in
