@@ -122,6 +122,35 @@
       .then(() => getCurrentWindow().startDragging())
       .catch((e) => (error = String(e)));
   }
+  /** Deep-link the main window to the processes page, whatever tab it
+   * was last on (the overview "view all" and the footer share this). */
+  function openProcesses() {
+    void invoke("open_main_window", {
+      process: null,
+      page: "processes",
+    }).catch(() => {});
+  }
+  /** A ranking row hands over a bare pid; recover the full identity from
+   * whichever pool carries it so the main window can open its details. */
+  function openProcessRow(p: { pid: number }) {
+    const pools = [
+      data?.processes,
+      data?.top_cpu,
+      data?.top_gpu,
+      data?.top_memory,
+    ];
+    const full = pools
+      .map((list) => list?.find((row) => row?.pid === p.pid))
+      .find(Boolean);
+    if (!full) return openProcesses();
+    void invoke("open_main_window", {
+      process: {
+        pid: full.pid,
+        start_time: full.start_time,
+        environment_id: full.environment_id ?? null,
+      },
+    }).catch(() => {});
+  }
   function backToTray(event: MouseEvent) {
     if (!onBar(event)) return;
     void invoke("reset_mini_position").catch((e) => (error = String(e)));
@@ -318,6 +347,8 @@
           compact
           expandable
           bind:detail
+          onViewAll={openProcesses}
+          onOpenProcess={openProcessRow}
           extra={data.extra}
           topCpu={data.top_cpu}
           topGpu={data.top_gpu}
@@ -327,10 +358,6 @@
           history={data.history}
           processes={data.processes}
           {selectedGpu}
-          onOpenProcess={(p) => {
-            const full = data?.processes.find((x) => x.pid === p.pid);
-            if (full) void open(full);
-          }}
           onSpace={() =>
             void invoke("open_main_window", {
               process: null,
@@ -343,31 +370,35 @@
         </p>
       {/if}
     </div>
-    <div class="mini-foot">
-      <button
-        type="button"
-        class="foot-up"
-        title={$t("dash.system")}
-        onclick={() => (detail = "system")}
-      >
-        <Clock class="size-3.5" aria-hidden="true" />
-        {#if data}
-          <span class="foot-up-time">
-            <span>{Math.floor(data.stats.uptime / 86400)}{upUnits[0]}</span>
-            <span>{Math.floor(data.stats.uptime / 3600) % 24}{upUnits[1]}</span>
-            <span>{Math.floor(data.stats.uptime / 60) % 60}{upUnits[2]}</span>
-          </span>
-        {:else}
-          <span class="muted">—</span>
-        {/if}
-      </button>
-      <button type="button" class="foot-all" onclick={() => open()}
-        >{$t("mini.allProcs")}<ArrowUpRight
-          class="size-3.5"
-          aria-hidden="true"
-        /></button
-      >
-    </div>
+    {#if !detail}
+      <div class="mini-foot">
+        <button
+          type="button"
+          class="foot-up"
+          title={$t("dash.system")}
+          onclick={() => (detail = "system")}
+        >
+          <Clock class="size-3.5" aria-hidden="true" />
+          {#if data}
+            <span class="foot-up-time">
+              <span>{Math.floor(data.stats.uptime / 86400)}{upUnits[0]}</span>
+              <span
+                >{Math.floor(data.stats.uptime / 3600) % 24}{upUnits[1]}</span
+              >
+              <span>{Math.floor(data.stats.uptime / 60) % 60}{upUnits[2]}</span>
+            </span>
+          {:else}
+            <span class="muted">—</span>
+          {/if}
+        </button>
+        <button type="button" class="foot-all" onclick={openProcesses}
+          >{$t("mini.allProcs")}<ArrowUpRight
+            class="size-3.5"
+            aria-hidden="true"
+          /></button
+        >
+      </div>
+    {/if}
   </div>
 </div>
 

@@ -257,6 +257,8 @@
             {compact}
             onBack={closeDetail}
             {onSpace}
+            onShowAll={() => onViewAll?.()}
+            onOpenProcess={(pid) => onOpenProcess?.({ pid })}
           />
         {/if}
       </div>
