@@ -12,7 +12,10 @@
     Pin,
     PinOff,
     Blend,
+    Clock,
+    ArrowUpRight,
   } from "@lucide/svelte";
+  import Uptime from "./Uptime.svelte";
   import * as Popover from "$lib/components/ui/popover/index.js";
   import OpacitySlider from "./OpacitySlider.svelte";
   import { settingsStore } from "$lib/stores/settings";
@@ -138,6 +141,15 @@
       document.body.style.setProperty(`--${name}`, value);
   }
   let opacityOpen = false;
+  /** The GPU the VRAM row belongs to: the one the window actually tracks. */
+  $: selectedGpu = data
+    ? (data.gpus.find((g) => g.id === gpuId) ?? null)
+    : null;
+  $: upUnits = [
+    $t("uptime.unit.d"),
+    $t("uptime.unit.h"),
+    $t("uptime.unit.m"),
+  ] as [string, string, string];
   async function pause() {
     try {
       await invoke("set_monitor_paused", { paused: !data?.paused });
@@ -211,6 +223,11 @@
     >
       <img src="/fob.svg" alt="" class="size-4" />
       <span class="mini-title">{$t("app.name")}</span>
+      <i
+        class="mini-status-dot"
+        class:paused={!!data?.paused}
+        aria-hidden="true"
+      ></i>
       <span class="mini-status"
         >{data?.paused
           ? $t("mini.paused")
@@ -272,7 +289,7 @@
         onclick={() => invoke("quit_app")}><Power /></Button
       >
     </div>
-    <div>
+    <div class="mini-content">
       {#if error}<div role="alert" class="mini-error">
           {error}<Button variant="link" size="sm" onclick={read}
             >{$t("mini.retry")}</Button
@@ -291,6 +308,11 @@
           gpus={data.gpus}
           history={data.history}
           processes={data.processes}
+          {selectedGpu}
+          onOpenProcess={(p) => {
+            const full = data?.processes.find((x) => x.pid === p.pid);
+            if (full) void open(full);
+          }}
           onSpace={() =>
             void invoke("open_main_window", {
               process: null,
@@ -303,6 +325,27 @@
         </p>
       {/if}
     </div>
+    <div class="mini-foot">
+      <button
+        type="button"
+        class="foot-up"
+        title={$t("dash.system")}
+        onclick={() => (detail = "system")}
+      >
+        <Clock class="size-3.5" aria-hidden="true" />
+        {#if data}
+          <Uptime seconds={data.stats.uptime} units={upUnits} compact />
+        {:else}
+          <span class="muted">—</span>
+        {/if}
+      </button>
+      <button type="button" class="foot-all" onclick={() => open()}
+        >{$t("mini.allProcs")}<ArrowUpRight
+          class="size-3.5"
+          aria-hidden="true"
+        /></button
+      >
+    </div>
   </div>
 </div>
 
@@ -312,6 +355,8 @@
   }
   .mini {
     height: 100vh;
+    display: flex;
+    flex-direction: column;
     background: color-mix(
         in oklab,
         var(--background) calc(var(--mini-alpha, 1) * 100%),
@@ -323,6 +368,51 @@
       inset 0 0 0 1px var(--glass-rim),
       inset 0 0 32px var(--glass-glow);
     box-sizing: border-box;
+    overflow: hidden;
+    animation: mini-in 225ms var(--ease-aurora);
+  }
+  @keyframes mini-in {
+    from {
+      transform: translateY(17px) scale(0.965);
+    }
+    to {
+      transform: translateY(0) scale(1);
+    }
+  }
+  .mini-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--mini-header, 53px);
+    padding: 0 var(--mini-gutter, 18px);
+    flex: none;
+  }
+  :global([data-theme="TauCeti"]) .mini-bar::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--fob-selected);
+  }
+  .mini-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    flex: none;
+  }
+  :global([data-theme="TauCeti"]) .mini-status-dot {
+    border-radius: 1px;
+  }
+  .mini-status-dot.paused {
+    background: var(--yellow);
+  }
+  .mini-content {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: color-mix(
@@ -331,14 +421,56 @@
         transparent
       )
       transparent;
-    padding: var(--mini-padTop) 10px var(--mini-padBottom);
   }
-  .mini-bar {
+  .mini-foot {
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: var(--mini-bar);
-    margin-bottom: var(--mini-barGap);
+    justify-content: space-between;
+    gap: 8px;
+    height: var(--mini-footer, 44px);
+    padding: 0 var(--mini-gutter, 18px);
+    border-top: 1px solid var(--border);
+    flex: none;
+  }
+  :global([data-theme="TauCeti"]) .mini-foot {
+    background: #0a0c10;
+  }
+  .foot-up {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .foot-up:hover {
+    color: var(--foreground);
+  }
+  .foot-up :global(.uptime) {
+    color: var(--foreground);
+  }
+  .foot-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 560;
+    cursor: pointer;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .foot-all:hover {
+    color: var(--foreground);
+  }
+  :global([data-theme="TauCeti"]) .foot-all {
+    color: var(--fob-selected);
   }
   .mini-bar.movable {
     cursor: move;
@@ -350,6 +482,9 @@
   .mini-status {
     font-size: 11px;
     color: var(--muted-foreground);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .mini-bar :global(.pinned) {
     color: var(--primary);

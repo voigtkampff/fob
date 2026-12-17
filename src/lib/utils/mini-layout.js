@@ -1,40 +1,36 @@
+/** Aurora mini window geometry (360 × 652, header 53, footer 44, gutter 18).
+ * companion.rs re-asserts MINI_HEIGHT and the 360 width; the dashboard test
+ * re-asserts the block heights below. */
 export const MINI = {
   width: 360,
-  padTop: 8,
-  padBottom: 10,
-  bar: 28,
-  barGap: 6,
-  chips: 40,
-  chipRow: 18,
-  gap: 8,
-  card: 118,
-  cardRows: 3,
-  cardGap: 8,
+  header: 53,
+  footer: 44,
+  gutter: 18,
+  duo: 112,
+  row: 46,
+  net: 52,
+  fan: 34,
   procHead: 24,
-  procRow: 27,
-  procRows: 5,
-  procPad: 4,
-  border: 1,
+  procRow: 38,
+  procRows: 4,
+  gap: 10,
 };
 
-export function miniProcsHeight(m = MINI) {
-  return 2 * m.border + 2 * m.procPad + m.procHead + m.procRows * m.procRow;
+/** Header + body blocks + footer: the whole mini window column. */
+export function miniCardsHeight(m = MINI) {
+  const body =
+    m.duo +
+    3 * m.row +
+    m.net +
+    m.fan +
+    m.procHead +
+    m.procRows * m.procRow +
+    4 * m.gap;
+  return m.header + body + m.footer;
 }
 
-export function miniCardsHeight(m = MINI) {
-  const grid = m.cardRows * m.card + (m.cardRows - 1) * m.cardGap;
-  const procs = miniProcsHeight(m);
-  return (
-    m.padTop +
-    m.bar +
-    m.barGap +
-    m.chips +
-    m.gap +
-    grid +
-    m.gap +
-    procs +
-    m.padBottom
-  );
+export function miniProcsHeight(m = MINI) {
+  return m.procHead + m.procRows * m.procRow;
 }
 
 /** The window's logical height: the cards view plus a little slack for

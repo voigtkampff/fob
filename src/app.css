@@ -416,3 +416,19 @@ html[data-companion] [data-slot="alert-dialog-content"] {
 html[data-companion] body {
   overflow: hidden;
 }
+
+/* Theme popover surface: 155ms scale-in (global: the class lands on a
+   shadcn component root that scoped CSS cannot see). */
+.theme-pop {
+  animation: theme-pop 155ms var(--ease-aurora);
+}
+@keyframes theme-pop {
+  from {
+    transform: translateY(-7px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}

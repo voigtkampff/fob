@@ -26,6 +26,8 @@
       pick: (s: ResourceSample) => number | null | undefined;
       /** Force a solid stroke even for keys the style sheet dashes. */
       solid?: boolean;
+      /** Explicit stroke/fill color, overriding the key's series color. */
+      color?: string;
     }[];
     max: number;
     width: number;
@@ -47,6 +49,7 @@
         d,
         area: d ? sparkAreaPath(d, height) : "",
         solid: l.solid,
+        color: l.color,
       };
     }),
   );
@@ -66,11 +69,11 @@
         y2="1"
         ><stop
           offset="0%"
-          stop-color={SERIES_COLOR[p.key]}
+          stop-color={p.color ?? SERIES_COLOR[p.key]}
           stop-opacity={FILL_TOP}
         /><stop
           offset="100%"
-          stop-color={SERIES_COLOR[p.key]}
+          stop-color={p.color ?? SERIES_COLOR[p.key]}
           stop-opacity={FILL_BOTTOM}
         /></linearGradient
       >{/each}
@@ -83,7 +86,7 @@
   {#each paths as p}<path
       d={p.d}
       fill="none"
-      stroke={SERIES_COLOR[p.key]}
+      stroke={p.color ?? SERIES_COLOR[p.key]}
       stroke-width={STROKE_WIDTH}
       stroke-dasharray={p.solid || !DASHED.has(p.key) ? undefined : "3 2"}
       stroke-linecap="round"

@@ -598,6 +598,20 @@
 />
 
 <style>
+  /* Main window enter: 12px rise + .986→1 scale, 230ms. */
+  .app-container {
+    animation: window-in 230ms var(--ease-aurora);
+  }
+  @keyframes window-in {
+    from {
+      transform: translateY(12px) scale(0.986);
+      opacity: 0.4;
+    }
+    to {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+  }
   /* Tab switch: 15px slide-in, 180ms; keyed remount only, so sample
      refreshes never replay it. */
   .tab-in {

@@ -19,7 +19,10 @@
         ><Palette /></Button
       >{/snippet}</Popover.Trigger
   >
-  <Popover.Content align="end" class="w-96 max-w-[calc(100vw-2rem)] p-4">
+  <Popover.Content
+    align="end"
+    class="w-96 max-w-[calc(100vw-2rem)] p-4 theme-pop"
+  >
     <h2 class="mb-3 text-sm font-medium">{$t("theme.choose")}</h2>
     <ThemeGallery onselect={() => (open = false)} />
   </Popover.Content>

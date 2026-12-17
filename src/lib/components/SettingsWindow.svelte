@@ -120,6 +120,43 @@
     fieldMoves,
     overlay.blocks,
   );
+  /** One-click presets for the status bar; they only write the same fields
+   * the manual controls use, so later tweaks stay fine-tunable. */
+  const OVERLAY_PRESETS = [
+    {
+      label: "settings.overlayPreset.daily",
+      patch: {
+        overlayMetrics: ["cpu", "cpuTemp", "gpu", "gpuTemp", "ram", "net"],
+        overlayBlocks: ["cpu", "gpu", "ram", "net"],
+        overlayChartMetrics: ["cpu", "gpu"],
+      },
+    },
+    {
+      label: "settings.overlayPreset.compact",
+      patch: {
+        overlayMetrics: ["cpu", "gpu", "ram"],
+        overlayBlocks: ["cpu", "gpu", "ram"],
+        overlayChartMetrics: [],
+      },
+    },
+    {
+      label: "settings.overlayPreset.gaming",
+      patch: {
+        overlayMetrics: [
+          "gameFps",
+          "gameLow1",
+          "gameFrameTime",
+          "gameInputLatency",
+          "gpu",
+          "gpuTemp",
+          "cpu",
+        ],
+        overlayBlocks: ["game", "gpu", "cpu"],
+        overlayChartMetrics: [],
+      },
+    },
+  ];
+
   function saveOverlay(patch: Record<string, unknown>) {
     settingsStore.updateConfig({
       behavior: { ...$settingsStore.behavior, ...patch },
@@ -383,6 +420,19 @@
             <p class="text-xs leading-relaxed text-muted-foreground">
               {$t("settings.overlayLead")}
             </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs text-muted-foreground"
+                >{$t("settings.overlayPreset")}</span
+              >
+              {#each OVERLAY_PRESETS as preset}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onclick={() => saveOverlay(preset.patch)}
+                  >{$t(preset.label)}</Button
+                >
+              {/each}
+            </div>
             <div class="flex items-start gap-3">
               <Checkbox
                 id="overlay-enabled"

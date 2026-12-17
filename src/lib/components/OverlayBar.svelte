@@ -14,7 +14,6 @@
     inkShift,
     type Reading,
   } from "$lib/utils/overlay.js";
-  import { sparklinePath } from "$lib/utils/dashboard.js";
   import { themes } from "$lib/definitions/themes";
   import { themeTokens } from "$lib/utils/theme-tokens.js";
   import { t } from "$lib/i18n";
@@ -57,6 +56,43 @@
   };
   const CW = 32;
   const CH = 9;
+  /** Semantic dots for the headline metrics. */
+  const DOTS: Record<string, string> = {
+    cpu: "var(--fob-cpu)",
+    gpu: "var(--fob-gpu)",
+    ram: "var(--fob-memory)",
+  };
+  /** Smooth (quadratic midpoint) stroke + area path for the mini charts. */
+  function chartPaths(
+    history: Reading["history"] | null | undefined,
+    pick: (
+      s: NonNullable<Reading["history"]>[number],
+    ) => number | null | undefined,
+    max: number,
+  ) {
+    const values: number[] = [];
+    for (const sample of history ?? []) {
+      const v = pick(sample);
+      if (typeof v === "number" && Number.isFinite(v)) values.push(v);
+    }
+    if (values.length < 2) return { line: "", area: "" };
+    const pts = values.map((v, i) => [
+      (i / (values.length - 1)) * CW,
+      CH - (Math.min(max, Math.max(0, v)) / max) * CH,
+    ]);
+    let line = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [x, y] = pts[i];
+      const [nx, ny] = pts[i + 1];
+      line += `Q${x.toFixed(1)},${y.toFixed(1)} ${((x + nx) / 2).toFixed(1)},${((y + ny) / 2).toFixed(1)}`;
+    }
+    const [lx, ly] = pts[pts.length - 1];
+    line += `L${lx.toFixed(1)},${ly.toFixed(1)}`;
+    return {
+      line,
+      area: `${line}L${lx.toFixed(1)},${CH}L${pts[0][0].toFixed(1)},${CH}Z`,
+    };
+  }
   const stops: UnlistenFn[] = [];
   let timer: ReturnType<typeof setInterval> | undefined;
   let destroyed = false;
@@ -134,6 +170,26 @@
   });
 </script>
 
+<svg class="ob-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="ob-fade-cpu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" style="stop-color:var(--fob-cpu)" stop-opacity="0.3" />
+      <stop offset="1" style="stop-color:var(--fob-cpu)" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="ob-fade-gpu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" style="stop-color:var(--fob-gpu)" stop-opacity="0.3" />
+      <stop offset="1" style="stop-color:var(--fob-gpu)" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="ob-fade-ram" x1="0" y1="0" x2="0" y2="1">
+      <stop
+        offset="0"
+        style="stop-color:var(--fob-memory)"
+        stop-opacity="0.3"
+      />
+      <stop offset="1" style="stop-color:var(--fob-memory)" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+</svg>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={bar}
@@ -152,9 +208,16 @@
           !cell.block && config.charts.includes(cell.id)
             ? chartFor(cell.id, history)
             : null}
+        {@const paths = chart
+          ? chartPaths(history, chart.pick, chart.max)
+          : null}
         {@const label = cell.label ?? $t(`overlay.short.${cell.id}`)}
         <span class="cell" class:blockhead={cell.block}
-          >{#if label}<span class="label" class:cjk={CJK.test(label)}
+          >{#if DOTS[cell.id]}<i
+              class="cdot"
+              style={`background:${DOTS[cell.id]}`}
+              aria-hidden="true"
+            ></i>{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
               >{label}</span
             >{/if}{#if !cell.block}<span
               class="vc {cell.id}"
@@ -167,7 +230,7 @@
                         aria-label={part[0]}><path d={ARROW[part[0]]} /></svg
                       >{part.slice(1)}{:else}{part}{/if}</span
                   >{/each}</span
-              >{#if chart}<svg
+              >{#if chart && paths}<svg
                   class="chart"
                   width={CW}
                   height={CH}
@@ -175,12 +238,11 @@
                   preserveAspectRatio="none"
                   aria-hidden="true"
                   ><path
-                    d={sparklinePath(history, chart.pick, {
-                      width: CW,
-                      height: CH,
-                      max: chart.max,
-                    })}
-                  /></svg
+                    class="area"
+                    fill={`url(#ob-fade-${cell.id})`}
+                    d={paths.area}
+                  />
+                  <path class="line" d={paths.line} /></svg
                 >{/if}</span
             >{/if}
           {#if throttle && cell.throttleAfter}
@@ -254,6 +316,57 @@
     gap: var(--ob-gap-metric);
     padding: 0 var(--ob-pad-x);
     white-space: nowrap;
+    animation: ob-in 190ms var(--ease-aurora);
+  }
+  @keyframes ob-in {
+    from {
+      transform: translateY(12px);
+      opacity: 0;
+    }
+  }
+  .ob-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+  .cdot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .cell + .cell {
+    border-left: 1px solid
+      color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
+    padding-left: 13px;
+  }
+  .vc.cpu .chart .line {
+    stroke: var(--fob-cpu);
+  }
+  .vc.gpu .chart .line {
+    stroke: var(--fob-gpu);
+  }
+  .vc.ram .chart .line {
+    stroke: var(--fob-memory);
+  }
+  .vc.gameFps .value {
+    color: var(--fob-ok);
+    font-weight: 800;
+  }
+  .bar[data-theme="TauCeti"] {
+    border-radius: 4px;
+    box-shadow: inset 3px 0 var(--fob-memory);
+  }
+  .bar[data-theme="TauCeti"] .cdot {
+    border-radius: 1px;
+  }
+  .bar[data-theme="TauCeti"] .value {
+    font-family: "JetBrains Mono", Consolas, monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  .bar[data-theme="TauCeti"] .vc.gameFps .value {
+    color: var(--fob-selected);
   }
   .cell {
     display: inline-flex;
