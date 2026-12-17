@@ -517,7 +517,7 @@
     gap: 10px;
     height: 100%;
     min-height: 0;
-    padding: 18px 38px 12px;
+    padding: 22px 38px 12px;
   }
   /* The title never wraps; a long scan path truncates inside .status. */
   .head-row {
@@ -526,6 +526,8 @@
     min-width: 0;
     justify-content: space-between;
     gap: 12px;
+    height: 40px;
+    margin-bottom: 8px;
     flex: none;
   }
   .count {
@@ -535,8 +537,12 @@
     font-size: 25px;
     white-space: nowrap;
     flex-shrink: 0;
-    font-weight: 660;
-    letter-spacing: -0.04em;
+    font-weight: 540;
+    letter-spacing: -0.045em;
+    line-height: 1.2;
+  }
+  :global(html[lang^="zh"]) h2 {
+    font-size: 23px;
   }
   .status {
     display: flex;

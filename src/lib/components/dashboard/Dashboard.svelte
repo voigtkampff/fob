@@ -847,15 +847,16 @@
   .mini-body {
     display: flex;
     flex-direction: column;
-    gap: var(--mini-gap, 10px);
+    /* every zone owns its own 14px air; the body adds no gap on top */
+    gap: 0;
     padding: 0 var(--mini-gutter, 18px);
   }
   .mini-duo {
     display: flex;
     align-items: stretch;
     gap: 14px;
-    height: var(--mini-duo, 128px);
-    padding: 16px 0 14px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
     flex: none;
   }
   .duo {
@@ -914,10 +915,9 @@
     margin-left: 3px;
   }
   .duo :global(.spark-box) {
-    flex: 1;
-    min-height: 0;
+    flex: none;
     width: 100%;
-    height: 100%;
+    height: 36px;
     display: block;
   }
   .duo-div {
@@ -928,8 +928,9 @@
   .mini-rows {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--border);
-    padding-top: 0;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
     flex: none;
   }
   .mrow {
@@ -937,14 +938,13 @@
     grid-template-columns: 1fr auto auto;
     align-items: center;
     gap: 7px 8px;
-    padding: 12px 0 0;
+    padding: 0;
     width: 100%;
     border: 0;
     background: none;
     color: var(--foreground);
     text-align: start;
     cursor: pointer;
-    padding: 0;
   }
   .mrow:focus-visible {
     outline: 2px solid var(--ring);
@@ -1006,11 +1006,8 @@
   .mini-net {
     display: flex;
     align-items: center;
-    gap: 12px;
-    height: var(--mini-net, 86px);
-    border-top: 1px solid var(--border);
-    margin-top: 14px;
-    padding: 10px 0 4px;
+    gap: 14px;
+    padding: 12px 0 6px;
     width: 100%;
     border-left: 0;
     border-right: 0;
@@ -1030,6 +1027,7 @@
     flex-direction: column;
     gap: 6px;
     flex: none;
+    min-width: 102px;
   }
   .net-rate {
     display: inline-flex;
@@ -1054,15 +1052,15 @@
     color: var(--fob-memory);
   }
   .net-sparks {
-    width: 148px;
-    flex: none;
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
   }
   .net-sparks :global(.spark-box) {
     width: 100%;
-    height: 20px;
+    height: 22px;
     display: block;
   }
   .mini-fan {
@@ -1070,7 +1068,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: var(--mini-fan, 44px);
+    padding: 6px 0 12px;
     /* the fan strip doubles as the tap target for the temp drawer; the
        hairline below it separates the ranking, never above (design) */
     border: 0;
@@ -1079,7 +1077,6 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
-    padding: 0;
     font-size: 13px;
     flex: none;
   }
@@ -1097,7 +1094,7 @@
     font-weight: 600;
   }
   .mini-procs {
-    padding-top: 8px;
+    padding: 12px 0 8px;
     flex: none;
   }
   .mini-proc-head,
@@ -1111,6 +1108,8 @@
     color: var(--muted-foreground);
     font-size: 11.5px;
     padding: 0 4px;
+    height: 20px;
+    margin-bottom: 6px;
   }
   .mini-proc-head span:first-child {
     color: var(--foreground);
@@ -1123,7 +1122,7 @@
   }
   .mini-proc {
     width: 100%;
-    height: var(--mini-procRow, 35px);
+    height: 32px;
     border: 0;
     background: none;
     color: var(--foreground);
@@ -1215,8 +1214,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 22px;
-    padding: 22px 38px 30px;
+    gap: clamp(10px, 2vh, 20px);
+    padding: clamp(12px, 2.45vh, 22px) 38px clamp(14px, 2.6vh, 26px);
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
@@ -1231,6 +1230,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    height: 40px;
     flex: none;
   }
   .ov-title {
@@ -1238,13 +1238,14 @@
     align-items: center;
     white-space: nowrap;
   }
-  :global(html[lang="zh"]) .ov-title {
+  :global(html[lang^="zh"]) .ov-title {
     font-size: 23px;
   }
   .ov-title {
     font-size: 25px;
     font-weight: 540;
     letter-spacing: -0.045em;
+    line-height: 1.2;
     padding: 4px 8px;
     margin-left: -8px;
     border-radius: 8px;
@@ -1335,7 +1336,7 @@
     flex: none;
   }
   .ov-kvalue {
-    font-size: 45px;
+    font-size: clamp(32px, 5vh, 45px);
     font-weight: 470;
     letter-spacing: -0.066em;
     line-height: 1.04;
@@ -1359,16 +1360,27 @@
     margin-top: 2px;
   }
   .ov-trendwrap {
-    flex: none;
+    flex: 1 1 0;
+    min-height: 112px;
+    max-height: 262px;
+    display: flex;
+    flex-direction: column;
     padding-right: 42px;
   }
   .ov-trend {
     position: relative;
-    height: 240px;
+    flex: 1 1 0;
+    min-height: 92px;
+    max-height: 240px;
+  }
+  /* The cursor wrapper must fill the flexed trend box, otherwise the
+     svg's height:100% resolves against an auto-height parent and collapses. */
+  .ov-trend :global(.chart-cursor) {
+    height: 100%;
   }
   :global(.ov-spark) {
     width: 100%;
-    height: 240px;
+    height: 100%;
     display: block;
   }
   .ov-gridline {
@@ -1397,35 +1409,45 @@
   .ov-bottom {
     display: grid;
     grid-template-columns: 1fr 1fr 1.95fr;
-    flex: none;
+    flex: 0 1 auto;
+    max-height: 295px;
     align-items: stretch;
     border-top: 1px solid var(--border);
-    padding-top: 18px;
+    padding-top: clamp(10px, 2vh, 18px);
   }
   .ov-col {
     display: flex;
     flex-direction: column;
     gap: 0;
     min-width: 0;
+    padding: 0 24px 0 0;
+  }
+  /* The two left columns split their height 1:1 so the hairlines in both
+     land on the same pixel line; the ranking column keeps its flow. */
+  .ov-col:not(.procs) {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
   }
   .ov-col + .ov-col {
     border-left: 1px solid var(--border);
-    padding-left: 22px;
-    margin-left: 22px;
+    padding: 0 24px;
+  }
+  .ov-col.procs {
+    padding: 0 0 0 24px;
   }
   .ov-block {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 10px;
     text-align: left;
     padding: 0;
     min-width: 0;
     width: 100%;
+    height: 100%;
   }
   .ov-col > .ov-block + .ov-block {
     border-top: 1px solid var(--border);
-    margin-top: 16px;
-    padding-top: 16px;
   }
   button.ov-block:hover {
     color: var(--foreground);
@@ -1444,9 +1466,10 @@
     font-weight: 400;
   }
   .ov-netrow {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(76px, auto) minmax(68px, 1fr);
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
     font-size: 13px;
   }
@@ -1475,9 +1498,10 @@
      fan RPM below it. */
   .ov-trow {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 64px;
+    grid-template-columns: 36px minmax(0, 1fr) 56px;
     align-items: center;
     gap: 8px;
+    width: 100%;
   }
   .ov-trow .ov-netvalue {
     margin-left: 0;
@@ -1486,10 +1510,9 @@
     font-size: 14px;
   }
   :global(.ov-minispark) {
-    width: 120px;
+    width: 100%;
+    min-width: 0;
     height: 26px;
-    margin-left: auto;
-    flex: none;
     /* The cursor tooltip floats above the curve; never clip it. */
     overflow: visible;
   }
@@ -1497,9 +1520,8 @@
     overflow: visible;
   }
   .ov-sparkwrap {
-    width: 120px;
-    flex: none;
-    margin-left: auto;
+    width: 100%;
+    min-width: 0;
   }
   .ov-storagevalue {
     font-size: 22px;
@@ -1557,7 +1579,7 @@
     text-align: right;
     font-size: 13px;
     /* ~38px rows so five of them sit fully inside the overview. */
-    padding: 11px 8px;
+    padding: clamp(5px, 1vh, 10px) 8px;
     border-radius: 8px;
     font-variant-numeric: tabular-nums;
   }

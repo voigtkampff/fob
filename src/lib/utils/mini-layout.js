@@ -6,31 +6,35 @@ export const MINI = {
   header: 53,
   footer: 44,
   gutter: 18,
-  duo: 128,
-  row: 42,
-  net: 86,
-  fan: 44,
-  procHead: 26,
-  procRow: 35,
+  /* zone heights include their own 14px air and hairline, so the body
+     stacks them with zero extra gap and closes exactly at MINI_HEIGHT */
+  duo: 121, // 13 + 16 + 4 + 34 + 4 + 36 + 13 + 1 hairline
+  rows: 137, // 12 + 3×29 + 2×12 gaps + 12 + 1 hairline
+  net: 74, // 12 + 2×28 + 6
+  fan: 44, // 6 + 25 + 12 + 1 hairline
+  procsPad: 20, // 12 + 8
+  procHead: 26, // 20 + 6
+  procRow: 32,
   procRows: 4,
   gap: 0,
 };
 
-/** Header + body blocks + footer: the whole mini window column. */
+/** Header + body zones + footer: the whole mini window column. */
 export function miniCardsHeight(m = MINI) {
   const body =
     m.duo +
-    3 * m.row +
+    m.rows +
     m.net +
     m.fan +
+    m.procsPad +
     m.procHead +
     m.procRows * m.procRow +
-    4 * m.gap;
+    m.gap;
   return m.header + body + m.footer;
 }
 
 export function miniProcsHeight(m = MINI) {
-  return m.procHead + m.procRows * m.procRow;
+  return m.procsPad + m.procHead + m.procRows * m.procRow;
 }
 
 /** The window's logical height: the cards view plus a little slack for

@@ -572,8 +572,11 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     `cards view ${cards} px > window ${MINI_HEIGHT} px`,
   );
   assert.ok(MINI_HEIGHT - cards <= 8, "no large empty band under the cards");
-  assert.equal(miniProcsHeight(), MINI.procHead + MINI.procRows * MINI.procRow);
-  assert.match(miniStyle(), /--mini-procs:166px/);
+  assert.equal(
+    miniProcsHeight(),
+    MINI.procsPad + MINI.procHead + MINI.procRows * MINI.procRow,
+  );
+  assert.match(miniStyle(), /--mini-procs:174px/);
   // Exactly MINI.procRows process rows whatever the data (0..12 processes).
   for (let n = 0; n <= 12; n++) {
     const rows = fixedRows(

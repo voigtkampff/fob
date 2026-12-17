@@ -112,16 +112,23 @@
 <style>
   /* Roomy top row: ~74px tall, aligned with the page title baseline. */
   .toolbar {
-    padding: 20px 0 14px;
+    padding: 22px 0 18px;
+  }
+  .toolbar > div:first-child {
+    height: 40px;
   }
   .page-title {
     font-size: 25px;
-    font-weight: 660;
-    letter-spacing: -0.04em;
+    font-weight: 540;
+    letter-spacing: -0.045em;
+    line-height: 1.2;
     display: flex;
     align-items: center;
     gap: 10px;
     margin-right: 4px;
+  }
+  :global(html[lang^="zh"]) .page-title {
+    font-size: 23px;
   }
   .count-badge {
     padding: 2px 8px;
