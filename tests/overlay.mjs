@@ -683,25 +683,35 @@ assert.equal(chartFor("cpuClock", hist), null);
 assert.equal(chartFor("cpuVoltage", hist), null);
 assert.equal(chartFor("cpuTemp", hist).max, 100);
 
-// 0.7.5 own appearance: unknown/removed/unset/glassy → follow the main theme.
+// Own appearance: unknown/removed/unset names → follow the main theme.
 const TH = {
-  dracula: { name: "dracula", label: "Dracula" },
-  nord: { name: "nord", label: "Nord" },
-  glassy: { name: "glassy", label: "Glassy" },
+  Aurora: { name: "Aurora", label: "Aurora" },
+  Lagoon: { name: "Lagoon", label: "Lagoon" },
+  Frost: { name: "Frost", label: "Frost" },
 };
-const main = TH.nord;
+const main = TH.Frost;
 assert.equal(overlayTheme("", main, TH), main);
 assert.equal(overlayTheme(undefined, main, TH), main);
 assert.equal(overlayTheme(42, main, TH), main);
-assert.equal(overlayTheme("dracula", main, TH), TH.dracula);
+assert.equal(overlayTheme("Lagoon", main, TH), TH.Lagoon);
 assert.equal(overlayTheme("removedTheme", main, TH), main);
 assert.equal(overlayTheme("toString", main, TH), main, "no prototype keys");
-assert.equal(overlayTheme("glassy", main, TH), main);
+assert.equal(
+  overlayTheme("glassy", main, TH),
+  main,
+  "removed theme follows main",
+);
+assert.equal(
+  overlayTheme("catppuccin", main, TH),
+  main,
+  "removed theme follows main",
+);
 assert.deepEqual(overlayThemeOptions(TH), [
-  { value: "dracula", label: "Dracula" },
-  { value: "nord", label: "Nord" },
+  { value: "Aurora", label: "Aurora" },
+  { value: "Lagoon", label: "Lagoon" },
+  { value: "Frost", label: "Frost" },
 ]);
-assert.equal(overlaySettings({ overlayTheme: "nord" }).theme, "nord");
+assert.equal(overlaySettings({ overlayTheme: "Frost" }).theme, "Frost");
 assert.equal(overlaySettings({ overlayTheme: 3 }).theme, "");
 assert.deepEqual(
   overlayColors({

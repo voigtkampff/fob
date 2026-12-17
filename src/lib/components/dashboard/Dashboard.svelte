@@ -1,7 +1,6 @@
 <script lang="ts">
   import Spark from "$lib/components/charts/Spark.svelte";
   import { SERIES_COLOR } from "$lib/utils/chart-style.js";
-  import { formatBytes } from "$lib/utils";
   import CardDetail from "./CardDetail.svelte";
   import type { DetailKind } from "./detail";
   import type {
@@ -130,13 +129,6 @@
   $: gpuId = gpus.find((g) => g.name === gpu.name)?.id;
   $: pickGpu = (s: ResourceSample) =>
     gpuId ? (s.gpus?.[gpuId] ?? null) : null;
-  $: pickGpuMemory = (s: ResourceSample) =>
-    gpuId ? (s.gpu_memories?.[gpuId]?.percent ?? null) : null;
-  $: hasGpuMemory = history.some((s) => pickGpuMemory(s) != null);
-  const gpuMemoryFormat = (_v: number, s: ResourceSample) => {
-    const m = gpuId ? s.gpu_memories?.[gpuId] : null;
-    return m ? formatBytes(m.used) : $t("chart.noReading");
-  };
   $: netMax = chartMax([series(history, "received"), series(history, "sent")]);
   const rateText = (v: number) => {
     const r = formatRate(v);
@@ -311,17 +303,7 @@
               {history}
               max={100}
               format={pct1}
-              lines={hasGpuMemory
-                ? [
-                    { pick: pickGpu, color: SERIES_COLOR.gpu, label: "GPU" },
-                    {
-                      pick: pickGpuMemory,
-                      color: SERIES_COLOR.gpu_memory,
-                      label: $t("stats.gpuMemory"),
-                      format: gpuMemoryFormat,
-                    },
-                  ]
-                : [{ pick: pickGpu, color: SERIES_COLOR.gpu }]}
+              lines={[{ pick: pickGpu, color: SERIES_COLOR.gpu }]}
             >
               <Spark
                 class="spark"
@@ -329,12 +311,7 @@
                 width={W}
                 height={H}
                 max={100}
-                lines={hasGpuMemory
-                  ? [
-                      { key: "gpu", pick: pickGpu },
-                      { key: "gpu_memory", pick: pickGpuMemory },
-                    ]
-                  : [{ key: "gpu", pick: pickGpu }]}
+                lines={[{ key: "gpu", pick: pickGpu }]}
               />
             </ChartCursor>
             <div class="foot">

@@ -1,8 +1,7 @@
 <script lang="ts">
   import ThemeDots from "./ThemeDots.svelte";
+  import TauCetiMark from "./TauCetiMark.svelte";
   import { t } from "$lib/i18n";
-  import { onMount } from "svelte";
-  import { platform } from "@tauri-apps/plugin-os";
   import { themeStore } from "$lib/stores";
   import { themes } from "$lib/definitions";
   import { matchesTheme } from "$lib/utils/theme-search.js";
@@ -10,39 +9,20 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
   import { Check, Search } from "@lucide/svelte";
-  let glassySupported = false;
   export let onselect: () => void = () => {};
   export let embedded = false;
   let query = "";
-  onMount(() => {
-    try {
-      const os = platform();
-      glassySupported = os === "windows" || os === "macos";
-    } catch {}
-  });
   $: groupName = (label: string) =>
     ({
       Dark: $t("theme.dark"),
       Light: $t("theme.light"),
-      Warm: $t("theme.warm"),
-      Cool: $t("theme.cool"),
-      Fun: $t("theme.fun"),
-      Retro: $t("theme.retro"),
-      Accessibility: $t("theme.a11y"),
-      glassy: $t("theme.glassy"),
     })[label] ?? label;
-  $: groups = [
-    ...THEME_GROUPS,
-    ...(glassySupported ? [{ label: "glassy", themes: ["glassy"] }] : []),
-  ];
-  $: filtered = groups
-    .map((group) => ({
-      ...group,
-      themes: group.themes.filter((name) =>
-        matchesTheme(themes[name].label, query),
-      ),
-    }))
-    .filter((group) => group.themes.length);
+  $: filtered = THEME_GROUPS.map((group) => ({
+    ...group,
+    themes: group.themes.filter((name) =>
+      matchesTheme(themes[name].label, query),
+    ),
+  })).filter((group) => group.themes.length);
   function select(name: string) {
     themeStore.setTheme(name);
     onselect();
@@ -74,9 +54,11 @@
             class="h-auto min-h-9 justify-start gap-2 py-2 text-xs"
             aria-pressed={$themeStore.name === name}
             onclick={() => select(name)}
-            ><ThemeDots
-              {theme}
-            />{theme.label}{#if $themeStore.name === name}<Check
+            ><ThemeDots {theme} />{#if name === "TauCeti"}<span
+                data-theme="TauCeti"
+                style="--mark-width: 30px"
+                class="flex"><TauCetiMark /></span
+              >{/if}{theme.label}{#if $themeStore.name === name}<Check
                 class="ml-auto size-3"
               />{/if}</Button
           >{/each}

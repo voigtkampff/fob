@@ -313,9 +313,7 @@ export function toggleBlockVisibility(blocks, id, on) {
 /**
  * @param {Record<string, { name: string, label: string }>} themes */
 export function overlayThemeOptions(themes) {
-  return Object.values(themes)
-    .filter((t) => t.name !== "glassy")
-    .map((t) => ({ value: t.name, label: t.label }));
+  return Object.values(themes).map((t) => ({ value: t.name, label: t.label }));
 }
 
 /**
@@ -326,7 +324,9 @@ export function overlayThemeOptions(themes) {
  * @param {Record<string, T>} themes
  * @returns {T | M} */
 export function overlayTheme(saved, main, themes) {
-  if (typeof saved !== "string" || !saved || saved === "glassy") return main;
+  // Saved names of removed themes are not in the record, so they follow the
+  // main window's theme instead of erroring or blanking the bar.
+  if (typeof saved !== "string" || !saved) return main;
   return Object.hasOwn(themes, saved) ? themes[saved] : main;
 }
 

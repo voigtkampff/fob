@@ -28,10 +28,6 @@
   $: na = $t("common.na");
   $: bytes = (v: number | null | undefined) =>
     v == null ? na : formatBytes(v);
-  $: vramCurve =
-    device?.memory_kind === "dedicated" &&
-    device?.memory_used != null &&
-    (device?.memory_total ?? 0) > 0;
 </script>
 
 <StatCard title="GPU" color="var(--chart-2)">
@@ -59,29 +55,13 @@
     </p>
   {/snippet}
   {#snippet middle()}
-    <p
-      class="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground"
-    >
-      {#if vramCurve}<span
-          class="w-2.5 shrink-0 border-t-2 border-dashed border-[var(--chart-3)]"
-          aria-hidden="true"
-        ></span>{/if}
-      <span
-        class="min-w-0 truncate"
-        title={device?.memory_used != null
-          ? `${
-              device.memory_kind === "shared"
-                ? $t("gpu.shared")
-                : $t("gpu.memory")
-            } · ${formatBytes(device.memory_used)}`
-          : $t("gpu.countersVary")}
-        >{#if device?.memory_used != null}{device.memory_kind === "shared"
-            ? $t("gpu.shared")
-            : $t("gpu.memory")} ·
-          <span class="font-medium text-foreground"
-            >{formatBytes(device.memory_used)}</span
-          >{:else}{$t("gpu.countersVary")}{/if}</span
-      >
+    <p class="text-xs leading-4 text-muted-foreground">
+      {#if device?.memory_used != null}{device.memory_kind === "shared"
+          ? $t("gpu.shared")
+          : $t("gpu.memory")} ·
+        <span class="font-medium text-foreground"
+          >{formatBytes(device.memory_used)}</span
+        >{:else}{$t("gpu.countersVary")}{/if}
     </p>
   {/snippet}
   {#snippet band()}<ResourceTrend
@@ -91,6 +71,6 @@
       gpuId={device?.id}
       {isFrozen}
       {unavailable}
-      unsupported={device?.utilization == null && !vramCurve}
+      unsupported={device?.utilization == null}
     />{/snippet}
 </StatCard>

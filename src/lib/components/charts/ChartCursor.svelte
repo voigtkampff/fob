@@ -9,8 +9,6 @@
     pick: (s: any) => number | null | undefined;
     color: string;
     label?: string;
-    /** Reads the value the way this line shows it (bytes instead of %). */
-    format?: (v: number, sample: any) => string;
   };
   let {
     history = [],
@@ -87,9 +85,7 @@
           <span
             >{line.label ? `${line.label} ` : ""}{v === null
               ? $t("chart.noReading")
-              : line.format
-                ? line.format(v, hit.sample)
-                : format(v)}</span
+              : format(v)}</span
           >
         {/each}
       </div>

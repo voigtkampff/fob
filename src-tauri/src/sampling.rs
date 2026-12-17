@@ -72,12 +72,6 @@ pub enum VoltageSource {
     Requested,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct GpuMemorySample {
-    pub used: u64,
-    pub percent: f64,
-}
-
 #[derive(Clone, Debug, Serialize)]
 pub struct Sample {
     pub timestamp: u64,
@@ -87,9 +81,6 @@ pub struct Sample {
     pub received: Option<u64>,
     pub sent: Option<u64>,
     pub gpus: BTreeMap<String, Option<f64>>,
-    /// Dedicated GPU memory: used bytes and the percent of its total; `None`
-    /// for shared memory, unknown kinds and missing readings.
-    pub gpu_memories: BTreeMap<String, Option<GpuMemorySample>>,
     /// Fob: the Temp & fan card's headline readings (°C), picked like the
     /// frontend's sensorSummary (CPU package first, then any CPU sensor).
     pub cpu_temp: Option<f64>,
@@ -212,7 +203,6 @@ impl Sample {
             received: None,
             sent: None,
             gpus: BTreeMap::new(),
-            gpu_memories: BTreeMap::new(),
             cpu_temp: None,
             gpu_temp: None,
             cpu_voltage: None,
@@ -247,22 +237,6 @@ impl Sample {
                 .gpus
                 .iter()
                 .map(|g| (g.id.clone(), g.utilization))
-                .collect(),
-            gpu_memories: frame
-                .gpus
-                .iter()
-                .map(|g| {
-                    let sample = match (g.memory_kind.as_str(), g.memory_used, g.memory_total) {
-                        ("dedicated", Some(used), Some(total)) if total > 0 => {
-                            Some(GpuMemorySample {
-                                used,
-                                percent: (used as f64 / total as f64 * 100.0).clamp(0.0, 100.0),
-                            })
-                        }
-                        _ => None,
-                    };
-                    (g.id.clone(), sample)
-                })
                 .collect(),
             cpu_temp: temps.0,
             gpu_temp: temps.1,
@@ -1006,72 +980,5 @@ mod tests {
         assert_eq!(history[0].gpus["adapter-b"], Some(75.0));
         assert_eq!(history[0].gpus["adapter-c"], None);
         assert!(history[1].gpus.is_empty());
-        assert!(history[1].gpu_memories.is_empty());
-    }
-    #[test]
-    fn gpu_memory_percent_is_only_the_dedicated_reading() {
-        let state = AppState::new();
-        let mut hub = Hub::default();
-        let snapshot = hub.read(&state).unwrap();
-        let device = |id: &str, kind: &str, used: Option<u64>, total: Option<u64>| GpuDevice {
-            id: id.into(),
-            name: id.into(),
-            vendor: "Fixture".into(),
-            utilization: None,
-            memory_used: used,
-            memory_total: total,
-            memory_kind: kind.into(),
-            temperature: None,
-            power_watts: None,
-            core_clock_mhz: None,
-            cores: None,
-            source: "Fixture".into(),
-            fan_percent: None,
-            engines: Vec::new(),
-        };
-        let frame = Frame {
-            captured_at: 10000,
-            sequence: 1,
-            processes: vec![],
-            stats: snapshot.frame.stats.clone(),
-            gpus: vec![
-                device("half", "dedicated", Some(4 << 30), Some(8 << 30)),
-                device("zero", "dedicated", Some(0), Some(8 << 30)),
-                device("over", "dedicated", Some(9 << 30), Some(8 << 30)),
-                device("shared", "shared", Some(1 << 30), Some(8 << 30)),
-                device("unknown", "unknown", Some(1 << 30), Some(8 << 30)),
-                device("no-used", "dedicated", None, Some(8 << 30)),
-                device("no-total", "dedicated", Some(1 << 30), None),
-                device("zero-total", "dedicated", Some(1 << 30), Some(0)),
-            ],
-            extra: Extra::default(),
-        };
-        let sample = Sample::from_frame(&frame, 3000);
-        assert_eq!(
-            sample.gpu_memories["half"],
-            Some(GpuMemorySample {
-                used: 4 << 30,
-                percent: 50.0
-            })
-        );
-        assert_eq!(
-            sample.gpu_memories["zero"],
-            Some(GpuMemorySample {
-                used: 0,
-                percent: 0.0
-            })
-        );
-        // used > total clamps the percent but keeps the real bytes.
-        assert_eq!(
-            sample.gpu_memories["over"],
-            Some(GpuMemorySample {
-                used: 9 << 30,
-                percent: 100.0
-            })
-        );
-        for id in ["shared", "unknown", "no-used", "no-total", "zero-total"] {
-            assert_eq!(sample.gpu_memories[id], None, "{id}");
-        }
-        assert!(Sample::gap(13000, 3000).gpu_memories.is_empty());
     }
 }

@@ -5,12 +5,13 @@ use window_vibrancy::apply_acrylic;
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
 
-/// The main window's system backdrop. Only the Glassy theme lets it show
-/// through the page (app.css); every other theme paints an opaque page over
-/// it, so Acrylic's live blur of whatever is behind the window would be GPU
-/// work nobody sees, done by DWM while the window is active (Acrylic turns
-/// solid when it is not). Those themes get Mica, which samples the wallpaper
-/// once, for the title bar and the moment before the page paints.
+/// The main window's system backdrop. The Aurora series paints an opaque
+/// page over the backdrop, so Acrylic's live blur of whatever is behind the
+/// window would be GPU work nobody sees, done by DWM while the window is
+/// active (Acrylic turns solid when it is not). Every theme gets Mica, which
+/// samples the wallpaper once, for the title bar and the moment before the
+/// page paints. The glass flag on set_main_backdrop stays for compatibility;
+/// the frontend always passes false.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum MainBackdrop {
@@ -225,16 +226,14 @@ fn acrylic_supported(build: Option<u32>) -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn only_the_glassy_page_gets_the_live_blur() {
+    fn the_aurora_page_never_requests_the_live_blur() {
         use super::MainBackdrop;
         assert_eq!(MainBackdrop::for_page(true), MainBackdrop::Acrylic);
         assert_eq!(MainBackdrop::for_page(false), MainBackdrop::Mica);
         let css = include_str!("../../../src/app.css").replace('\r', "");
-        assert!(css.contains("[data-theme=\"glassy\"] body {\n  background: transparent;"));
+        assert!(!css.contains("data-theme=\"glassy\""));
         let theme = include_str!("../../../src/lib/stores/theme.ts");
-        assert!(
-            theme.contains("invoke(\"set_main_backdrop\", { glass: theme.name === \"glassy\" })")
-        );
+        assert!(theme.contains("invoke(\"set_main_backdrop\", { glass: false })"));
     }
     struct Fake {
         mica: bool,

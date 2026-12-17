@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
+@import "./lib/styles/aurora-themes.css";
 @custom-variant dark (&:is(.dark *));
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial,
@@ -35,57 +36,60 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
+/* First-paint values: the Aurora palette and the semantic roles
+   themeTokens(themes.Aurora.colors, { name: "Aurora" }) computes, so the
+   default theme shows with no flash before stores/theme.ts runs. */
 :root {
-  --base: #1e1e2e;
-  --mantle: #181825;
-  --crust: #11111b;
-  --text: #cdd6f4;
-  --subtext0: #a6adc8;
-  --subtext1: #bac2de;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --surface2: #585b70;
-  --overlay0: #6c7086;
-  --overlay1: #7f849c;
-  --blue: #89b4fa;
-  --lavender: #b4befe;
-  --sapphire: #74c7ec;
-  --sky: #89dceb;
-  --red: #f38ba8;
-  --maroon: #eba0ac;
-  --peach: #fab387;
-  --yellow: #f9e2af;
-  --green: #a6e3a1;
-  --teal: #94e2d5;
-  --background: #1e1e2e;
-  --foreground: #cdd6f4;
-  --card: #181825;
-  --card-foreground: #cdd6f4;
-  --popover: #1f202d;
-  --popover-foreground: #cdd6f4;
-  --primary: #94bbfa;
+  --base: #171a2b;
+  --mantle: #242944;
+  --crust: #111320;
+  --text: #f8f9ff;
+  --subtext0: #aab0ca;
+  --subtext1: #cdd1e2;
+  --surface0: #343747;
+  --surface1: #4d505e;
+  --surface2: #6d6f7c;
+  --overlay0: #888a95;
+  --overlay1: #acadb7;
+  --blue: #7cb6ff;
+  --lavender: #bc9aff;
+  --sapphire: #f5a5c7;
+  --sky: #7cb6ff;
+  --red: #ff6779;
+  --maroon: #f591ac;
+  --peach: #ffc796;
+  --yellow: #ffda77;
+  --green: #61efb6;
+  --teal: #63e0cd;
+  --background: #171a2b;
+  --foreground: #f8f9ff;
+  --card: #242944;
+  --card-foreground: #f8f9ff;
+  --popover: #2c314b;
+  --popover-foreground: #f8f9ff;
+  --primary: #9ec9ff;
   --primary-foreground: #11111b;
-  --secondary: #313244;
-  --secondary-foreground: #cdd6f4;
-  --muted: #2a2a3b;
-  --muted-foreground: #abb2cb;
-  --accent: #383c53;
-  --accent-foreground: #cdd6f4;
-  --destructive: #f9c7d5;
+  --secondary: #383b4b;
+  --secondary-foreground: #f8f9ff;
+  --muted: #323649;
+  --muted-foreground: #babfd4;
+  --accent: #3d4559;
+  --accent-foreground: #f8f9ff;
+  --destructive: #ffdbdf;
   --destructive-foreground: #11111b;
-  --border: #505160;
-  --input: #6a6c7b;
-  --ring: #bdd5fc;
-  --chart-1: #89b4fa;
-  --chart-2: #a6e3a1;
-  --chart-3: #fab387;
-  --chart-4: #b4befe;
-  --chart-5: #94e2d5;
-  --status-running: #a6e3a1;
-  --status-stopped: #f38ba8;
-  --status-idle: #a6adc8;
-  --scrollbar-thumb: #878998;
-  --scrollbar-thumb-hover: #a6a8b3;
+  --border: #575966;
+  --input: #7a7c86;
+  --ring: #c7e0ff;
+  --chart-1: #7cb6ff;
+  --chart-2: #61efb6;
+  --chart-3: #ffc796;
+  --chart-4: #bc9aff;
+  --chart-5: #63e0cd;
+  --status-running: #61efb6;
+  --status-stopped: #ff6779;
+  --status-idle: #aab0ca;
+  --scrollbar-thumb: #90929b;
+  --scrollbar-thumb-hover: #b2b3ba;
   --radius: 0.625rem;
 }
 @layer base {
@@ -326,24 +330,6 @@ html[data-reordering],
 html[data-reordering] * {
   cursor: grabbing !important;
   user-select: none;
-}
-[data-theme="glassy"] body {
-  background: transparent;
-}
-[data-theme="glassy"] .app-container {
-  background: color-mix(in srgb, var(--background) 85%, transparent);
-}
-[data-theme="glassy"] .resource-grid > [data-slot="card"],
-[data-theme="glassy"] .toolbar,
-[data-theme="glassy"] .view-controls,
-[data-theme="glassy"] [data-slot="table-cell"],
-[data-theme="glassy"] .title-bar {
-  background: color-mix(in srgb, var(--card) 78%, transparent);
-  backdrop-filter: blur(12px);
-}
-[data-theme="glassy"] [data-slot="table-head"],
-[data-theme="glassy"] .actions-cell {
-  background: color-mix(in srgb, var(--card) 95%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -12,6 +12,7 @@ function applyTheme(theme: Theme) {
   root.dataset.theme = theme.name;
   const dark = themeIsDark(theme.colors);
   root.classList.toggle("dark", dark);
+  root.classList.toggle("light", !dark);
   root.style.colorScheme = dark ? "dark" : "light";
   // Every window, the mini window included: its Acrylic tint follows the
   // window's dark/light mode, and mini-ink.js assumes it matches the theme.
@@ -19,12 +20,10 @@ function applyTheme(theme: Theme) {
     void getCurrentWindow()
       .setTheme(dark ? "dark" : "light")
       .catch(() => {});
-  // Only Glassy shows the main window's backdrop; the others get one that
-  // costs no live blur (ui/window.rs).
+  // The Aurora series never shows a live backdrop: the command stays for
+  // compatibility, but every theme paints an opaque page over it (Mica).
   if (isTauri() && getCurrentWindow().label === "main")
-    void invoke("set_main_backdrop", { glass: theme.name === "glassy" }).catch(
-      () => {},
-    );
+    void invoke("set_main_backdrop", { glass: false }).catch(() => {});
   for (const [name, value] of Object.entries({
     ...theme.colors,
     ...themeTokens(theme.colors, { name: theme.name }),
@@ -32,11 +31,12 @@ function applyTheme(theme: Theme) {
     root.style.setProperty(`--${name}`, value);
 }
 function storedTheme() {
-  if (typeof localStorage === "undefined") return themes.catppuccin;
+  if (typeof localStorage === "undefined") return themes.Aurora;
   try {
-    return themes[localStorage.getItem("theme") || ""] || themes.catppuccin;
+    // Saved names from removed themes fall through to the default.
+    return themes[localStorage.getItem("theme") || ""] || themes.Aurora;
   } catch {
-    return themes.catppuccin;
+    return themes.Aurora;
   }
 }
 function createThemeStore() {

@@ -35,38 +35,10 @@ export const STATUS_OPTIONS = [
 export const THEME_GROUPS = [
   {
     label: "Dark",
-    themes: [
-      "catppuccin",
-      "dracula",
-      "monokaiPro",
-      "tokyoNight",
-      "solarizedDark",
-      "ayuDark",
-      "ayuMirage",
-    ],
+    themes: ["Aurora", "Lagoon", "Ember", "TauCeti"],
   },
   {
     label: "Light",
-    themes: ["githubLight", "solarizedLight", "oneLight", "ayuLight"],
-  },
-  {
-    label: "Warm",
-    themes: ["gruvbox"],
-  },
-  {
-    label: "Cool",
-    themes: ["nord", "oneDark"],
-  },
-  {
-    label: "Fun",
-    themes: ["bubblegum", "rosePine", "cottonCandy", "synthwave", "candyfloss"],
-  },
-  {
-    label: "Retro",
-    themes: ["terminal", "amber", "ibmPC"],
-  },
-  {
-    label: "Accessibility",
-    themes: ["highContrast"],
+    themes: ["Frost", "Sand"],
   },
 ];

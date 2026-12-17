@@ -1,0 +1,96 @@
+/* Aurora series: per-theme semantic series colours (--fob-*) consumed by
+   utils/chart-style.js, plus the shared Aurora motion and typography tokens.
+   The palette tokens themselves are written onto :root by stores/theme.ts
+   from definitions/themes.ts; these blocks only carry what CSS needs before
+   that runs and what the series colours read. */
+
+:root {
+  --ease-aurora: cubic-bezier(0.2, 0.78, 0.23, 1);
+  --ease-aurora-exit: cubic-bezier(0.42, 0, 0.85, 0.56);
+  --motion-window: 230ms;
+  --motion-tab: 180ms;
+  --motion-drawer: 235ms;
+  --motion-drawer-exit: 145ms;
+  --motion-drawer-switch: 170ms;
+  --motion-mini: 225ms;
+  --motion-overlay: 190ms;
+  --motion-stagger: 44ms;
+  --motion-theme-menu: 155ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-window: 0ms;
+    --motion-tab: 0ms;
+    --motion-drawer: 0ms;
+    --motion-drawer-exit: 0ms;
+    --motion-drawer-switch: 0ms;
+    --motion-mini: 0ms;
+    --motion-overlay: 0ms;
+    --motion-stagger: 0ms;
+    --motion-theme-menu: 0ms;
+  }
+}
+
+:root[data-theme="Aurora"] {
+  --fob-cpu: #7cb6ff;
+  --fob-gpu: #bc9aff;
+  --fob-memory: #63e0cd;
+  --fob-io: #f5a5c7;
+  --fob-temperature: #ffc796;
+  --fob-neutral: #a5aece;
+  --fob-ok: #61efb6;
+  --fob-selected: #7cb6ff;
+}
+:root[data-theme="Lagoon"] {
+  --fob-cpu: #5fe1c3;
+  --fob-gpu: #73bcff;
+  --fob-memory: #c3e284;
+  --fob-io: #d2a4f5;
+  --fob-temperature: #f6c079;
+  --fob-neutral: #91b1bb;
+  --fob-ok: #86efae;
+  --fob-selected: #5fe1c3;
+}
+:root[data-theme="Ember"] {
+  --fob-cpu: #ffac76;
+  --fob-gpu: #fb86a0;
+  --fob-memory: #7bd9ca;
+  --fob-io: #b9a5ff;
+  --fob-temperature: #ffd27b;
+  --fob-neutral: #d7ab98;
+  --fob-ok: #88deb0;
+  --fob-selected: #ffac76;
+}
+:root[data-theme="Frost"] {
+  --fob-cpu: #2062cd;
+  --fob-gpu: #7750c9;
+  --fob-memory: #008071;
+  --fob-io: #b44480;
+  --fob-temperature: #ab5814;
+  --fob-neutral: #637391;
+  --fob-ok: #078356;
+  --fob-selected: #2062cd;
+}
+:root[data-theme="Sand"] {
+  --fob-cpu: #a44921;
+  --fob-gpu: #356e76;
+  --fob-memory: #65792d;
+  --fob-io: #996083;
+  --fob-temperature: #b87913;
+  --fob-neutral: #837069;
+  --fob-ok: #337354;
+  --fob-selected: #a44921;
+}
+:root[data-theme="TauCeti"] {
+  --fob-cpu: #4894ff;
+  --fob-gpu: #ff427c;
+  --fob-memory: #c9e018;
+  --fob-io: #27e9e3;
+  --fob-temperature: #ff8046;
+  --fob-neutral: #9eaaca;
+  --fob-ok: #c9e018;
+  --fob-selected: #c9e018;
+  /* TauCeti reads squarer than the rest of the series. */
+  --radius: 0.25rem;
+}

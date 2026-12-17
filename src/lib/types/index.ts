@@ -86,11 +86,6 @@ export interface SystemStats {
   disk_write_bytes?: number | null;
 }
 
-export interface GpuMemorySample {
-  used: number;
-  percent: number;
-}
-
 export interface ResourceSample {
   timestamp: number;
   interval: number;
@@ -99,10 +94,7 @@ export interface ResourceSample {
   received: number | null;
   sent: number | null;
   gpus: Record<string, number | null>;
-  gpu_memories?: Record<string, GpuMemorySample | null>;
   gpu?: number | null;
-  gpu_memory?: number | null;
-  gpu_memory_used?: number | null;
   cpu_temp?: number | null;
   gpu_temp?: number | null;
   disk_read?: number | null;
