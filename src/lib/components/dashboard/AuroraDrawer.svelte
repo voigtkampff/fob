@@ -195,7 +195,7 @@
       class="drawer"
       class:entering
       class:leaving={phase === "leaving"}
-      style={`--accent:${accent}`}
+      style={`--detail-accent:${accent}`}
       role="dialog"
       aria-label={title}
     >
@@ -301,7 +301,7 @@
       145deg,
       color-mix(
         in srgb,
-        var(--accent) 7%,
+        var(--detail-accent) 7%,
         color-mix(in srgb, var(--card) 84%, transparent)
       ),
       color-mix(in srgb, var(--background) 90%, transparent)
@@ -338,7 +338,7 @@
     border-bottom: 1px solid var(--border);
   }
   :global(svg.dicon) {
-    color: var(--accent);
+    color: var(--detail-accent);
     flex: none;
   }
   .dtitle {
@@ -420,8 +420,8 @@
     border-radius: var(--radius-sm, 6px);
   }
   .dbtn.chip.active {
-    background: color-mix(in srgb, var(--accent) 13%, transparent);
-    color: var(--accent);
+    background: color-mix(in srgb, var(--detail-accent) 13%, transparent);
+    color: var(--detail-accent);
   }
   /* Live/paused capsule on the right; click toggles the pause. */
   .dpill {
@@ -454,7 +454,7 @@
   }
   :global([data-theme="TauCeti"]) .dtop {
     background: #0a0c10;
-    box-shadow: inset 3px 0 var(--accent);
+    box-shadow: inset 3px 0 var(--detail-accent);
   }
   :global([data-theme="TauCeti"]) .dbtn {
     border-radius: 4px;

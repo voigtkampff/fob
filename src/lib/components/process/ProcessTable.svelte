@@ -145,6 +145,13 @@
     aria-label={$t("proc.tableAria")}
     tabindex="0"
     bind:clientWidth={regionWidth}
+    onscroll={(event) => {
+      /* Once columns scroll under the sticky right column, the heading and
+         sticky cells turn opaque (see app.css [data-hscroll]). */
+      const el = event.currentTarget;
+      if (el.scrollLeft > 0) el.dataset.hscroll = "";
+      else delete el.dataset.hscroll;
+    }}
     onkeydown={(event) => {
       if (
         event.target === event.currentTarget &&

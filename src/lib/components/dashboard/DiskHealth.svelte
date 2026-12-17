@@ -355,7 +355,7 @@
     margin-top: 16px;
     font-size: 13px;
     font-weight: 470;
-    color: var(--accent, var(--fob-io));
+    color: var(--detail-accent, var(--fob-io));
   }
   .warnings {
     display: flex;

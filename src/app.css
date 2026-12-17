@@ -268,6 +268,10 @@ html.light .process-table-region [data-slot="table-head"] {
 .process-table-region [data-slot="table-head"]:first-child {
   border-radius: var(--surface-radius, 9px) 0 0 var(--surface-radius, 9px);
 }
+.process-table-region [data-slot="table-body"] [data-slot="table-row"] {
+  /* 52px design rows; scoped styles on <Table.Row> never reach the <tr>. */
+  height: 52px;
+}
 .process-table-region [data-slot="table-cell"] {
   padding-block: 0;
   vertical-align: middle;
@@ -278,12 +282,11 @@ html.light .process-table-region [data-slot="table-head"] {
   [data-slot="table-row"]:not(:first-child) {
   border-top: 1px solid var(--border);
 }
-/* Sticky columns carry a near-opaque tint of the window base colour so
-   horizontally scrolled columns never bleed through, without the old solid
-   --card block that clashed with the glass. */
+/* Sticky columns are fully opaque base colour so horizontally scrolled
+   text never bleeds through behind the icons. */
 .process-table-region .actions-cell,
 .process-table-region .tree-name {
-  background: color-mix(in srgb, var(--background) 96%, transparent);
+  background: var(--background);
 }
 .process-table-region .actions-cell {
   position: sticky;
@@ -294,26 +297,27 @@ html.light .process-table-region [data-slot="table-head"] {
 .process-table-region [data-slot="table-head"].actions-heading {
   right: 0;
   z-index: 5;
-  background: color-mix(in srgb, var(--background) 96%, transparent);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
   box-shadow: inset 1px 0 var(--border);
   border-radius: 0 var(--surface-radius, 9px) var(--surface-radius, 9px) 0;
 }
+html.light .process-table-region [data-slot="table-head"].actions-heading {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+/* The right-sticky heading matches the light header tint while the table
+   fits; once columns scroll under it, it turns opaque like the row cells so
+   no text ghosts behind the label (all themes, Frost included). */
+.process-table-region[data-hscroll] [data-slot="table-head"].actions-heading {
+  background: var(--background);
+}
 .process-table-region [data-slot="table-row"]:hover .actions-cell,
 .process-table-region [data-slot="table-row"]:hover .tree-name {
-  background: color-mix(
-    in srgb,
-    var(--foreground) 5%,
-    color-mix(in srgb, var(--background) 96%, transparent)
-  );
+  background: color-mix(in srgb, var(--foreground) 5%, var(--background));
 }
 .process-table-region [data-slot="table-row"][data-pinned="true"],
 .process-table-region [data-slot="table-row"][data-pinned="true"] .actions-cell,
 .process-table-region [data-slot="table-row"][data-pinned="true"] .tree-name {
-  background: color-mix(
-    in srgb,
-    var(--primary) 6%,
-    color-mix(in srgb, var(--background) 96%, transparent)
-  );
+  background: color-mix(in srgb, var(--primary) 6%, var(--background));
 }
 .process-table-region .tree-name {
   position: sticky;

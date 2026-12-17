@@ -58,6 +58,20 @@
   import { locale, t } from "$lib/i18n";
   import { engineLabel, engineTitle } from "$lib/utils/gpu-engines.js";
 
+  /** Per-kind foreground accent. The global --accent is shadcn's hover
+   * background, so detail text reads a dedicated variable instead; the mini
+   * window has no AuroraDrawer to override it. */
+  const ACCENT: Record<string, string> = {
+    cpu: "var(--fob-cpu)",
+    gpu: "var(--fob-gpu)",
+    memory: "var(--fob-memory)",
+    storage: "var(--fob-io)",
+    network: "var(--fob-cpu)",
+    temp: "var(--fob-temperature)",
+    system: "var(--fob-neutral, var(--fob-cpu))",
+    process: "var(--fob-cpu)",
+  };
+
   type Row = {
     pid: number;
     name: string;
@@ -275,6 +289,7 @@
   class="detail"
   class:compact
   class:embedded
+  style={`--detail-accent:${ACCENT[kind] ?? "var(--fob-cpu)"}`}
   aria-label={$t("detail.aria", { title })}
 >
   {#if !embedded}
@@ -763,7 +778,7 @@
         max={storMax}
         format={rate}
         lines={[
-          { pick: (s) => s.disk_read, color: SERIES_COLOR.io },
+          { pick: (s) => s.disk_read, color: SERIES_COLOR.disk_read },
           { pick: (s) => s.disk_write, color: SERIES_COLOR.sent },
         ]}
       >
@@ -782,7 +797,7 @@
       </ChartCursor>
       <div class="legend">
         <span
-          ><i class="dot" style="background:{SERIES_COLOR.io}"></i>{$t(
+          ><i class="dot" style="background:{SERIES_COLOR.disk_read}"></i>{$t(
             "detail.readNow",
             {
               v: rate(systemStats.disk_read_bytes),
@@ -1231,7 +1246,7 @@
     border-left: 1px solid var(--border);
   }
   .reading:first-child .bigv {
-    color: var(--accent, var(--fob-cpu));
+    color: var(--detail-accent, var(--fob-cpu));
   }
   .rlabel {
     font-size: 12.5px;
@@ -1295,7 +1310,7 @@
     gap: 5px;
     font-size: 13px;
     font-weight: 470;
-    color: var(--accent, var(--fob-cpu));
+    color: var(--detail-accent, var(--fob-cpu));
     letter-spacing: -0.01em;
   }
   .check {

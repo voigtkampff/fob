@@ -96,7 +96,7 @@
     gap: 4px;
     font-size: 13px;
     font-weight: 470;
-    color: var(--accent, var(--fob-cpu));
+    color: var(--detail-accent, var(--fob-cpu));
   }
   .prow {
     display: flex;

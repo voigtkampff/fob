@@ -285,7 +285,7 @@
     border-left: 1px solid var(--border);
   }
   .reading:first-child .bigv {
-    color: var(--accent, var(--fob-cpu));
+    color: var(--detail-accent, var(--fob-cpu));
   }
   .rlabel {
     font-size: 12.5px;
@@ -367,7 +367,7 @@
     align-items: center;
     gap: 4px;
     font-size: 13px;
-    color: var(--accent, var(--fob-cpu));
+    color: var(--detail-accent, var(--fob-cpu));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -187,11 +187,9 @@
 >
 
 <style>
-  /* 52 px design rows; the metric cells keep fixed track + number widths so
-     long and short values stay in the same column rhythm. */
-  .proc-row {
-    height: 52px;
-  }
+  /* Row height lives in app.css (the <tr> is a child component's element).
+     The metric cells keep fixed track + number widths so long and short
+     values stay in the same column rhythm. */
   .cell-metric {
     display: inline-flex;
     align-items: center;

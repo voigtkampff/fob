@@ -152,7 +152,9 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    color: var(--accent, var(--fob-cpu));
+    /* --accent is shadcn's hover background; links read --primary so all
+       six themes stay high-contrast. */
+    color: var(--primary);
     text-decoration: none;
     font-weight: 520;
     min-width: 0;
@@ -161,6 +163,7 @@
     white-space: nowrap;
   }
   .row a:hover {
+    color: color-mix(in srgb, var(--primary) 70%, var(--foreground));
     text-decoration: underline;
   }
   :global(.ext) {

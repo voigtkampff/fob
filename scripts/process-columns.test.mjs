@@ -97,7 +97,7 @@ test("every column has its own content width", () => {
   }
   // Short values are not stretched to the widest column's width.
   assert.ok(columnWidth("pid") < columnWidth("memory_usage"));
-  assert.ok(columnWidth("cpu_usage") < columnWidth("user"));
+  assert.ok(columnWidth("user") < columnWidth("memory_usage"));
 });
 
 const zhT = (key, vars = {}) =>
@@ -129,8 +129,8 @@ test("the default columns fit a 1920 px screen at 125% before scrolling", () => 
     .filter((c) => c.visible)
     .reduce((sum, c) => sum + columnWidth(c.id), actionsWidth);
   assert.equal(tableWidth(visible), own);
-  assert.equal(tableWidth(visible), 1326);
-  assert.equal(tableWidth(visible, true), 1442);
+  assert.equal(tableWidth(visible), 1233);
+  assert.equal(tableWidth(visible, true), 1385);
   // 1920 px at 125% scaling is 1536 CSS px.
   assert.ok(tableWidth(visible, true) <= 1536);
 });
