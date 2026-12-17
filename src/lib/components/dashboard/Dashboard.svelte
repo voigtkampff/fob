@@ -26,8 +26,11 @@
     sensorSummary,
     formatSensor,
     fanText,
+    fanGroups,
     setupState,
   } from "$lib/utils/dashboard.js";
+  import ProcessIcon from "$lib/components/process/ProcessIcon.svelte";
+  import SensorSetup from "./SensorSetup.svelte";
   import { MINI, fixedRows } from "$lib/utils/mini-layout.js";
   import { onMount } from "svelte";
   import { cpuGroups, groupPercent } from "$lib/utils/cpu-groups.js";
@@ -49,6 +52,10 @@
     Gauge,
     Thermometer,
     Activity,
+    Fan,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpRight,
   } from "@lucide/svelte";
 
   export let systemStats: SystemStats;
@@ -57,7 +64,11 @@
   export let processes: (Pick<
     Process,
     "pid" | "name" | "cpu_usage" | "memory_usage"
-  > & { command?: string; gpu_usage?: number | null })[] = [];
+  > & {
+    command?: string;
+    gpu_usage?: number | null;
+    start_time?: number;
+  })[] = [];
   export let compact = false;
   export let extra: FrameExtra | null = null;
   export let topCpu: typeof processes | null = null;
@@ -68,12 +79,39 @@
   export let onSpace: (() => void) | null = null;
   export let order: string[] = DASHBOARD_CARDS;
   export let onReorder: ((order: string[]) => void) | null = null;
+  /** Aurora overview: resource cards hand their kind to the page drawer. */
+  export let onOpen: ((kind: DetailKind) => void) | null = null;
+  export let onOpenProcess:
+    | ((process: { pid: number; name?: string }) => void)
+    | null = null;
+  export let onViewAll: (() => void) | null = null;
   let move: { id: string; target: string; after: boolean } | null = null;
   $: shown = previewOrder(order, move);
+  /** Trend window pills: the backend only keeps 2 minutes, so only 1/2 min. */
+  let windowMs = 120_000;
 
   function open(kind: DetailKind) {
     if (expandable) detail = kind;
+    else onOpen?.(kind);
   }
+  function trendLast(pick: (s: ResourceSample) => number | null | undefined) {
+    if (!history.length) return null;
+    const right = history[history.length - 1].timestamp;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const s = history[i];
+      if (s.timestamp < right - windowMs) break;
+      const v = pick(s);
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+    }
+    return null;
+  }
+  $: trendDots = [
+    { color: SERIES_COLOR.cpu, value: trendLast((s) => s.cpu) },
+    { color: SERIES_COLOR.gpu, value: trendLast(pickGpu) },
+    { color: SERIES_COLOR.memory, value: trendLast((s) => s.memory) },
+  ];
+  $: gpuDev = gpus.find((g) => g.name === gpu.name) ?? null;
+  $: fanRows = fanGroups(sensors).slice(0, 3);
   function openKey(event: KeyboardEvent, kind: DetailKind) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -167,401 +205,699 @@
   }
 </script>
 
-<div class="dash" class:compact>
-  {#if detail}
-    <CardDetail
-      kind={detail}
-      {systemStats}
-      {gpus}
-      {history}
-      {sensors}
-      throttle={extra?.sensors.throttle ?? null}
-      sources={extra?.sensors.sources ?? []}
-      commit={extra?.commit ?? null}
-      netApps={extra?.net_apps ?? null}
-      {lists}
-      {compact}
-      onBack={() => (detail = null)}
-      {onSpace}
-    />
-  {:else}
-    <header class="dash-header">
-      <div class="title" class:hidden={compact}>
-        <Activity class="size-5 text-[var(--green)]" />{$t("dash.system")}
-      </div>
-      <div class="chips">
-        <div class="chip-row">
-          {#if identity.cpu_model}<span
-              class="chip shrink"
-              title={identity.cpu_model}>{identity.cpu_model}</span
-            >{/if}
-          {#if ram}<span class="chip">{ram}</span>{/if}
+{#if compact}
+  <div class="dash" class:compact>
+    {#if detail}
+      <CardDetail
+        kind={detail}
+        {systemStats}
+        {gpus}
+        {history}
+        {sensors}
+        throttle={extra?.sensors.throttle ?? null}
+        sources={extra?.sensors.sources ?? []}
+        commit={extra?.commit ?? null}
+        netApps={extra?.net_apps ?? null}
+        {lists}
+        {compact}
+        onBack={() => (detail = null)}
+        {onSpace}
+      />
+    {:else}
+      <header class="dash-header">
+        <div class="title" class:hidden={compact}>
+          <Activity class="size-5 text-[var(--green)]" />{$t("dash.system")}
         </div>
-        <div class="chip-row">
-          {#if identity.os_version}<span
-              class="chip shrink"
-              title={identity.os_version}>{identity.os_version}</span
-            >{/if}
-          <span class="chip" title={upTitle}>{upText}</span>
+        <div class="chips">
+          <div class="chip-row">
+            {#if identity.cpu_model}<span
+                class="chip shrink"
+                title={identity.cpu_model}>{identity.cpu_model}</span
+              >{/if}
+            {#if ram}<span class="chip">{ram}</span>{/if}
+          </div>
+          <div class="chip-row">
+            {#if identity.os_version}<span
+                class="chip shrink"
+                title={identity.os_version}>{identity.os_version}</span
+              >{/if}
+            <span class="chip" title={upTitle}>{upText}</span>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <section
-      class="grid"
-      class:movable={!!onReorder}
-      aria-label={$t("dash.cards")}
-      use:dragReorder={{
-        ids: shown.map((id) => (onReorder ? id : null)),
-        handle: ".card-head",
-        vertical: true,
-        onMove: (id, target, after) =>
-          onReorder?.(moveNextTo(order, id, target, after)),
-        onPreview: (next) => (move = next),
-      }}
-    >
-      {#each shown as id (id)}
-        {#if id === "cpu"}
-          <div
-            class="card"
-            class:clickable={expandable}
-            role="button"
-            tabindex={expandable ? 0 : -1}
-            onclick={() => open("cpu")}
-            onkeydown={(e) => openKey(e, "cpu")}
-          >
-            <div class="card-head">
-              <span class="label"
-                >{#if onReorder}<span class="drag-grip" aria-hidden="true"
-                  ></span>{/if}<Cpu class="size-3.5" />CPU</span
-              >
-              <span class="chip">{$t("dash.threads", { n: cores.length })}</span
-              >
-            </div>
-            <div class="big">{formatPercent(cpu, $t)}<small>%</small></div>
-            {#if coreGroups}
-              <div class="bars" aria-label={$t("dash.perCore")}>
-                {#each coreGroups as g (g.kind)}
-                  <div class="bar-group" style={`flex:${g.threads.length}`}>
-                    {#each g.threads as i (i)}
-                      <span
-                        class="bar"
-                        style={`height:${Math.max(6, Math.min(100, cores[i]))}%`}
-                        title={`${$t(g.label)} · ${$t("cpu.threadTip", { i, v: cores[i].toFixed(0) })}`}
-                      ></span>
-                    {/each}
-                  </div>
-                {/each}
-              </div>
-              <div class="foot">
-                {#each coreGroups as g, k (g.kind)}{k ? " · " : ""}{$t(g.label)}
-                  <span class="tabular-nums" class:muted={g.usage == null}
-                    >{groupPercent(g.usage)}{g.usage == null ? "" : "%"}</span
-                  >{/each}
-              </div>
-            {:else}
-              <div class="bars" aria-label={$t("dash.perCore")}>
-                {#each cores as core}
-                  <span
-                    class="bar"
-                    style={`height:${Math.max(6, Math.min(100, core))}%`}
-                    title={`${core.toFixed(0)}%`}
-                  ></span>
-                {/each}
-              </div>
-              <div class="foot">
-                {level(cpu)} · {$t("dash.cores", {
-                  n: identity.physical_cores ?? "?",
-                })}
-              </div>
-            {/if}
-          </div>
-        {:else if id === "gpu"}
-          <div
-            class="card"
-            class:clickable={expandable}
-            role="button"
-            tabindex={expandable ? 0 : -1}
-            onclick={() => open("gpu")}
-            onkeydown={(e) => openKey(e, "gpu")}
-          >
-            <div class="card-head">
-              <span class="label"
-                >{#if onReorder}<span class="drag-grip" aria-hidden="true"
-                  ></span>{/if}<Gauge class="size-3.5" />GPU</span
-              >
-              {#if gpu.name}<span class="chip ellipsis" title={gpu.name}
-                  >{gpu.name}</span
-                >{/if}
-            </div>
-            <div class="big">
-              {formatPercent(gpu.percent, $t)}{#if gpu.percent != null}<small
-                  >%</small
-                >{/if}
-            </div>
-            <ChartCursor
-              {history}
-              max={100}
-              format={pct1}
-              lines={[{ pick: pickGpu, color: SERIES_COLOR.gpu }]}
+      <section
+        class="grid"
+        class:movable={!!onReorder}
+        aria-label={$t("dash.cards")}
+        use:dragReorder={{
+          ids: shown.map((id) => (onReorder ? id : null)),
+          handle: ".card-head",
+          vertical: true,
+          onMove: (id, target, after) =>
+            onReorder?.(moveNextTo(order, id, target, after)),
+          onPreview: (next) => (move = next),
+        }}
+      >
+        {#each shown as id (id)}
+          {#if id === "cpu"}
+            <div
+              class="card"
+              class:clickable={expandable}
+              role="button"
+              tabindex={expandable ? 0 : -1}
+              onclick={() => open("cpu")}
+              onkeydown={(e) => openKey(e, "cpu")}
             >
-              <Spark
-                class="spark"
-                {history}
-                width={W}
-                height={H}
-                max={100}
-                lines={[{ key: "gpu", pick: pickGpu }]}
-              />
-            </ChartCursor>
-            <div class="foot">
-              {gpu.percent == null
-                ? gpus.length
-                  ? $t("dash.gpuNoCounter")
-                  : $t("dash.noGpu")
-                : level(gpu.percent)}
-            </div>
-          </div>
-        {:else if id === "memory"}
-          <div
-            class="card"
-            class:clickable={expandable}
-            role="button"
-            tabindex={expandable ? 0 : -1}
-            onclick={() => open("memory")}
-            onkeydown={(e) => openKey(e, "memory")}
-          >
-            <div class="card-head">
-              <span class="label"
-                >{#if onReorder}<span class="drag-grip" aria-hidden="true"
-                  ></span>{/if}<MemoryStick class="size-3.5" />{$t(
-                  "dash.memory",
-                )}</span
-              >
-              <span class="chip"
-                >{memPct != null && memPct >= 85
-                  ? $t("dash.memHigh")
-                  : $t("dash.memNormal")}</span
-              >
-            </div>
-            <div class="big">{formatPercent(memPct, $t)}<small>%</small></div>
-            <ChartCursor
-              {history}
-              max={100}
-              format={pct1}
-              lines={[{ pick: (s) => s.memory, color: SERIES_COLOR.memory }]}
-            >
-              <Spark
-                class="spark"
-                {history}
-                width={W}
-                height={H}
-                max={100}
-                lines={[{ key: "memory", pick: (s) => s.memory }]}
-              />
-            </ChartCursor>
-            <div class="foot">
-              {formatGB(systemStats.memory_used, 2)} / {formatGB(
-                systemStats.memory_total,
-                0,
-              )}
-            </div>
-          </div>
-        {:else if id === "disk"}
-          <div
-            class="card"
-            class:clickable={expandable}
-            role="button"
-            tabindex={expandable ? 0 : -1}
-            onclick={() => open("disk")}
-            onkeydown={(e) => openKey(e, "disk")}
-          >
-            <div class="card-head">
-              <span class="label"
-                >{#if onReorder}<span class="drag-grip" aria-hidden="true"
-                  ></span>{/if}<HardDrive class="size-3.5" />{$t(
-                  "dash.freeSpace",
-                )}</span
-              >
-              {#if volume}<span class="chip"
-                  >{compact ? "" : `${volume.mount} · `}{formatGB(
-                    volume.total,
-                    0,
-                  )}</span
-                >{/if}
-            </div>
-            {#if volume}
-              <div class="big">
-                {(volume.available / 1024 ** 3).toFixed(0)}<small>GB</small>
-              </div>
-              <div class="track">
-                <span class="fill" style={`width:${usedPct ?? 0}%`}></span>
-              </div>
-              <div class="foot">
-                {$t("dash.used", {
-                  v: formatGB(volume.total - volume.available, 0),
-                })} · {formatPercent(usedPct, $t)}%
-              </div>
-            {:else}
-              <div class="big">{$t("common.na")}</div>
-              <div class="foot">{$t("dash.noVolumes")}</div>
-            {/if}
-          </div>
-        {:else if id === "network"}
-          <div
-            class="card"
-            class:clickable={expandable}
-            role="button"
-            tabindex={expandable ? 0 : -1}
-            onclick={() => open("network")}
-            onkeydown={(e) => openKey(e, "network")}
-          >
-            <div class="card-head">
-              <span class="label"
-                >{#if onReorder}<span class="drag-grip" aria-hidden="true"
-                  ></span>{/if}<Globe class="size-3.5" />{$t(
-                  "dash.network",
-                )}</span
-              >
-              <span class="legend"
-                ><i class="dot blue"></i>{compact ? "↓" : $t("dash.down")}
-                <i class="dot green"></i>{compact ? "↑" : $t("dash.up")}</span
-              >
-            </div>
-            <div class="big">{down.value}<small>{down.unit}</small></div>
-            <ChartCursor
-              {history}
-              max={netMax}
-              format={rateText}
-              lines={[
-                {
-                  pick: (s) => s.received,
-                  color: SERIES_COLOR.received,
-                  label: "↓",
-                },
-                { pick: (s) => s.sent, color: SERIES_COLOR.sent, label: "↑" },
-              ]}
-            >
-              <Spark
-                class="spark"
-                {history}
-                width={W}
-                height={H}
-                max={netMax}
-                lines={[
-                  { key: "sent", pick: (s) => s.sent },
-                  { key: "received", pick: (s) => s.received },
-                ]}
-              />
-            </ChartCursor>
-            <div class="foot">↑ {up.value} {up.unit}</div>
-          </div>
-        {:else if id === "temp"}
-          <div
-            class="card"
-            class:clickable={expandable}
-            role="button"
-            tabindex={expandable ? 0 : -1}
-            onclick={() => open("temp")}
-            onkeydown={(e) => openKey(e, "temp")}
-          >
-            <div class="card-head">
-              <span class="label"
-                >{#if onReorder}<span class="drag-grip" aria-hidden="true"
-                  ></span>{/if}<Thermometer class="size-3.5" />{$t(
-                  "dash.temp",
-                )}</span
-              >
-              <span class="chip"
-                >{summary.count ? summary.count : $t("common.na")}</span
-              >
-            </div>
-            {#if summary.cpuTemp || summary.gpuTemp}
-              <div class="big">
-                {(summary.cpuTemp ?? summary.gpuTemp)?.value.toFixed(0)}<small
-                  >°C {summary.cpuTemp ? "CPU" : "GPU"}</small
+              <div class="card-head">
+                <span class="label"
+                  >{#if onReorder}<span class="drag-grip" aria-hidden="true"
+                    ></span>{/if}<Cpu class="size-3.5" />CPU</span
                 >
+                <span class="chip"
+                  >{$t("dash.threads", { n: cores.length })}</span
+                >
+              </div>
+              <div class="big">{formatPercent(cpu, $t)}<small>%</small></div>
+              {#if coreGroups}
+                <div class="bars" aria-label={$t("dash.perCore")}>
+                  {#each coreGroups as g (g.kind)}
+                    <div class="bar-group" style={`flex:${g.threads.length}`}>
+                      {#each g.threads as i (i)}
+                        <span
+                          class="bar"
+                          style={`height:${Math.max(6, Math.min(100, cores[i]))}%`}
+                          title={`${$t(g.label)} · ${$t("cpu.threadTip", { i, v: cores[i].toFixed(0) })}`}
+                        ></span>
+                      {/each}
+                    </div>
+                  {/each}
+                </div>
+                <div class="foot">
+                  {#each coreGroups as g, k (g.kind)}{k ? " · " : ""}{$t(
+                      g.label,
+                    )}
+                    <span class="tabular-nums" class:muted={g.usage == null}
+                      >{groupPercent(g.usage)}{g.usage == null ? "" : "%"}</span
+                    >{/each}
+                </div>
+              {:else}
+                <div class="bars" aria-label={$t("dash.perCore")}>
+                  {#each cores as core}
+                    <span
+                      class="bar"
+                      style={`height:${Math.max(6, Math.min(100, core))}%`}
+                      title={`${core.toFixed(0)}%`}
+                    ></span>
+                  {/each}
+                </div>
+                <div class="foot">
+                  {level(cpu)} · {$t("dash.cores", {
+                    n: identity.physical_cores ?? "?",
+                  })}
+                </div>
+              {/if}
+            </div>
+          {:else if id === "gpu"}
+            <div
+              class="card"
+              class:clickable={expandable}
+              role="button"
+              tabindex={expandable ? 0 : -1}
+              onclick={() => open("gpu")}
+              onkeydown={(e) => openKey(e, "gpu")}
+            >
+              <div class="card-head">
+                <span class="label"
+                  >{#if onReorder}<span class="drag-grip" aria-hidden="true"
+                    ></span>{/if}<Gauge class="size-3.5" />GPU</span
+                >
+                {#if gpu.name}<span class="chip ellipsis" title={gpu.name}
+                    >{gpu.name}</span
+                  >{/if}
+              </div>
+              <div class="big">
+                {formatPercent(gpu.percent, $t)}{#if gpu.percent != null}<small
+                    >%</small
+                  >{/if}
               </div>
               <ChartCursor
                 {history}
-                max={TEMP_MAX}
-                format={tempText}
-                lines={TEMP_LINES}
+                max={100}
+                format={pct1}
+                lines={[{ pick: pickGpu, color: SERIES_COLOR.gpu }]}
               >
                 <Spark
                   class="spark"
                   {history}
                   width={W}
                   height={H}
-                  max={TEMP_MAX}
-                  lines={[
-                    { key: "gpu_temp", pick: (s) => s.gpu_temp },
-                    { key: "cpu_temp", pick: (s) => s.cpu_temp },
-                  ]}
+                  max={100}
+                  lines={[{ key: "gpu", pick: pickGpu }]}
                 />
               </ChartCursor>
               <div class="foot">
-                {[
-                  summary.cpuTemp && summary.gpuTemp
-                    ? `GPU ${formatSensor(summary.gpuTemp)}`
-                    : "",
-                  fansLine
-                    ? compact
-                      ? fansLine
-                      : $t("dash.fans", { v: fansLine })
-                    : summary.fan
-                      ? $t("dash.fan", { v: formatSensor(summary.fan) })
-                      : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {gpu.percent == null
+                  ? gpus.length
+                    ? $t("dash.gpuNoCounter")
+                    : $t("dash.noGpu")
+                  : level(gpu.percent)}
               </div>
-            {:else if summary.fan}
-              <div class="big">{formatSensor(summary.fan)}</div>
-              <div class="foot">{fansLine || summary.fan.name}</div>
-            {:else if !offerSetup}
-              <div class="big muted">—</div>
-              <p class="note">
-                {compact ? $t("dash.noSensorShort") : $t("dash.noSensor")}
-              </p>
-            {/if}
-            {#if offerSetup}
-              <div class="big muted">—</div>
-              <span class="enable"
-                >{setup === "update"
-                  ? $t("dash.updateHelper")
-                  : setup === "repair"
-                    ? $t("dash.repair")
-                    : $t("dash.enable")} ›</span
+            </div>
+          {:else if id === "memory"}
+            <div
+              class="card"
+              class:clickable={expandable}
+              role="button"
+              tabindex={expandable ? 0 : -1}
+              onclick={() => open("memory")}
+              onkeydown={(e) => openKey(e, "memory")}
+            >
+              <div class="card-head">
+                <span class="label"
+                  >{#if onReorder}<span class="drag-grip" aria-hidden="true"
+                    ></span>{/if}<MemoryStick class="size-3.5" />{$t(
+                    "dash.memory",
+                  )}</span
+                >
+                <span class="chip"
+                  >{memPct != null && memPct >= 85
+                    ? $t("dash.memHigh")
+                    : $t("dash.memNormal")}</span
+                >
+              </div>
+              <div class="big">{formatPercent(memPct, $t)}<small>%</small></div>
+              <ChartCursor
+                {history}
+                max={100}
+                format={pct1}
+                lines={[{ pick: (s) => s.memory, color: SERIES_COLOR.memory }]}
               >
-            {/if}
-          </div>
+                <Spark
+                  class="spark"
+                  {history}
+                  width={W}
+                  height={H}
+                  max={100}
+                  lines={[{ key: "memory", pick: (s) => s.memory }]}
+                />
+              </ChartCursor>
+              <div class="foot">
+                {formatGB(systemStats.memory_used, 2)} / {formatGB(
+                  systemStats.memory_total,
+                  0,
+                )}
+              </div>
+            </div>
+          {:else if id === "disk"}
+            <div
+              class="card"
+              class:clickable={expandable}
+              role="button"
+              tabindex={expandable ? 0 : -1}
+              onclick={() => open("storage")}
+              onkeydown={(e) => openKey(e, "storage")}
+            >
+              <div class="card-head">
+                <span class="label"
+                  >{#if onReorder}<span class="drag-grip" aria-hidden="true"
+                    ></span>{/if}<HardDrive class="size-3.5" />{$t(
+                    "dash.freeSpace",
+                  )}</span
+                >
+                {#if volume}<span class="chip"
+                    >{compact ? "" : `${volume.mount} · `}{formatGB(
+                      volume.total,
+                      0,
+                    )}</span
+                  >{/if}
+              </div>
+              {#if volume}
+                <div class="big">
+                  {(volume.available / 1024 ** 3).toFixed(0)}<small>GB</small>
+                </div>
+                <div class="track">
+                  <span class="fill" style={`width:${usedPct ?? 0}%`}></span>
+                </div>
+                <div class="foot">
+                  {$t("dash.used", {
+                    v: formatGB(volume.total - volume.available, 0),
+                  })} · {formatPercent(usedPct, $t)}%
+                </div>
+              {:else}
+                <div class="big">{$t("common.na")}</div>
+                <div class="foot">{$t("dash.noVolumes")}</div>
+              {/if}
+            </div>
+          {:else if id === "network"}
+            <div
+              class="card"
+              class:clickable={expandable}
+              role="button"
+              tabindex={expandable ? 0 : -1}
+              onclick={() => open("network")}
+              onkeydown={(e) => openKey(e, "network")}
+            >
+              <div class="card-head">
+                <span class="label"
+                  >{#if onReorder}<span class="drag-grip" aria-hidden="true"
+                    ></span>{/if}<Globe class="size-3.5" />{$t(
+                    "dash.network",
+                  )}</span
+                >
+                <span class="legend"
+                  ><i class="dot blue"></i>{compact ? "↓" : $t("dash.down")}
+                  <i class="dot green"></i>{compact ? "↑" : $t("dash.up")}</span
+                >
+              </div>
+              <div class="big">{down.value}<small>{down.unit}</small></div>
+              <ChartCursor
+                {history}
+                max={netMax}
+                format={rateText}
+                lines={[
+                  {
+                    pick: (s) => s.received,
+                    color: SERIES_COLOR.received,
+                    label: "↓",
+                  },
+                  { pick: (s) => s.sent, color: SERIES_COLOR.sent, label: "↑" },
+                ]}
+              >
+                <Spark
+                  class="spark"
+                  {history}
+                  width={W}
+                  height={H}
+                  max={netMax}
+                  lines={[
+                    { key: "sent", pick: (s) => s.sent },
+                    { key: "received", pick: (s) => s.received },
+                  ]}
+                />
+              </ChartCursor>
+              <div class="foot">↑ {up.value} {up.unit}</div>
+            </div>
+          {:else if id === "temp"}
+            <div
+              class="card"
+              class:clickable={expandable}
+              role="button"
+              tabindex={expandable ? 0 : -1}
+              onclick={() => open("temp")}
+              onkeydown={(e) => openKey(e, "temp")}
+            >
+              <div class="card-head">
+                <span class="label"
+                  >{#if onReorder}<span class="drag-grip" aria-hidden="true"
+                    ></span>{/if}<Thermometer class="size-3.5" />{$t(
+                    "dash.temp",
+                  )}</span
+                >
+                <span class="chip"
+                  >{summary.count ? summary.count : $t("common.na")}</span
+                >
+              </div>
+              {#if summary.cpuTemp || summary.gpuTemp}
+                <div class="big">
+                  {(summary.cpuTemp ?? summary.gpuTemp)?.value.toFixed(0)}<small
+                    >°C {summary.cpuTemp ? "CPU" : "GPU"}</small
+                  >
+                </div>
+                <ChartCursor
+                  {history}
+                  max={TEMP_MAX}
+                  format={tempText}
+                  lines={TEMP_LINES}
+                >
+                  <Spark
+                    class="spark"
+                    {history}
+                    width={W}
+                    height={H}
+                    max={TEMP_MAX}
+                    lines={[
+                      { key: "gpu_temp", pick: (s) => s.gpu_temp },
+                      { key: "cpu_temp", pick: (s) => s.cpu_temp },
+                    ]}
+                  />
+                </ChartCursor>
+                <div class="foot">
+                  {[
+                    summary.cpuTemp && summary.gpuTemp
+                      ? `GPU ${formatSensor(summary.gpuTemp)}`
+                      : "",
+                    fansLine
+                      ? compact
+                        ? fansLine
+                        : $t("dash.fans", { v: fansLine })
+                      : summary.fan
+                        ? $t("dash.fan", { v: formatSensor(summary.fan) })
+                        : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              {:else if summary.fan}
+                <div class="big">{formatSensor(summary.fan)}</div>
+                <div class="foot">{fansLine || summary.fan.name}</div>
+              {:else if !offerSetup}
+                <div class="big muted">—</div>
+                <p class="note">
+                  {compact ? $t("dash.noSensorShort") : $t("dash.noSensor")}
+                </p>
+              {/if}
+              {#if offerSetup}
+                <div class="big muted">—</div>
+                <span class="enable"
+                  >{setup === "update"
+                    ? $t("dash.updateHelper")
+                    : setup === "repair"
+                      ? $t("dash.repair")
+                      : $t("dash.enable")} ›</span
+                >
+              {/if}
+            </div>
+          {/if}
+        {/each}
+      </section>
+
+      <section class="card procs" aria-label={$t("dash.topByMemory")}>
+        <div class="proc-row head">
+          <span>{$t("dash.topProcs")}</span><span class="num"
+            >{$t("dash.memory")}</span
+          ><span class="num">{$t("dash.cpuPct")}</span>
+        </div>
+        {#each topRows as p, i (p?.pid ?? `empty-${i}`)}
+          {#if p}
+            <div class="proc-row">
+              <span class="ellipsis" title={p.command || p.name}>{p.name}</span>
+              <span class="num">{formatGB(p.memory_usage, 2)}</span>
+              <span class="num"
+                >{p.cpu_usage == null ? "—" : p.cpu_usage.toFixed(1)}</span
+              >
+            </div>
+          {:else}
+            <div class="proc-row" aria-hidden="true"></div>
+          {/if}
+        {/each}
+      </section>
+    {/if}
+  </div>
+{:else}
+  <div class="overview">
+    <header class="ov-head">
+      <button class="ov-title" onclick={() => open("system")}
+        >{$t("dash.overview")}</button
+      >
+      <div class="ov-times" role="group" aria-label={$t("dash.windowAria")}>
+        <button
+          class:active={windowMs === 60_000}
+          onclick={() => (windowMs = 60_000)}>{$t("dash.window1")}</button
+        >
+        <button
+          class:active={windowMs === 120_000}
+          onclick={() => (windowMs = 120_000)}>{$t("dash.window2")}</button
+        >
+      </div>
+    </header>
+
+    <section class="ov-keys" aria-label={$t("dash.cards")}>
+      <button class="ov-key" onclick={() => open("cpu")}>
+        <span class="ov-klabel"
+          ><i class="ov-dot" style="background:var(--fob-cpu)"></i>CPU</span
+        >
+        <span class="ov-kvalue">{formatPercent(cpu, $t)}<small>%</small></span>
+        <span class="ov-ksub ellipsis" title={identity.cpu_model ?? ""}
+          >{identity.cpu_model || "—"}</span
+        >
+        {#if coreGroups}
+          <span class="ov-kcore">
+            {#each coreGroups as g, k (g.kind)}{k ? " · " : ""}{$t(
+                g.label,
+              )}{" "}
+              <span class:muted={g.usage == null}
+                >{groupPercent(g.usage)}{g.usage == null ? "" : "%"}</span
+              >{/each}
+          </span>
         {/if}
-      {/each}
+      </button>
+      <button class="ov-key" onclick={() => open("gpu")}>
+        <span class="ov-klabel"
+          ><i class="ov-dot" style="background:var(--fob-gpu)"></i>GPU</span
+        >
+        <span class="ov-kvalue"
+          >{formatPercent(gpu.percent, $t)}{#if gpu.percent != null}<small
+              >%</small
+            >{/if}</span
+        >
+        <span class="ov-ksub ellipsis" title={gpu.name ?? ""}
+          >{gpu.name || $t("dash.noGpu")}</span
+        >
+        {#if gpuDev?.memory_used != null && gpuDev?.memory_total != null}
+          <span class="ov-kcore tabular-nums"
+            >VRAM {formatGB(gpuDev.memory_used, 1)} / {formatGB(
+              gpuDev.memory_total,
+              0,
+            )}</span
+          >
+        {/if}
+      </button>
+      <button class="ov-key" onclick={() => open("memory")}>
+        <span class="ov-klabel"
+          ><i class="ov-dot" style="background:var(--fob-memory)"></i>{$t(
+            "dash.memory",
+          )}</span
+        >
+        <span class="ov-kvalue"
+          >{formatPercent(memPct, $t)}<small>%</small></span
+        >
+        <span class="ov-ksub tabular-nums"
+          >{formatGB(systemStats.memory_used, 1)} / {formatGB(
+            systemStats.memory_total,
+            0,
+          )}</span
+        >
+        <span class="ov-kcore tabular-nums"
+          >{$t("dash.available", {
+            v: formatGB(
+              Math.max(0, systemStats.memory_total - systemStats.memory_used),
+              1,
+            ),
+          })}</span
+        >
+      </button>
     </section>
 
-    <section class="card procs" aria-label={$t("dash.topByMemory")}>
-      <div class="proc-row head">
-        <span>{$t("dash.topProcs")}</span><span class="num"
-          >{$t("dash.memory")}</span
-        ><span class="num">{$t("dash.cpuPct")}</span>
+    <section class="ov-trendwrap" aria-label={$t("dash.trendAria")}>
+      <div class="ov-trend">
+        <ChartCursor
+          {history}
+          max={100}
+          format={pct1}
+          {windowMs}
+          lines={[
+            { pick: (s) => s.cpu, color: SERIES_COLOR.cpu, label: "CPU" },
+            { pick: pickGpu, color: SERIES_COLOR.gpu, label: "GPU" },
+            {
+              pick: (s) => s.memory,
+              color: SERIES_COLOR.memory,
+              label: $t("dash.memory"),
+            },
+          ]}
+        >
+          <Spark
+            class="ov-spark"
+            {history}
+            width={600}
+            height={240}
+            max={100}
+            {windowMs}
+            lines={[
+              { key: "cpu", pick: (s) => s.cpu },
+              { key: "gpu", pick: pickGpu },
+              { key: "memory", pick: (s) => s.memory },
+            ]}
+          />
+        </ChartCursor>
+        {#each [25, 50, 75, 100] as g (g)}
+          <span class="ov-gridline" style={`bottom:${g}%`}></span>
+        {/each}
+        <span class="ov-ylab" style="top:-2px">100</span>
+        <span class="ov-ylab" style="top:calc(50% - 6px)">50</span>
+        <span class="ov-ylab" style="bottom:-2px">0</span>
+        {#each trendDots as d, i (i)}
+          {#if d.value != null}
+            <span
+              class="ov-enddot"
+              style={`top:calc(${100 - d.value}% - 3px);background:${d.color}`}
+            ></span>
+          {/if}
+        {/each}
       </div>
-      {#each topRows as p, i (p?.pid ?? `empty-${i}`)}
-        {#if p}
-          <div class="proc-row">
-            <span class="ellipsis" title={p.command || p.name}>{p.name}</span>
-            <span class="num">{formatGB(p.memory_usage, 2)}</span>
-            <span class="num"
-              >{p.cpu_usage == null ? "—" : p.cpu_usage.toFixed(1)}</span
-            >
-          </div>
-        {:else}
-          <div class="proc-row" aria-hidden="true"></div>
-        {/if}
-      {/each}
+      <div class="ov-xaxis">
+        <span>{windowMs === 60_000 ? "-1m" : "-2m"}</span>
+        <span>{$t("chart.now")}</span>
+      </div>
     </section>
-  {/if}
-</div>
+
+    <section class="ov-bottom">
+      <div class="ov-col">
+        <button class="ov-block" onclick={() => open("network")}>
+          <span class="ov-h"><Globe class="size-4" />{$t("dash.network")}</span>
+          <span class="ov-netrow">
+            <span class="ov-netlabel"
+              ><ArrowDown class="size-3.5" />{$t("dash.down")}</span
+            >
+            <span class="ov-netvalue tabular-nums"
+              >{down.value} {down.unit}</span
+            >
+            <Spark
+              class="ov-minispark"
+              {history}
+              width={120}
+              height={26}
+              max={netMax}
+              lines={[{ key: "received", pick: (s) => s.received }]}
+            />
+          </span>
+          <span class="ov-netrow">
+            <span class="ov-netlabel"
+              ><ArrowUp class="size-3.5" />{$t("dash.up")}</span
+            >
+            <span class="ov-netvalue tabular-nums">{up.value} {up.unit}</span>
+            <Spark
+              class="ov-minispark"
+              {history}
+              width={120}
+              height={26}
+              max={netMax}
+              lines={[{ key: "sent", pick: (s) => s.sent }]}
+            />
+          </span>
+        </button>
+        <button class="ov-block" onclick={() => open("storage")}>
+          <span class="ov-h"
+            ><HardDrive class="size-4" />{$t("dash.freeSpace")}{#if volume}<span
+                class="ov-mount">{volume.mount}</span
+              >{/if}</span
+          >
+          {#if volume}
+            <span class="ov-storagevalue tabular-nums"
+              >{formatGB(volume.available, 0)} / {formatGB(
+                volume.total,
+                0,
+              )}</span
+            >
+            <span class="ov-track"
+              ><span class="ov-fill" style={`width:${usedPct ?? 0}%`}></span>
+            </span>
+          {:else}
+            <span class="ov-storagevalue muted">{$t("dash.noVolumes")}</span>
+          {/if}
+        </button>
+      </div>
+      <div class="ov-col">
+        <button class="ov-block" onclick={() => open("temp")}>
+          <span class="ov-h"
+            ><Thermometer class="size-4" />{$t("dash.temp")}</span
+          >
+          {#if summary.cpuTemp || summary.gpuTemp}
+            <span class="ov-netrow">
+              <span class="ov-netlabel">CPU</span>
+              <span class="ov-netvalue tabular-nums"
+                >{summary.cpuTemp ? formatSensor(summary.cpuTemp) : "—"}</span
+              >
+              <Spark
+                class="ov-minispark"
+                {history}
+                width={120}
+                height={26}
+                max={TEMP_MAX}
+                lines={[{ key: "cpu_temp", pick: (s) => s.cpu_temp }]}
+              />
+            </span>
+            <span class="ov-netrow">
+              <span class="ov-netlabel">GPU</span>
+              <span class="ov-netvalue tabular-nums"
+                >{summary.gpuTemp ? formatSensor(summary.gpuTemp) : "—"}</span
+              >
+              <Spark
+                class="ov-minispark"
+                {history}
+                width={120}
+                height={26}
+                max={TEMP_MAX}
+                lines={[{ key: "gpu_temp", pick: (s) => s.gpu_temp }]}
+              />
+            </span>
+          {:else}
+            <span class="ov-storagevalue muted">{$t("dash.noSensorShort")}</span
+            >
+          {/if}
+        </button>
+        <div class="ov-block">
+          <span class="ov-h"><Fan class="size-4" />{$t("dash.fansOnly")}</span>
+          {#if fanRows.length}
+            {#each fanRows as g (g.hardware)}
+              <span class="ov-fanrow">
+                <span class="ellipsis">{g.hardware}</span>
+                <span class="tabular-nums"
+                  >{g.fans.map((f) => Math.round(f.value)).join(" · ")} RPM</span
+                >
+              </span>
+            {/each}
+          {:else if summary.fan}
+            <span class="ov-netrow">
+              <span class="ov-netvalue tabular-nums"
+                >{formatSensor(summary.fan)}</span
+              >
+            </span>
+          {:else}
+            <span class="ov-storagevalue muted">{$t("dash.noSensorShort")}</span
+            >
+          {/if}
+          {#if offerSetup}
+            <SensorSetup status={$sensorSetup} />
+          {/if}
+        </div>
+      </div>
+      <div class="ov-col procs">
+        <div class="ov-h">
+          <span>{$t("dash.topProcs")}</span>
+          <button class="ov-link" onclick={() => onViewAll?.()}>
+            {$t("dash.viewAll")}<ArrowUpRight class="size-3.5" /></button
+          >
+        </div>
+        <div class="ov-proc ov-proc-head">
+          <span>{$t("col.name")}</span><span>{$t("dash.memory")}</span><span
+            >{$t("dash.cpuPct")}</span
+          ><span>GPU</span>
+        </div>
+        {#each top.slice(0, 5) as p, i (p?.pid ?? `empty-${i}`)}
+          {#if p}
+            <button class="ov-proc" onclick={() => onOpenProcess?.(p)}>
+              <span class="ov-pname"
+                ><ProcessIcon
+                  pid={p.pid}
+                  startTime={p.start_time}
+                  size={20}
+                /><span class="ellipsis" title={p.command || p.name}
+                  >{p.name}</span
+                ></span
+              >
+              <span>{formatGB(p.memory_usage, 2)}</span>
+              <span>{p.cpu_usage == null ? "—" : p.cpu_usage.toFixed(1)}</span>
+              <span>{p.gpu_usage == null ? "—" : p.gpu_usage.toFixed(1)}</span>
+            </button>
+          {:else}
+            <div class="ov-proc" aria-hidden="true"></div>
+          {/if}
+        {/each}
+      </div>
+    </section>
+  </div>
+{/if}
 
 <style>
   .dash {
@@ -897,5 +1233,307 @@
   .compact .proc-row.head {
     height: var(--mini-procHead, 24px);
     font-size: 11.5px;
+  }
+
+  /* ---- Aurora overview (main window) ---- */
+  .overview {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding: 22px 38px 30px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .overview::-webkit-scrollbar {
+    width: 5px;
+  }
+  .overview::-webkit-scrollbar-thumb {
+    background: var(--border);
+  }
+  .ov-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+  }
+  .ov-title {
+    font-size: 25px;
+    font-weight: 660;
+    letter-spacing: -0.04em;
+    padding: 4px 8px;
+    margin-left: -8px;
+    border-radius: 8px;
+  }
+  .ov-title:hover {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+  .ov-times {
+    display: flex;
+    gap: 8px;
+  }
+  .ov-times button {
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--muted-foreground);
+  }
+  .ov-times button:hover {
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+  .ov-times button.active {
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  }
+  .ov-keys {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    flex: none;
+  }
+  .ov-key {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 12px;
+    min-width: 0;
+  }
+  .ov-key:hover {
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  .ov-klabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 590;
+  }
+  .ov-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex: none;
+  }
+  .ov-kvalue {
+    font-size: 45px;
+    font-weight: 590;
+    letter-spacing: -0.045em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    margin-top: 4px;
+  }
+  .ov-kvalue small {
+    font-size: 20px;
+    color: var(--muted-foreground);
+    margin-left: 3px;
+    letter-spacing: 0;
+  }
+  .ov-ksub {
+    font-size: 13px;
+    color: var(--muted-foreground);
+    margin-top: 2px;
+    max-width: 100%;
+  }
+  .ov-kcore {
+    font-size: 13px;
+    font-weight: 560;
+    margin-top: 2px;
+  }
+  .ov-trendwrap {
+    flex: none;
+  }
+  .ov-trend {
+    position: relative;
+    height: 240px;
+  }
+  :global(svg.ov-spark) {
+    width: 100%;
+    height: 240px;
+    display: block;
+  }
+  .ov-gridline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    border-top: 1px dashed
+      color-mix(in oklab, var(--foreground) 18%, transparent);
+    pointer-events: none;
+  }
+  .ov-ylab {
+    position: absolute;
+    left: 4px;
+    font-size: 10px;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+  .ov-enddot {
+    position: absolute;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .ov-xaxis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted-foreground);
+    margin-top: 6px;
+  }
+  .ov-bottom {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.95fr;
+    gap: 22px;
+    flex: none;
+    align-items: start;
+  }
+  .ov-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .ov-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    min-width: 0;
+    width: 100%;
+  }
+  button.ov-block:hover {
+    border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+  }
+  .ov-h {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 590;
+    color: var(--muted-foreground);
+    width: 100%;
+  }
+  .ov-mount {
+    margin-left: auto;
+    font-weight: 400;
+  }
+  .ov-netrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    font-size: 13px;
+  }
+  .ov-netlabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--muted-foreground);
+    flex: none;
+  }
+  .ov-netvalue {
+    font-weight: 590;
+    flex: none;
+    min-width: 72px;
+  }
+  :global(svg.ov-minispark) {
+    width: 120px;
+    height: 26px;
+    margin-left: auto;
+    flex: none;
+  }
+  .ov-storagevalue {
+    font-size: 15px;
+    font-weight: 590;
+  }
+  .ov-track {
+    height: 6px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--foreground) 10%, transparent);
+    overflow: hidden;
+    width: 100%;
+  }
+  .ov-fill {
+    display: block;
+    height: 100%;
+    background: var(--fob-io, var(--chart-4));
+  }
+  .ov-fanrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    width: 100%;
+  }
+  .ov-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+    font-size: 12.5px;
+    color: var(--muted-foreground);
+  }
+  .ov-link:hover {
+    color: var(--foreground);
+  }
+  .ov-proc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px 52px 48px;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: right;
+    font-size: 13px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  button.ov-proc:hover {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+  .ov-proc-head {
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 560;
+  }
+  .ov-pname {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    min-width: 0;
+  }
+  :global([data-theme="TauCeti"]) .ov-trend {
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--fob-selected) 20%, transparent) 1px,
+      transparent 1.4px
+    );
+    background-size: 14px 14px;
+  }
+  :global([data-theme="TauCeti"]) .ov-dot {
+    border-radius: 1px;
+  }
+  :global([data-theme="TauCeti"]) .ov-key,
+  :global([data-theme="TauCeti"]) .ov-block,
+  :global([data-theme="TauCeti"]) .ov-times button {
+    border-radius: 5px;
   }
 </style>

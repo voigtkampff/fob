@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sparklinePath } from "$lib/utils/dashboard.js";
+  import { sparklinePath, SPARK_WINDOW_MS } from "$lib/utils/dashboard.js";
   import {
     SERIES_COLOR,
     DASHED,
@@ -17,6 +17,7 @@
     max,
     width,
     height,
+    windowMs = SPARK_WINDOW_MS,
     class: klass = "",
   }: {
     history: ResourceSample[];
@@ -27,12 +28,18 @@
     max: number;
     width: number;
     height: number;
+    windowMs?: number;
     class?: string;
   } = $props();
   const uid = Math.random().toString(36).slice(2, 8);
   const paths = $derived(
     lines.map((l) => {
-      const d = sparklinePath(history, l.pick, { width, height, max });
+      const d = sparklinePath(history, l.pick, {
+        width,
+        height,
+        max,
+        windowMs,
+      });
       return { key: l.key, d, area: d ? sparkAreaPath(d, height) : "" };
     }),
   );

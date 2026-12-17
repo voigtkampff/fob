@@ -16,7 +16,7 @@ const ROOTS = ["src/routes", "src/lib/components"];
 const SKIP_DIRS = new Set(["ui"]); // shadcn primitives (no user text)
 // Words that are the same in every locale, or not shown to users.
 const ALLOW = new Set(
-  `CPU GPU RAM RPM NVIDIA NVML PDH Fob NeoHtop PID PPID MB GB KB TB MHz Hz
+  `CPU GPU VRAM RAM RPM NVIDIA NVML PDH Fob NeoHtop PID PPID MB GB KB TB MHz Hz
   `.split(/\s+/),
 );
 const ALLOW_LITERALS = new Set([

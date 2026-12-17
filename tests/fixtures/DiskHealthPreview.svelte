@@ -11,11 +11,11 @@
 
 <main class="preview">
   <section id="detail" style={`width:${width}px`}>
-    <CardDetail kind="disk" systemStats={stats} {lists} onBack={() => {}} />
+    <CardDetail kind="storage" systemStats={stats} {lists} onBack={() => {}} />
   </section>
   <section id="mini" style={`width:360px;${miniStyle()}`}>
     <CardDetail
-      kind="disk"
+      kind="storage"
       compact
       systemStats={stats}
       {lists}

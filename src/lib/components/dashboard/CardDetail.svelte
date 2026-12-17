@@ -29,7 +29,12 @@
     series,
     voltageCardRows,
   } from "$lib/utils/dashboard.js";
-  import { ChevronLeft, ChevronRight, LayoutGrid } from "@lucide/svelte";
+  import {
+    ChevronLeft,
+    ChevronRight,
+    LayoutGrid,
+    HeartPulse,
+  } from "@lucide/svelte";
   import ChartCursor from "$lib/components/charts/ChartCursor.svelte";
   import { percentText as pct1 } from "$lib/utils/chart-cursor.js";
   import SensorSetup from "./SensorSetup.svelte";
@@ -57,6 +62,10 @@
   export let netApps: NetApp[] | null = null;
   export let lists: { cpu: Row[]; gpu: Row[]; memory: Row[] };
   export let compact = false;
+  /** Inside the Aurora drawer the shell draws its own header and footer. */
+  export let embedded = false;
+  /** Storage drawer: jump to the dedicated disk-health drawer. */
+  export let onOpenDiskHealth: (() => void) | null = null;
   export let onBack: () => void;
   export let onSpace: (() => void) | null = null;
 
@@ -169,12 +178,14 @@
 {/snippet}
 
 <section class="detail" class:compact aria-label={$t("detail.aria", { title })}>
-  <header class="head">
-    <button class="back" onclick={onBack} aria-label={$t("detail.backAria")}
-      ><ChevronLeft class="size-4" />{$t("detail.back")}</button
-    >
-    <h2>{title}</h2>
-  </header>
+  {#if !embedded}
+    <header class="head">
+      <button class="back" onclick={onBack} aria-label={$t("detail.backAria")}
+        ><ChevronLeft class="size-4" />{$t("detail.back")}</button
+      >
+      <h2>{title}</h2>
+    </header>
+  {/if}
 
   {#if kind === "cpu"}
     <div class="panel">
@@ -352,9 +363,14 @@
         </div>
       {/each}
     </div>
-  {:else if kind === "disk"}
+  {:else if kind === "storage"}
     {#if onSpace}<button class="space-link" onclick={onSpace}
         ><LayoutGrid class="size-3.5" />{$t("space.title")}<ChevronRight
+          class="ml-auto size-3.5"
+        /></button
+      >{/if}
+    {#if onOpenDiskHealth}<button class="space-link" onclick={onOpenDiskHealth}
+        ><HeartPulse class="size-3.5" />{$t("detail.diskHealth")}<ChevronRight
           class="ml-auto size-3.5"
         /></button
       >{/if}
@@ -384,7 +400,7 @@
         <p class="note">{$t("detail.noDrives")}</p>
       {/each}
     </div>
-    {#if !compact}<DiskHealth />{/if}
+    {#if !compact && !embedded}<DiskHealth />{/if}
   {:else if kind === "network"}
     <div class="panel">
       <div class="row rates">
