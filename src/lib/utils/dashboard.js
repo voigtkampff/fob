@@ -36,6 +36,34 @@ export function formatGB(bytes, digits = 1) {
   return `${(bytes / GB).toFixed(digits)} GB`;
 }
 
+/** Storage over this total (10 000 GB) reads as TB: five-digit GB figures
+ * would overflow the detail page's big readings. */
+export const STORAGE_TB_THRESHOLD = 10_000 * GB;
+
+/**
+ * Split a byte count into number + unit, switching to TB past the threshold
+ * (or whenever the caller pins the unit, e.g. a volume list keyed off the
+ * disk total).
+ * @param {number} bytes
+ * @param {number} [digits]
+ * @param {boolean} [useTB]
+ * @returns {[string, string]}
+ */
+export function splitStorage(bytes, digits = 1, useTB) {
+  const tb = useTB ?? bytes > STORAGE_TB_THRESHOLD;
+  return [(bytes / (tb ? GB * 1024 : GB)).toFixed(digits), tb ? "TB" : "GB"];
+}
+
+/**
+ * @param {number} bytes
+ * @param {number} [digits]
+ * @param {boolean} [useTB]
+ */
+export function formatStorage(bytes, digits = 1, useTB) {
+  const [value, unit] = splitStorage(bytes, digits, useTB);
+  return `${value} ${unit}`;
+}
+
 /**
  * @param {number | null | undefined} value
  * @param {Translate} [t]

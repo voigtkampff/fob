@@ -28,6 +28,9 @@
     averageCpu,
     chartMax,
     formatGB,
+    formatStorage,
+    splitStorage,
+    STORAGE_TB_THRESHOLD,
     formatPercent,
     formatRate,
     formatSensor,
@@ -134,9 +137,13 @@
     const r = formatRate(v);
     return `${r.value} ${r.unit}`.trim();
   };
-  /** GB split into number + unit for the big readings. */
+  /** Big storage readings follow the disk total's unit: TB past 10 000 GB. */
+  const storageTB = $derived(
+    systemStats.disk_total_bytes > STORAGE_TB_THRESHOLD,
+  );
+  /** Storage split into number + unit for the big readings. */
   const gbSplit = (bytes: number, digits = 2) =>
-    [(bytes / 1024 ** 3).toFixed(digits), "GB"] as const;
+    splitStorage(bytes, digits, storageTB);
   const gpuPick = (id: string) => (s: ResourceSample) => s.gpus?.[id] ?? null;
 
   // ---- CPU ----------------------------------------------------------
@@ -742,7 +749,7 @@
         <span class="muted"
           >{$t("detail.volCount", {
             n: volumes.length,
-            total: formatGB(systemStats.disk_total_bytes, 0),
+            total: formatStorage(systemStats.disk_total_bytes, 0),
           })}</span
         >
       </div>
@@ -831,7 +838,7 @@
             <span class="vname" title={v.name || v.mount}
               >{v.name || v.mount}</span
             >
-            <span class="vtotal">{formatGB(v.total, 0)}</span>
+            <span class="vtotal">{formatStorage(v.total, 0)}</span>
           </div>
           <span class="meter wide">
             <i
@@ -840,9 +847,10 @@
           </span>
           <div class="datum split">
             <span class="muted"
-              >{$t("detail.used")} {formatGB(v.total - v.available, 0)}</span
+              >{$t("detail.used")}
+              {formatStorage(v.total - v.available, 0)}</span
             ><span class="muted"
-              >{$t("detail.available")} {formatGB(v.available, 0)}</span
+              >{$t("detail.available")} {formatStorage(v.available, 0)}</span
             >
           </div>
         </div>
@@ -1037,7 +1045,9 @@
       </div>
     </div>
   {:else if kind === "temp"}
-    <SensorSetup status={$sensorSetup} />
+    <div class="sensor-setup-slot">
+      <SensorSetup status={$sensorSetup} />
+    </div>
     <div class="block" class:first={!sensors.length}>
       <div class="blockname">
         <span>{$t("detail.temp")}</span>
@@ -1192,6 +1202,17 @@
     background: color-mix(in oklab, var(--foreground) 14%, transparent);
   }
   /* Hairline-split sections, reference layout. */
+  /* The helper card on the temp page must not hug the drawer's top bar;
+     it gets breathing room and collapses when it renders nothing. */
+  .sensor-setup-slot {
+    margin-top: 18px;
+  }
+  .sensor-setup-slot:empty {
+    display: none;
+  }
+  .detail.compact .sensor-setup-slot {
+    margin-top: 10px;
+  }
   .block {
     border-top: 1px solid var(--border);
     margin-top: 20px;

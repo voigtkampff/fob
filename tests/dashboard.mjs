@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {
   formatRate,
   formatGB,
+  formatStorage,
+  splitStorage,
   formatPercent,
   formatUptimeShort,
   formatDuration,
@@ -46,6 +48,13 @@ assert.deepEqual(formatRate(512), { value: "512", unit: "B/s" });
 assert.deepEqual(formatRate(437 * 1024), { value: "437", unit: "KB/s" });
 assert.deepEqual(formatRate(4.9 * 1024 * 1024), { value: "4.9", unit: "MB/s" });
 assert.equal(formatGB(24.96 * 1024 ** 3, 2), "24.96 GB");
+// Storage over 10 000 GB reads as TB (detail page); at or below stays GB.
+assert.equal(formatStorage(10_000 * 1024 ** 3, 0), "10000 GB");
+assert.equal(formatStorage(10_001 * 1024 ** 3, 2), "9.77 TB");
+assert.equal(formatStorage(14.6 * 1024 ** 4, 1), "14.6 TB");
+assert.equal(formatStorage(500 * 1024 ** 3, 1, true), "0.5 TB");
+assert.equal(formatStorage(14.6 * 1024 ** 4, 1, false), "14950.4 GB");
+assert.deepEqual(splitStorage(8.42 * 1024 ** 4, 2, true), ["8.42", "TB"]);
 assert.equal(formatPercent(null), "n/a");
 assert.equal(formatPercent(51.6), "52");
 
