@@ -169,6 +169,36 @@
   --surface-shadow: inset 0 0 0 1px #d7ddeb35;
 }
 
+/* Opaque backing for the table's sticky columns: the exact mid-surface
+   colour of each theme's --surface gradient, so a covered column reads as
+   the glass itself instead of a whitish --background block. The shadow tints
+   follow the theme ink (deep black on dark glass, cool navy wash on light). */
+:root {
+  --sticky-shadow: rgb(0 0 0 / 0.35);
+}
+:root[data-theme="Aurora"] {
+  --sticky-bg: #131523;
+}
+:root[data-theme="Lagoon"] {
+  --sticky-bg: #0c2830;
+}
+:root[data-theme="Ember"] {
+  --sticky-bg: #2b1e23;
+}
+:root[data-theme="TauCeti"] {
+  --sticky-bg: #101217;
+}
+:root[data-theme="Frost"],
+:root[data-theme="Sand"] {
+  --sticky-shadow: rgb(26 38 74 / 0.12);
+}
+:root[data-theme="Frost"] {
+  --sticky-bg: #f1f5fe;
+}
+:root[data-theme="Sand"] {
+  --sticky-bg: #faf3e8;
+}
+
 /* TauCeti control chrome reads like a terminal: mono, 12px, slight tracking.
  * Uppercase only on pure-English short labels — never on ms/GB-style units. */
 :root[data-theme="TauCeti"]

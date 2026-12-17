@@ -303,41 +303,48 @@ html.light .process-table-region [data-slot="table-head"] {
 html.light .process-table-region [data-slot="table-head"].actions-heading {
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
-/* Once columns overflow, both turn opaque so scrolled text never ghosts
-   behind the icons; the heading keeps the header tint, composed over the
-   base colour so it stays identical to the title row (all themes). */
-.process-table-region[data-hscroll="true"] .actions-cell,
-.process-table-region[data-hscroll="true"] .tree-name {
-  background: var(--background);
-  box-shadow: inset 1px 0 var(--border);
+/* While a sticky column actually covers scrolled content it turns opaque in
+   the theme's own surface colour (--sticky-bg: zero perceived delta against
+   the glass, unlike --background on light themes) and wears a soft shadow on
+   the edge it covers from. Hover/pinned mixes stay on --sticky-bg so the
+   column keeps one colour family with the rest of its row. */
+.process-table-region[data-hscroll-left="true"] .tree-name {
+  background: var(--sticky-bg);
+  box-shadow: 8px 0 16px -6px var(--sticky-shadow);
 }
-.process-table-region[data-hscroll="true"]
+.process-table-region[data-hscroll-right="true"] .actions-cell {
+  background: var(--sticky-bg);
+  box-shadow:
+    inset 1px 0 var(--border),
+    -10px 0 18px -6px var(--sticky-shadow);
+}
+.process-table-region[data-hscroll-right="true"]
   [data-slot="table-head"].actions-heading {
-  background: color-mix(in srgb, var(--foreground) 5%, var(--background));
-  box-shadow: inset 1px 0 var(--border);
+  background: color-mix(in srgb, var(--foreground) 5%, var(--sticky-bg));
+  box-shadow:
+    inset 1px 0 var(--border),
+    -10px 0 18px -6px var(--sticky-shadow);
 }
 html.light
-  .process-table-region[data-hscroll="true"]
+  .process-table-region[data-hscroll-right="true"]
   [data-slot="table-head"].actions-heading {
-  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  background: color-mix(in srgb, var(--foreground) 4%, var(--sticky-bg));
 }
-.process-table-region[data-hscroll="true"]
+.process-table-region[data-hscroll-left="true"]
   [data-slot="table-row"]:hover
-  .actions-cell,
-.process-table-region[data-hscroll="true"]
+  .tree-name,
+.process-table-region[data-hscroll-right="true"]
   [data-slot="table-row"]:hover
-  .tree-name {
-  background: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  .actions-cell {
+  background: color-mix(in srgb, var(--foreground) 5%, var(--sticky-bg));
 }
-.process-table-region[data-hscroll="true"]
-  [data-slot="table-row"][data-pinned="true"],
-.process-table-region[data-hscroll="true"]
+.process-table-region[data-hscroll-left="true"]
   [data-slot="table-row"][data-pinned="true"]
-  .actions-cell,
-.process-table-region[data-hscroll="true"]
+  .tree-name,
+.process-table-region[data-hscroll-right="true"]
   [data-slot="table-row"][data-pinned="true"]
-  .tree-name {
-  background: color-mix(in srgb, var(--primary) 6%, var(--background));
+  .actions-cell {
+  background: color-mix(in srgb, var(--primary) 6%, var(--sticky-bg));
 }
 .process-table-region .tree-name {
   position: sticky;

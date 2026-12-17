@@ -136,13 +136,18 @@
     viewMode === "tree"
       ? treeRows
       : processes.map((process) => processRow(process));
-  /* The sticky column only needs an opaque backing while columns actually
-     overflow; re-check on width, row count or view changes (app.css). */
+  /* Each sticky column turns opaque only while it actually covers scrolled
+     content: left when the name column has content sliding under it, right
+     when the actions column does. Re-checked on scroll, width, rows or view
+     changes (app.css paints --sticky-bg + the soft cover shadow). */
   function syncHscroll() {
     const el = regionEl;
     if (!el) return;
-    if (el.scrollWidth > el.clientWidth + 1) el.dataset.hscroll = "true";
-    else delete el.dataset.hscroll;
+    if (el.scrollLeft > 1) el.dataset.hscrollLeft = "true";
+    else delete el.dataset.hscrollLeft;
+    if (el.scrollWidth - el.clientWidth - el.scrollLeft > 1)
+      el.dataset.hscrollRight = "true";
+    else delete el.dataset.hscrollRight;
   }
   $: hscrollKey = `${regionWidth}:${rows.length}:${tree}:${viewMode}`;
   $: void hscrollKey, tick().then(syncHscroll);
@@ -160,6 +165,7 @@
     tabindex="0"
     bind:this={regionEl}
     bind:clientWidth={regionWidth}
+    onscroll={syncHscroll}
     onkeydown={(event) => {
       if (
         event.target === event.currentTarget &&
