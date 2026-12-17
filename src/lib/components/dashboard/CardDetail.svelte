@@ -256,15 +256,15 @@
   const fans = $derived(fanGroups(sensors));
   const fanRows = $derived(fans.flatMap((g) => g.fans));
   const fanMax = $derived(Math.max(1, ...fanRows.map((f) => f.value)));
+  // The sensor block lists temperatures only: power and control sensors
+  // belong to other blocks, not to a 0–100 °C scale.
   const tempRows = $derived(
-    groupByHardware(
-      sensors.filter((s) => s.kind !== "fan" && s.kind !== "voltage"),
-    ),
+    groupByHardware(sensors.filter((s) => s.kind === "temperature")),
   );
   const tempFlat = $derived(
     tempRows.flatMap((g, gi) =>
       g.sensors
-        .filter((s) => s.kind !== "fan" && s.kind !== "voltage")
+        .filter((s) => s.kind === "temperature")
         .map((s) => ({ s, color: TONE[gi % TONE.length] })),
     ),
   );

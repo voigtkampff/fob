@@ -322,6 +322,11 @@
     margin-left: auto;
     color: var(--fob-ok);
     font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .factD {
     display: grid;

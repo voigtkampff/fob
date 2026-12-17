@@ -310,7 +310,7 @@
                       class="end"
                       cx={paths.end[0]}
                       cy={paths.end[1]}
-                      r="2.5"
+                      r="2"
                     />{/if}</svg
                 >{/if}</span
             >{/if}
