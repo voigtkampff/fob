@@ -169,6 +169,39 @@
   --surface-shadow: inset 0 0 0 1px #d7ddeb35;
 }
 
+/* The companion window carries its own --surface-alpha (the miniOpacity
+   slider, independent of the main window's mainBlur). TauCeti stays opaque
+   on the main window but joins the alpha contract inside the mini window so
+   its slider works there too. */
+:root[data-companion="true"][data-theme="TauCeti"] {
+  --surface: linear-gradient(
+    125deg,
+    color-mix(
+        in srgb,
+        #191d28 calc(var(--surface-alpha, 1) * 100%),
+        transparent
+      )
+      0%,
+    color-mix(
+        in srgb,
+        #101217 calc(var(--surface-alpha, 1) * 100%),
+        transparent
+      )
+      39%,
+    color-mix(
+        in srgb,
+        #101217 calc(var(--surface-alpha, 1) * 100%),
+        transparent
+      )
+      76%,
+    color-mix(
+      in srgb,
+      #17151d calc(var(--surface-alpha, 1) * 100%),
+      transparent
+    )
+  );
+}
+
 /* Opaque backing for the table's sticky columns: the exact mid-surface
    colour of each theme's --surface gradient, so a covered column reads as
    the glass itself instead of a whitish --background block. The shadow tints

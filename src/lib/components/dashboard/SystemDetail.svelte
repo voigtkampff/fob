@@ -195,7 +195,7 @@
   }
   /* 360px mini window: same blocks, smaller type, tighter boxes. */
   .compact {
-    padding-top: 8px;
+    padding-top: 0;
   }
   .compact .host {
     font-size: 14px;
@@ -216,8 +216,8 @@
     margin-bottom: 6px;
   }
   .compact .block {
-    margin-top: 12px;
-    padding-top: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
   }
   .compact .row {
     min-height: 24px;

@@ -114,7 +114,9 @@
    * store subscription maps it to --surface-alpha and tells the window when
    * the native blur (Acrylic) still makes sense (never at 0, never on
    * TauCeti). */
-  bindGlass();
+  // The companion window owns its own --surface-alpha (the miniOpacity
+  // slider); bindGlass would keep overwriting it from mainBlur.
+  if (!companion) bindGlass();
   function openProcessFromOverview(p: { pid: number }) {
     const full = $processStore.processes.find((x) => x.pid === p.pid);
     if (full) processStore.showProcessDetails(full);

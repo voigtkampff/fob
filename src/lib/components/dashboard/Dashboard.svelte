@@ -838,6 +838,10 @@
     font-variant-numeric: tabular-nums;
   }
   .dash.compact {
+    /* .mini-content is a block scroll box, so flex:1 alone never bounds
+       the dash; the explicit height hands the mini detail drawer a real
+       viewport to scroll inside instead of scrolling the whole body. */
+    height: 100%;
     flex: 1;
     min-height: 0;
     overflow: visible;
@@ -1149,38 +1153,62 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    /* 360px window: the container carries the page padding so the compact
-       drawers get one consistent 14px gutter. */
-    padding: 12px 14px 16px;
+    /* Zero outer padding: the 40px top bar's hairline runs edge to edge
+       (design .miniDetail .dtop); the scroll body owns the gutter. */
+    padding: 0;
   }
   .mini-sub {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 42px;
-    padding: 0 0 4px;
+    height: 40px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
     flex: none;
   }
   .mini-sub .back {
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    height: 26px;
+    padding: 0 8px 0 4px;
     border: 0;
+    border-radius: 6px;
     background: none;
     color: var(--muted-foreground);
     font-size: 12px;
     cursor: pointer;
   }
+  .mini-sub .back:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
   .mini-sub h2 {
     margin: 0;
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 600;
+  }
+  /* The drawer section must fill the shell so its inner scroll area gets
+     a bounded height; without this the content overflows and clips. */
+  .mini-detail :global(.detail),
+  .mini-detail :global(.sysdetail) {
+    height: 100%;
+    min-height: 0;
   }
   .mini-sub-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    padding: 14px 16px 16px;
     scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent)
+      transparent;
+  }
+  .mini-sub-body::-webkit-scrollbar {
+    width: 4px;
+  }
+  .mini-sub-body::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--foreground) 22%, transparent);
+    border-radius: 2px;
   }
   .mini-detail.entering {
     animation: mini-detail-in 235ms var(--ease-aurora);

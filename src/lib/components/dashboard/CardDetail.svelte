@@ -308,192 +308,34 @@
     </header>
   {/if}
 
-  {#if kind === "cpu"}
-    <div class="block first">
-      <div class="hb-top">
-        <span class="model" title={cpuModel}>{cpuModel}</span>
-        <span class="muted">{coresText}</span>
-      </div>
-      <div class="readings">
-        <span class="reading first">
-          <span class="rlabel">{$t("detail.usage")}</span>
-          <span class="bigv"
-            >{formatPercent(averageCpu(cores), $t)}<small>%</small></span
-          >
-        </span>
-        <span class="reading">
-          <span class="rlabel">{$t("detail.frequency")}</span>
-          <span class="bigv"
-            >{systemStats.cpu_clock != null
-              ? (systemStats.cpu_clock / 1000).toFixed(2)
-              : "—"}<small>{$t("detail.ghz")}</small></span
-          >
-        </span>
-        <span class="reading">
-          <span class="rlabel">{$t("details.cpuPower")}</span>
-          <span class="bigv"
-            >{summary.cpuPower ? summary.cpuPower.value.toFixed(1) : "—"}<small
-              >W</small
-            ></span
-          >
-        </span>
-      </div>
-      <ChartCursor
-        {history}
-        max={100}
-        format={pct1}
-        lines={[{ pick: (s) => s.cpu, color: SERIES_COLOR.cpu }]}
-      >
-        <Spark
-          class="graph"
-          dot="main"
-          {history}
-          width={W}
-          height={H}
-          max={100}
-          lines={[{ key: "cpu", pick: (s) => s.cpu }]}
-        />
-      </ChartCursor>
-      <div class="axis">
-        <span>{$t("detail.axisLeft")}</span>
-        <span>{$t("detail.axisMid")}</span>
-        <span>{$t("detail.axisRight")}</span>
-      </div>
-    </div>
-
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("detail.threads")}</span>
-        <span class="muted">{$t("detail.logical", { n: cores.length })}</span>
-      </div>
-      {#each coreGroups as group (group.kind)}
-        <div class="groupD">
-          <i
-            class="dot"
-            style={`background:${group.kind === "efficiency" ? "var(--fob-memory)" : "var(--fob-cpu)"}`}
-          ></i>
-          <span
-            >{group.kind === "efficiency"
-              ? $t("cpu.effCores")
-              : $t("cpu.perfCores")}</span
-          >
-          <span class="muted"
-            >{$t("detail.groupThreads", {
-              n: group.threads.length,
-              p: group.usage == null ? "—" : group.usage.toFixed(0),
-            })}</span
-          >
-        </div>
-        <div class="tilesD" class:quad={compact}>
-          {#each group.threads as i (i)}
-            <div
-              class="threadD"
-              title={$t("cpu.threadTip", {
-                i,
-                v: Number.isFinite(cores[i]) ? cores[i].toFixed(0) : "—",
-              })}
-            >
-              <span
-                >{Number.isFinite(cores[i]) ? cores[i].toFixed(0) : "—"}%</span
-              >
-              <span class="tbar">
-                <i
-                  style={`width:${Math.max(0, Math.min(100, cores[i]))}%;background:${group.kind === "efficiency" ? "var(--fob-memory)" : "var(--fob-cpu)"}`}
-                ></i>
-              </span>
-            </div>
-          {/each}
-        </div>
-      {:else}
-        <p class="note">{$t("cpu.noCores")}</p>
-      {/each}
-    </div>
-
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("details.powerTemp")}</span>
-        {#if throttleOk}
-          <span class="check"
-            ><Check class="size-3.5" />{$t("throttle.ok")}</span
-          >
-        {:else if throttleBad}
-          <span class="warn">{$t("throttle.warn")}</span>
-        {:else if throttle && !throttle.supported}
-          <span class="muted">{$t("throttle.unsupported")}</span>
-        {/if}
-      </div>
-      {#each voltageRows as row (row.key)}
-        <div class="datum">
-          <span class="muted" title={$t(`voltage.tip.${row.key}`)}
-            >{row.label}</span
-          ><b>{voltText(row.value)}</b>
-        </div>
-      {/each}
-      {#if summary.cpuTemp}
-        <div class="datum">
-          <span class="muted">{$t("details.cpuTemp")}</span><b
-            >{summary.cpuTemp.value.toFixed(0)} °C</b
-          >
-        </div>
-      {/if}
-      {#if throttle?.supported}
-        <div class="datum">
-          <span class="muted">{$t("throttle.tjmaxDistance")}</span><b
-            >{throttle.distanceToTjMax == null
-              ? "—"
-              : `${throttle.distanceToTjMax} °C`}</b
-          >
-        </div>
-      {/if}
-    </div>
-
-    <ProcRank
-      title="detail.topProcs"
-      right="% CPU"
-      rows={lists.cpu.slice(0, compact ? 4 : 5).map((p) => ({
-        pid: p.pid,
-        name: p.name,
-        usage: p.cpu_usage,
-        start_time: p.start_time,
-      }))}
-      color="var(--fob-cpu)"
-      {compact}
-      onOpen={(pid) => onOpenProcess?.(pid)}
-      onShowAll={() => onShowAll?.()}
-    />
-  {:else if kind === "gpu"}
-    {#each gpus as g, gi (g.id)}
-      {@const busy = enginesBusy(g)}
-      <div class="block" class:first={gi === 0}>
+  <div class="detail-scroll">
+    {#if kind === "cpu"}
+      <div class="block first">
         <div class="hb-top">
-          <span class="model" title={g.name}>{g.name}</span>
-          <span class="muted"
-            >{g.memory_total
-              ? `${formatGB(g.memory_total, 0)} ${memoryKind(g.memory_kind)}`
-              : memoryKind(g.memory_kind)}</span
-          >
+          <span class="model" title={cpuModel}>{cpuModel}</span>
+          <span class="muted">{coresText}</span>
         </div>
         <div class="readings">
           <span class="reading first">
             <span class="rlabel">{$t("detail.usage")}</span>
             <span class="bigv"
-              >{formatPercent(g.utilization, $t)}<small>%</small></span
+              >{formatPercent(averageCpu(cores), $t)}<small>%</small></span
             >
           </span>
           <span class="reading">
             <span class="rlabel">{$t("detail.frequency")}</span>
             <span class="bigv"
-              >{g.core_clock_mhz != null
-                ? g.core_clock_mhz.toFixed(0)
-                : "—"}<small>MHz</small></span
+              >{systemStats.cpu_clock != null
+                ? (systemStats.cpu_clock / 1000).toFixed(2)
+                : "—"}<small>{$t("detail.ghz")}</small></span
             >
           </span>
           <span class="reading">
-            <span class="rlabel">{$t("gpu.power")}</span>
+            <span class="rlabel">{$t("details.cpuPower")}</span>
             <span class="bigv"
-              >{g.power_watts != null ? g.power_watts.toFixed(0) : "—"}<small
-                >W</small
-              ></span
+              >{summary.cpuPower
+                ? summary.cpuPower.value.toFixed(1)
+                : "—"}<small>W</small></span
             >
           </span>
         </div>
@@ -501,7 +343,7 @@
           {history}
           max={100}
           format={pct1}
-          lines={[{ pick: gpuPick(g.id), color: SERIES_COLOR.gpu }]}
+          lines={[{ pick: (s) => s.cpu, color: SERIES_COLOR.cpu }]}
         >
           <Spark
             class="graph"
@@ -510,7 +352,7 @@
             width={W}
             height={H}
             max={100}
-            lines={[{ key: "gpu", pick: gpuPick(g.id) }]}
+            lines={[{ key: "cpu", pick: (s) => s.cpu }]}
           />
         </ChartCursor>
         <div class="axis">
@@ -520,662 +362,851 @@
         </div>
       </div>
 
-      {#if g.engines?.length}
-        <div class="block">
-          <div class="blockname">
-            <span>{$t("gpu.engines")}</span>
-            {#if busy}
-              <span class="muted"
-                >{$t("gpu.busiest", {
-                  v: engineLabel(busy[0], $locale),
-                })}</span
-              >
-            {/if}
+      <div class="block">
+        <div class="blockname">
+          <span>{$t("detail.threads")}</span>
+          <span class="muted">{$t("detail.logical", { n: cores.length })}</span>
+        </div>
+        {#each coreGroups as group (group.kind)}
+          <div class="groupD">
+            <i
+              class="dot"
+              style={`background:${group.kind === "efficiency" ? "var(--fob-memory)" : "var(--fob-cpu)"}`}
+            ></i>
+            <span
+              >{group.kind === "efficiency"
+                ? $t("cpu.effCores")
+                : $t("cpu.perfCores")}</span
+            >
+            <span class="muted"
+              >{$t("detail.groupThreads", {
+                n: group.threads.length,
+                p: group.usage == null ? "—" : group.usage.toFixed(0),
+              })}</span
+            >
           </div>
-          <div class="engine">
-            {#each g.engines as [engine, load] (engine)}
-              <div class="ecard" title={engineTitle(engine, $t)}>
-                <span class="erow">
-                  <span class="ename">{engineLabel(engine, $locale)}</span>
-                  <span class="enum">{load.toFixed(0)}%</span>
-                </span>
-                <span class="meter">
+          <div class="tilesD" class:quad={compact}>
+            {#each group.threads as i (i)}
+              <div
+                class="threadD"
+                title={$t("cpu.threadTip", {
+                  i,
+                  v: Number.isFinite(cores[i]) ? cores[i].toFixed(0) : "—",
+                })}
+              >
+                <span
+                  >{Number.isFinite(cores[i])
+                    ? cores[i].toFixed(0)
+                    : "—"}%</span
+                >
+                <span class="tbar">
                   <i
-                    style={`width:${Math.min(100, load)}%;background:var(--fob-gpu)`}
+                    style={`width:${Math.max(0, Math.min(100, cores[i]))}%;background:${group.kind === "efficiency" ? "var(--fob-memory)" : "var(--fob-cpu)"}`}
                   ></i>
                 </span>
               </div>
             {/each}
           </div>
-        </div>
-      {/if}
+        {:else}
+          <p class="note">{$t("cpu.noCores")}</p>
+        {/each}
+      </div>
 
       <div class="block">
         <div class="blockname">
-          <span>{$t("detail.vram")}</span>
-          <span class="muted"
-            >{g.memory_used != null && g.memory_total != null
-              ? `${formatGB(g.memory_used, 1)} / ${formatGB(g.memory_total, 0)}`
-              : "—"}</span
-          >
+          <span>{$t("details.powerTemp")}</span>
+          {#if throttleOk}
+            <span class="check"
+              ><Check class="size-3.5" />{$t("throttle.ok")}</span
+            >
+          {:else if throttleBad}
+            <span class="warn">{$t("throttle.warn")}</span>
+          {:else if throttle && !throttle.supported}
+            <span class="muted">{$t("throttle.unsupported")}</span>
+          {/if}
         </div>
-        <span class="meter wide">
-          <i
-            style={`width:${pct(g.memory_used ?? 0, g.memory_total ?? 0)}%;background:var(--fob-gpu)`}
-          ></i>
-        </span>
-        {#if g.memory_total && g.memory_kind === "shared"}
+        {#each voltageRows as row (row.key)}
           <div class="datum">
-            <span class="muted">{$t("gpu.sharedInUse")}</span><b
-              >{g.memory_used != null ? formatGB(g.memory_used, 1) : "—"}</b
+            <span class="muted" title={$t(`voltage.tip.${row.key}`)}
+              >{row.label}</span
+            ><b>{voltText(row.value)}</b>
+          </div>
+        {/each}
+        {#if summary.cpuTemp}
+          <div class="datum">
+            <span class="muted">{$t("details.cpuTemp")}</span><b
+              >{summary.cpuTemp.value.toFixed(0)} °C</b
             >
           </div>
         {/if}
-        <div class="datum">
-          <span class="muted">{$t("detail.available")}</span><b
-            >{g.memory_used != null && g.memory_total != null
-              ? formatGB(g.memory_total - g.memory_used, 1)
-              : "—"}</b
-          >
-        </div>
-        <div class="datum">
-          <span class="muted">{$t("gpu.temperature")}</span><b
-            >{g.temperature != null ? `${g.temperature.toFixed(0)} °C` : "—"}</b
-          >
-        </div>
-        <div class="datum">
-          <span class="muted">{$t("detail.fan")}</span><b
-            >{g.fan_percent != null
-              ? $t("detail.fanPct", { v: g.fan_percent.toFixed(0) })
-              : "—"}</b
-          >
-        </div>
-      </div>
-    {:else}
-      <p class="note">{$t("detail.noGpu")}</p>
-    {/each}
-
-    <ProcRank
-      title="detail.topProcs"
-      right="% GPU"
-      rows={lists.gpu.slice(0, compact ? 4 : 5).map((p) => ({
-        pid: p.pid,
-        name: p.name,
-        usage: p.gpu_usage,
-        start_time: p.start_time,
-      }))}
-      color="var(--fob-gpu)"
-      {compact}
-      onOpen={(pid) => onOpenProcess?.(pid)}
-      onShowAll={() => onShowAll?.()}
-    />
-  {:else if kind === "memory"}
-    <div class="block first">
-      <div class="hb-top">
-        <span class="model">{$t("detail.memTitle")}</span>
-        <span class="muted"
-          >{$t("detail.installed", {
-            v: formatGB(systemStats.memory_total, 0),
-          })}</span
-        >
-      </div>
-      <div class="donutRow">
-        <DonutRing
-          percent={pct(systemStats.memory_used, systemStats.memory_total)}
-          color="var(--fob-memory)"
-          size={compact ? 96 : 128}
-          {compact}
-        />
-        <div class="kvcol">
+        {#if throttle?.supported}
           <div class="datum">
-            <span class="muted">{$t("detail.used")}</span><b
-              >{formatGB(systemStats.memory_used, 1)}</b
+            <span class="muted">{$t("throttle.tjmaxDistance")}</span><b
+              >{throttle.distanceToTjMax == null
+                ? "—"
+                : `${throttle.distanceToTjMax} °C`}</b
             >
           </div>
-          <div class="datum">
-            <span class="muted">{$t("detail.available")}</span><b
-              >{formatGB(memAvail, 1)}</b
-            >
-          </div>
-          <div class="datum">
-            <span class="muted">{$t("detail.unassigned")}</span><b
-              >{formatGB(systemStats.details.memory_unallocated ?? 0, 1)}</b
-            >
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("detail.memUsage")}</span>
-      </div>
-      <ChartCursor
-        {history}
-        max={100}
-        format={pct1}
-        lines={[{ pick: (s) => s.memory, color: SERIES_COLOR.memory }]}
-      >
-        <Spark
-          class="graph"
-          dot="main"
-          {history}
-          width={W}
-          height={H}
-          max={100}
-          lines={[{ key: "memory", pick: (s) => s.memory }]}
-        />
-      </ChartCursor>
-      <div class="axis">
-        <span>{$t("detail.axisLeft")}</span>
-        <span>{$t("detail.axisMid")}</span>
-        <span>{$t("detail.axisRight")}</span>
-      </div>
-    </div>
-
-    {#if commit}
-      <div class="block">
-        <div class="blockname">
-          <span>{$t("detail.committed")}</span>
-          <span class="muted"
-            >{((commit[0] / commit[1]) * 100).toFixed(1)}%</span
-          >
-        </div>
-        <span class="meter wide">
-          <i
-            style={`width:${pct(commit[0], commit[1])}%;background:var(--fob-cpu)`}
-          ></i>
-        </span>
-        <div class="datum split">
-          <span class="muted"
-            >{$t("detail.commitUsed", { v: formatGB(commit[0], 1) })}</span
-          ><span class="muted"
-            >{$t("detail.commitCap", { v: formatGB(commit[1], 1) })}</span
-          >
-        </div>
-      </div>
-    {/if}
-
-    {#if systemStats.details.swap_total > 0}
-      <div class="block">
-        <div class="blockname">
-          <span>{commit ? $t("detail.pageFile") : $t("detail.swap")}</span>
-          <span class="muted"
-            >{(
-              (systemStats.details.swap_used / systemStats.details.swap_total) *
-              100
-            ).toFixed(0)}%</span
-          >
-        </div>
-        <span class="meter wide">
-          <i
-            style={`width:${pct(systemStats.details.swap_used, systemStats.details.swap_total)}%;background:var(--fob-gpu)`}
-          ></i>
-        </span>
-        <div class="datum split">
-          <span class="muted"
-            >{$t("detail.used")}{formatGB(
-              systemStats.details.swap_used,
-              1,
-            )}</span
-          ><span class="muted"
-            >{$t("detail.pageTotal", {
-              v: formatGB(systemStats.details.swap_total, 0),
-            })}</span
-          >
-        </div>
-      </div>
-    {/if}
-
-    <ProcRank
-      title="detail.topProcs"
-      right="GB"
-      rows={lists.memory.slice(0, compact ? 4 : 5).map((p) => ({
-        pid: p.pid,
-        name: p.name,
-        usage: p.memory_usage,
-        start_time: p.start_time,
-      }))}
-      unit="GB"
-      color="var(--fob-memory)"
-      {compact}
-      onOpen={(pid) => onOpenProcess?.(pid)}
-      onShowAll={() => onShowAll?.()}
-    />
-  {:else if kind === "storage"}
-    <div class="block first">
-      <div class="hb-top">
-        <span class="model">{$t("detail.localStorage")}</span>
-        <span class="muted"
-          >{$t("detail.volCount", {
-            n: volumes.length,
-            total: formatStorage(systemStats.disk_total_bytes, 0),
-          })}</span
-        >
-      </div>
-      <div class="readings">
-        <span class="reading first">
-          <span class="rlabel">{$t("detail.used")}</span>
-          <span class="bigv"
-            >{gbSplit(systemStats.disk_used_bytes)[0]}<small
-              >{gbSplit(systemStats.disk_used_bytes)[1]}</small
-            ></span
-          >
-        </span>
-        <span class="reading">
-          <span class="rlabel">{$t("detail.available")}</span>
-          <span class="bigv"
-            >{gbSplit(systemStats.disk_free_bytes)[0]}<small
-              >{gbSplit(systemStats.disk_free_bytes)[1]}</small
-            ></span
-          >
-        </span>
-        <span class="reading">
-          <span class="rlabel">{$t("detail.rate")}</span>
-          <span class="bigv"
-            >{rate(
-              (systemStats.disk_read_bytes ?? 0) +
-                (systemStats.disk_write_bytes ?? 0),
-            )}</span
-          >
-        </span>
-      </div>
-      <ChartCursor
-        {history}
-        max={storMax}
-        format={rate}
-        lines={[
-          { pick: (s) => s.disk_read, color: SERIES_COLOR.disk_read },
-          { pick: (s) => s.disk_write, color: SERIES_COLOR.sent },
-        ]}
-      >
-        <Spark
-          class="graph"
-          dot="main"
-          {history}
-          width={W}
-          height={H}
-          max={storMax}
-          lines={[
-            { key: "disk_write", pick: (s) => s.disk_write },
-            { key: "disk_read", pick: (s) => s.disk_read },
-          ]}
-        />
-      </ChartCursor>
-      <div class="legend">
-        <span
-          ><i class="dot" style="background:{SERIES_COLOR.disk_read}"></i>{$t(
-            "detail.readNow",
-            {
-              v: rate(systemStats.disk_read_bytes),
-            },
-          )}</span
-        >
-        <span
-          ><i class="dot" style="background:{SERIES_COLOR.sent}"></i>{$t(
-            "detail.writeNow",
-            {
-              v: rate(systemStats.disk_write_bytes),
-            },
-          )}</span
-        >
-      </div>
-    </div>
-
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("detail.volumes")}</span>
-        {#if onSpace}
-          <button type="button" class="dlink" onclick={onSpace}>
-            {$t("space.title")}<ArrowUpRight size={14} aria-hidden="true" />
-          </button>
         {/if}
       </div>
-      {#each volumes as v, vi (v.mount)}
-        <div class="vol">
-          <div class="vrow">
-            <i class="dot" style="background:{TONE[vi % TONE.length]}"></i>
-            <span class="vname" title={v.name || v.mount}
-              >{v.name || v.mount}</span
+
+      <ProcRank
+        title="detail.topProcs"
+        right="% CPU"
+        rows={lists.cpu.slice(0, compact ? 4 : 5).map((p) => ({
+          pid: p.pid,
+          name: p.name,
+          usage: p.cpu_usage,
+          start_time: p.start_time,
+        }))}
+        color="var(--fob-cpu)"
+        {compact}
+        onOpen={(pid) => onOpenProcess?.(pid)}
+        onShowAll={() => onShowAll?.()}
+      />
+    {:else if kind === "gpu"}
+      {#each gpus as g, gi (g.id)}
+        {@const busy = enginesBusy(g)}
+        <div class="block" class:first={gi === 0}>
+          <div class="hb-top">
+            <span class="model" title={g.name}>{g.name}</span>
+            <span class="muted"
+              >{g.memory_total
+                ? `${formatGB(g.memory_total, 0)} ${memoryKind(g.memory_kind)}`
+                : memoryKind(g.memory_kind)}</span
             >
-            <span class="vtotal">{formatStorage(v.total, 0)}</span>
+          </div>
+          <div class="readings">
+            <span class="reading first">
+              <span class="rlabel">{$t("detail.usage")}</span>
+              <span class="bigv"
+                >{formatPercent(g.utilization, $t)}<small>%</small></span
+              >
+            </span>
+            <span class="reading">
+              <span class="rlabel">{$t("detail.frequency")}</span>
+              <span class="bigv"
+                >{g.core_clock_mhz != null
+                  ? g.core_clock_mhz.toFixed(0)
+                  : "—"}<small>MHz</small></span
+              >
+            </span>
+            <span class="reading">
+              <span class="rlabel">{$t("gpu.power")}</span>
+              <span class="bigv"
+                >{g.power_watts != null ? g.power_watts.toFixed(0) : "—"}<small
+                  >W</small
+                ></span
+              >
+            </span>
+          </div>
+          <ChartCursor
+            {history}
+            max={100}
+            format={pct1}
+            lines={[{ pick: gpuPick(g.id), color: SERIES_COLOR.gpu }]}
+          >
+            <Spark
+              class="graph"
+              dot="main"
+              {history}
+              width={W}
+              height={H}
+              max={100}
+              lines={[{ key: "gpu", pick: gpuPick(g.id) }]}
+            />
+          </ChartCursor>
+          <div class="axis">
+            <span>{$t("detail.axisLeft")}</span>
+            <span>{$t("detail.axisMid")}</span>
+            <span>{$t("detail.axisRight")}</span>
+          </div>
+        </div>
+
+        {#if g.engines?.length}
+          <div class="block">
+            <div class="blockname">
+              <span>{$t("gpu.engines")}</span>
+              {#if busy}
+                <span class="muted"
+                  >{$t("gpu.busiest", {
+                    v: engineLabel(busy[0], $locale),
+                  })}</span
+                >
+              {/if}
+            </div>
+            <div class="engine">
+              {#each g.engines as [engine, load] (engine)}
+                <div class="ecard" title={engineTitle(engine, $t)}>
+                  <span class="erow">
+                    <span class="ename">{engineLabel(engine, $locale)}</span>
+                    <span class="enum">{load.toFixed(0)}%</span>
+                  </span>
+                  <span class="meter">
+                    <i
+                      style={`width:${Math.min(100, load)}%;background:var(--fob-gpu)`}
+                    ></i>
+                  </span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        <div class="block">
+          <div class="blockname">
+            <span>{$t("detail.vram")}</span>
+            <span class="muted"
+              >{g.memory_used != null && g.memory_total != null
+                ? `${formatGB(g.memory_used, 1)} / ${formatGB(g.memory_total, 0)}`
+                : "—"}</span
+            >
           </div>
           <span class="meter wide">
             <i
-              style={`width:${pct(v.total - v.available, v.total)}%;background:${TONE[vi % TONE.length]}`}
+              style={`width:${pct(g.memory_used ?? 0, g.memory_total ?? 0)}%;background:var(--fob-gpu)`}
+            ></i>
+          </span>
+          {#if g.memory_total && g.memory_kind === "shared"}
+            <div class="datum">
+              <span class="muted">{$t("gpu.sharedInUse")}</span><b
+                >{g.memory_used != null ? formatGB(g.memory_used, 1) : "—"}</b
+              >
+            </div>
+          {/if}
+          <div class="datum">
+            <span class="muted">{$t("detail.available")}</span><b
+              >{g.memory_used != null && g.memory_total != null
+                ? formatGB(g.memory_total - g.memory_used, 1)
+                : "—"}</b
+            >
+          </div>
+          <div class="datum">
+            <span class="muted">{$t("gpu.temperature")}</span><b
+              >{g.temperature != null
+                ? `${g.temperature.toFixed(0)} °C`
+                : "—"}</b
+            >
+          </div>
+          <div class="datum">
+            <span class="muted">{$t("detail.fan")}</span><b
+              >{g.fan_percent != null
+                ? $t("detail.fanPct", { v: g.fan_percent.toFixed(0) })
+                : "—"}</b
+            >
+          </div>
+        </div>
+      {:else}
+        <p class="note">{$t("detail.noGpu")}</p>
+      {/each}
+
+      <ProcRank
+        title="detail.topProcs"
+        right="% GPU"
+        rows={lists.gpu.slice(0, compact ? 4 : 5).map((p) => ({
+          pid: p.pid,
+          name: p.name,
+          usage: p.gpu_usage,
+          start_time: p.start_time,
+        }))}
+        color="var(--fob-gpu)"
+        {compact}
+        onOpen={(pid) => onOpenProcess?.(pid)}
+        onShowAll={() => onShowAll?.()}
+      />
+    {:else if kind === "memory"}
+      <div class="block first">
+        <div class="hb-top">
+          <span class="model">{$t("detail.memTitle")}</span>
+          <span class="muted"
+            >{$t("detail.installed", {
+              v: formatGB(systemStats.memory_total, 0),
+            })}</span
+          >
+        </div>
+        <div class="donutRow">
+          <DonutRing
+            percent={pct(systemStats.memory_used, systemStats.memory_total)}
+            color="var(--fob-memory)"
+            size={compact ? 96 : 128}
+            {compact}
+          />
+          <div class="kvcol">
+            <div class="datum">
+              <span class="muted">{$t("detail.used")}</span><b
+                >{formatGB(systemStats.memory_used, 1)}</b
+              >
+            </div>
+            <div class="datum">
+              <span class="muted">{$t("detail.available")}</span><b
+                >{formatGB(memAvail, 1)}</b
+              >
+            </div>
+            <div class="datum">
+              <span class="muted">{$t("detail.unassigned")}</span><b
+                >{formatGB(systemStats.details.memory_unallocated ?? 0, 1)}</b
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="blockname">
+          <span>{$t("detail.memUsage")}</span>
+        </div>
+        <ChartCursor
+          {history}
+          max={100}
+          format={pct1}
+          lines={[{ pick: (s) => s.memory, color: SERIES_COLOR.memory }]}
+        >
+          <Spark
+            class="graph"
+            dot="main"
+            {history}
+            width={W}
+            height={H}
+            max={100}
+            lines={[{ key: "memory", pick: (s) => s.memory }]}
+          />
+        </ChartCursor>
+        <div class="axis">
+          <span>{$t("detail.axisLeft")}</span>
+          <span>{$t("detail.axisMid")}</span>
+          <span>{$t("detail.axisRight")}</span>
+        </div>
+      </div>
+
+      {#if commit}
+        <div class="block">
+          <div class="blockname">
+            <span>{$t("detail.committed")}</span>
+            <span class="muted"
+              >{((commit[0] / commit[1]) * 100).toFixed(1)}%</span
+            >
+          </div>
+          <span class="meter wide">
+            <i
+              style={`width:${pct(commit[0], commit[1])}%;background:var(--fob-cpu)`}
             ></i>
           </span>
           <div class="datum split">
             <span class="muted"
-              >{$t("detail.used")}
-              {formatStorage(v.total - v.available, 0)}</span
+              >{$t("detail.commitUsed", { v: formatGB(commit[0], 1) })}</span
             ><span class="muted"
-              >{$t("detail.available")} {formatStorage(v.available, 0)}</span
+              >{$t("detail.commitCap", { v: formatGB(commit[1], 1) })}</span
             >
           </div>
         </div>
-      {:else}
-        <p class="note">{$t("detail.noDrives")}</p>
-      {/each}
-    </div>
+      {/if}
 
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("detail.diskHealth")}</span>
-      </div>
-      {#if dhDisk}
-        <div class="datum">
-          <span class="muted">{dhDisk.model ?? $t("dh.diskNoModel")}</span>
-          {#if diskAlert(dhDisk)}
-            <span class="warn">{$t("dh.warnTitle")}</span>
-          {:else if dhDisk.windows.kind === "ok"}
-            <span class="check"
-              ><Check class="size-3.5" />{$t("detail.diskHealthOk")}</span
+      {#if systemStats.details.swap_total > 0}
+        <div class="block">
+          <div class="blockname">
+            <span>{commit ? $t("detail.pageFile") : $t("detail.swap")}</span>
+            <span class="muted"
+              >{(
+                (systemStats.details.swap_used /
+                  systemStats.details.swap_total) *
+                100
+              ).toFixed(0)}%</span
             >
-          {:else}
-            <span class="muted">{$t("dh.windowsNotReported")}</span>
-          {/if}
+          </div>
+          <span class="meter wide">
+            <i
+              style={`width:${pct(systemStats.details.swap_used, systemStats.details.swap_total)}%;background:var(--fob-gpu)`}
+            ></i>
+          </span>
+          <div class="datum split">
+            <span class="muted"
+              >{$t("detail.used")}{formatGB(
+                systemStats.details.swap_used,
+                1,
+              )}</span
+            ><span class="muted"
+              >{$t("detail.pageTotal", {
+                v: formatGB(systemStats.details.swap_total, 0),
+              })}</span
+            >
+          </div>
         </div>
-        <div class="datum">
+      {/if}
+
+      <ProcRank
+        title="detail.topProcs"
+        right="GB"
+        rows={lists.memory.slice(0, compact ? 4 : 5).map((p) => ({
+          pid: p.pid,
+          name: p.name,
+          usage: p.memory_usage,
+          start_time: p.start_time,
+        }))}
+        unit="GB"
+        color="var(--fob-memory)"
+        {compact}
+        onOpen={(pid) => onOpenProcess?.(pid)}
+        onShowAll={() => onShowAll?.()}
+      />
+    {:else if kind === "storage"}
+      <div class="block first">
+        <div class="hb-top">
+          <span class="model">{$t("detail.localStorage")}</span>
           <span class="muted"
-            >{BUS_NAMES[dhDisk.bus] ?? dhDisk.bus} ·
-            {dhDisk.volumes.join(" · ") || $t("dh.noLetter")}</span
+            >{$t("detail.volCount", {
+              n: volumes.length,
+              total: formatStorage(systemStats.disk_total_bytes, 0),
+            })}</span
           >
-          {#if onOpenDiskHealth}
-            <button type="button" class="dlink" onclick={onOpenDiskHealth}>
-              {$t("detail.viewSmart")}<ArrowUpRight
-                size={14}
-                aria-hidden="true"
-              />
+        </div>
+        <div class="readings">
+          <span class="reading first">
+            <span class="rlabel">{$t("detail.used")}</span>
+            <span class="bigv"
+              >{gbSplit(systemStats.disk_used_bytes)[0]}<small
+                >{gbSplit(systemStats.disk_used_bytes)[1]}</small
+              ></span
+            >
+          </span>
+          <span class="reading">
+            <span class="rlabel">{$t("detail.available")}</span>
+            <span class="bigv"
+              >{gbSplit(systemStats.disk_free_bytes)[0]}<small
+                >{gbSplit(systemStats.disk_free_bytes)[1]}</small
+              ></span
+            >
+          </span>
+          <span class="reading">
+            <span class="rlabel">{$t("detail.rate")}</span>
+            <span class="bigv"
+              >{rate(
+                (systemStats.disk_read_bytes ?? 0) +
+                  (systemStats.disk_write_bytes ?? 0),
+              )}</span
+            >
+          </span>
+        </div>
+        <ChartCursor
+          {history}
+          max={storMax}
+          format={rate}
+          lines={[
+            { pick: (s) => s.disk_read, color: SERIES_COLOR.disk_read },
+            { pick: (s) => s.disk_write, color: SERIES_COLOR.sent },
+          ]}
+        >
+          <Spark
+            class="graph"
+            dot="main"
+            {history}
+            width={W}
+            height={H}
+            max={storMax}
+            lines={[
+              { key: "disk_write", pick: (s) => s.disk_write },
+              { key: "disk_read", pick: (s) => s.disk_read },
+            ]}
+          />
+        </ChartCursor>
+        <div class="legend">
+          <span
+            ><i class="dot" style="background:{SERIES_COLOR.disk_read}"></i>{$t(
+              "detail.readNow",
+              {
+                v: rate(systemStats.disk_read_bytes),
+              },
+            )}</span
+          >
+          <span
+            ><i class="dot" style="background:{SERIES_COLOR.sent}"></i>{$t(
+              "detail.writeNow",
+              {
+                v: rate(systemStats.disk_write_bytes),
+              },
+            )}</span
+          >
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="blockname">
+          <span>{$t("detail.volumes")}</span>
+          {#if onSpace}
+            <button type="button" class="dlink" onclick={onSpace}>
+              {$t("space.title")}<ArrowUpRight size={14} aria-hidden="true" />
             </button>
           {/if}
         </div>
-      {:else if dhFailed}
-        <p class="note">{$t("dh.failedShort")}</p>
-      {:else}
-        <p class="note">{$t("dh.loading")}</p>
-      {/if}
-    </div>
-  {:else if kind === "network"}
-    <div class="block first">
-      <div class="hb-top">
-        <span class="model" title={primary?.name}
-          >{primary?.name ?? $t("detail.adapter")}</span
-        >
-        <span class="muted"
-          >{primary && (primary.received ?? 0) + (primary.sent ?? 0) > 0
-            ? $t("detail.netActive")
-            : $t("detail.netIdle")}</span
-        >
-      </div>
-      <div class="readings">
-        <span class="reading first">
-          <span class="rlabel">↓ {$t("detail.download")}</span>
-          <span class="bigv">{rate(systemStats.network_rx_bytes)}</span>
-        </span>
-        <span class="reading">
-          <span class="rlabel">↑ {$t("detail.upload")}</span>
-          <span class="bigv">{rate(systemStats.network_tx_bytes)}</span>
-        </span>
-      </div>
-      <ChartCursor
-        {history}
-        max={netMax}
-        format={rate}
-        lines={[
-          { pick: (s) => s.received, color: SERIES_COLOR.received },
-          { pick: (s) => s.sent, color: SERIES_COLOR.sent },
-        ]}
-      >
-        <Spark
-          class="graph"
-          dot="main"
-          {history}
-          width={W}
-          height={H}
-          max={netMax}
-          lines={[
-            { key: "sent", pick: (s) => s.sent },
-            { key: "received", pick: (s) => s.received },
-          ]}
-        />
-      </ChartCursor>
-      <div class="legend">
-        <span
-          ><i class="dot" style="background:{SERIES_COLOR.received}"></i>{$t(
-            "detail.rxTotal",
-            { v: formatGB(rxTotal, 1) },
-          )}</span
-        >
-        <span
-          ><i class="dot" style="background:{SERIES_COLOR.sent}"></i>{$t(
-            "detail.txTotal",
-            { v: formatGB(txTotal, 1) },
-          )}</span
-        >
-      </div>
-    </div>
-
-    {#if netApps}
-      <div class="block">
-        <div class="blockname">
-          <span>{$t("detail.app")}</span>
-          <span class="muted">{$t("detail.appCount", { n: activeApps })}</span>
-        </div>
-        <div class="datum split appsHead">
-          <span class="muted">{$t("detail.app")}</span>
-          <span class="muted num">↓ MB/s&nbsp;&nbsp;&nbsp;↑ MB/s</span>
-        </div>
-        {#each appRows as app (app.name)}
-          <div class="datum app" class:idle={app.rx + app.tx === 0}>
-            <span class="appname">
-              <span title={app.name}>{app.name}</span>
+        {#each volumes as v, vi (v.mount)}
+          <div class="vol">
+            <div class="vrow">
+              <i class="dot" style="background:{TONE[vi % TONE.length]}"></i>
+              <span class="vname" title={v.name || v.mount}
+                >{v.name || v.mount}</span
+              >
+              <span class="vtotal">{formatStorage(v.total, 0)}</span>
+            </div>
+            <span class="meter wide">
+              <i
+                style={`width:${pct(v.total - v.available, v.total)}%;background:${TONE[vi % TONE.length]}`}
+              ></i>
             </span>
-            <b class="nums">
-              <span style="color:{SERIES_COLOR.received}"
-                >{(app.rx / 1024 / 1024).toFixed(1)}</span
+            <div class="datum split">
+              <span class="muted"
+                >{$t("detail.used")}
+                {formatStorage(v.total - v.available, 0)}</span
+              ><span class="muted"
+                >{$t("detail.available")} {formatStorage(v.available, 0)}</span
               >
-              <span style="color:{SERIES_COLOR.sent}"
-                >{(app.tx / 1024 / 1024).toFixed(1)}</span
-              >
-            </b>
+            </div>
           </div>
         {:else}
-          <p class="note">{$t("detail.noAppTraffic")}</p>
+          <p class="note">{$t("detail.noDrives")}</p>
         {/each}
       </div>
-    {:else}
-      <div class="block">
-        <p class="note">
-          {$t("detail.perAppNeedsHelper")}
-          {#if setupState($sensorSetup) === "ready"}{$t(
-              "detail.waitingHelper",
-            )}{/if}
-        </p>
-        <SensorSetup status={$sensorSetup} />
-      </div>
-    {/if}
 
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("detail.adapter")}</span>
-      </div>
-      {#each interfaces as i (i.name)}
-        {@const active = (i.received ?? 0) + (i.sent ?? 0) > 0}
-        <div class="datum adapter">
-          <span class="appname">
-            {#if isWifi(i.name)}<Wifi
-                size={16}
-                aria-hidden="true"
-              />{:else}<Network size={16} aria-hidden="true" />{/if}
-            <span title={i.name}>{i.name}</span>
-            {#if active}
+      <div class="block">
+        <div class="blockname">
+          <span>{$t("detail.diskHealth")}</span>
+        </div>
+        {#if dhDisk}
+          <div class="datum">
+            <span class="muted">{dhDisk.model ?? $t("dh.diskNoModel")}</span>
+            {#if diskAlert(dhDisk)}
+              <span class="warn">{$t("dh.warnTitle")}</span>
+            {:else if dhDisk.windows.kind === "ok"}
               <span class="check"
-                ><Check class="size-3.5" />{$t("detail.netActive")}</span
+                ><Check class="size-3.5" />{$t("detail.diskHealthOk")}</span
               >
             {:else}
-              <span class="muted">{$t("detail.netIdle")}</span>
+              <span class="muted">{$t("dh.windowsNotReported")}</span>
             {/if}
-          </span>
-        </div>
-        <div class="datum split">
-          <span class="muted">{$t("detail.rxTx")}</span><b
-            >{rate(i.received)} ↓&nbsp;&nbsp;{rate(i.sent)} ↑</b
-          >
-        </div>
-      {:else}
-        <p class="note">{$t("detail.noAdapters")}</p>
-      {/each}
-    </div>
-
-    <div class="block">
-      <div class="blockname">
-        <span>{$t("detail.netTotals")}</span>
-        <span class="muted">{$t("detail.sinceBoot")}</span>
-      </div>
-      <span class="meter wide">
-        <i
-          style={`width:${pct(rxTotal, rxTotal + txTotal)}%;background:var(--fob-cpu)`}
-        ></i>
-      </span>
-      <div class="datum split">
-        <span class="muted">{$t("detail.rxTx")}</span><b
-          >{formatGB(rxTotal, 1)} / {formatGB(txTotal, 1)}</b
-        >
-      </div>
-    </div>
-  {:else if kind === "temp"}
-    <div class="sensor-setup-slot">
-      <SensorSetup status={$sensorSetup} />
-    </div>
-    <div class="block" class:first={!sensors.length}>
-      <div class="blockname">
-        <span>{$t("detail.temp")}</span>
-        {#if sensors.length}
-          <span class="check"
-            ><Check class="size-3.5" />{$t("sensors.online")}</span
-          >
+          </div>
+          <div class="datum">
+            <span class="muted"
+              >{BUS_NAMES[dhDisk.bus] ?? dhDisk.bus} ·
+              {dhDisk.volumes.join(" · ") || $t("dh.noLetter")}</span
+            >
+            {#if onOpenDiskHealth}
+              <button type="button" class="dlink" onclick={onOpenDiskHealth}>
+                {$t("detail.viewSmart")}<ArrowUpRight
+                  size={14}
+                  aria-hidden="true"
+                />
+              </button>
+            {/if}
+          </div>
+        {:else if dhFailed}
+          <p class="note">{$t("dh.failedShort")}</p>
+        {:else}
+          <p class="note">{$t("dh.loading")}</p>
         {/if}
       </div>
-      <div class="readings">
-        <span class="reading first">
-          <span class="rlabel">CPU</span>
-          <span class="bigv"
-            >{summary.cpuTemp ? summary.cpuTemp.value.toFixed(0) : "—"}<small
-              >°C</small
-            ></span
+    {:else if kind === "network"}
+      <div class="block first">
+        <div class="hb-top">
+          <span class="model" title={primary?.name}
+            >{primary?.name ?? $t("detail.adapter")}</span
           >
-        </span>
-        <span class="reading">
-          <span class="rlabel">GPU</span>
-          <span class="bigv"
-            >{summary.gpuTemp ? summary.gpuTemp.value.toFixed(0) : "—"}<small
-              >°C</small
-            ></span
+          <span class="muted"
+            >{primary && (primary.received ?? 0) + (primary.sent ?? 0) > 0
+              ? $t("detail.netActive")
+              : $t("detail.netIdle")}</span
           >
-        </span>
-        <span class="reading">
-          <span class="rlabel">CPU {$t("detail.fan")}</span>
-          <span class="bigv"
-            >{fanRows.length && fanRows[0].value > 0
-              ? fanRows[0].value.toFixed(0)
-              : "—"}<small>rpm</small></span
-          >
-        </span>
-      </div>
-      <ChartCursor
-        {history}
-        max={TEMP_MAX}
-        format={tempText}
-        lines={[
-          { pick: (s) => s.cpu_temp, color: SERIES_COLOR.cpu_temp },
-          { pick: (s) => s.gpu_temp, color: SERIES_COLOR.gpu_temp },
-        ]}
-      >
-        <Spark
-          class="graph"
-          dot="main"
+        </div>
+        <div class="readings">
+          <span class="reading first">
+            <span class="rlabel">↓ {$t("detail.download")}</span>
+            <span class="bigv">{rate(systemStats.network_rx_bytes)}</span>
+          </span>
+          <span class="reading">
+            <span class="rlabel">↑ {$t("detail.upload")}</span>
+            <span class="bigv">{rate(systemStats.network_tx_bytes)}</span>
+          </span>
+        </div>
+        <ChartCursor
           {history}
-          width={W}
-          height={H}
-          max={TEMP_MAX}
+          max={netMax}
+          format={rate}
           lines={[
-            { key: "gpu_temp", pick: (s) => s.gpu_temp },
-            { key: "cpu_temp", pick: (s) => s.cpu_temp },
+            { pick: (s) => s.received, color: SERIES_COLOR.received },
+            { pick: (s) => s.sent, color: SERIES_COLOR.sent },
           ]}
-        />
-      </ChartCursor>
-      <div class="legend">
-        <span
-          ><i class="dot" style="background:{SERIES_COLOR.cpu_temp}"
-          ></i>{summary.cpuTemp?.name ?? "CPU"}</span
         >
-        <span
-          ><i class="dot" style="background:{SERIES_COLOR.gpu_temp}"
-          ></i>{summary.gpuTemp?.name ?? "GPU"}</span
-        >
-      </div>
-    </div>
-
-    {#if tempFlat.length}
-      <div class="block">
-        <div class="blockname">
-          <span>{$t("detail.tempSensors")}</span>
-          <span class="muted"
-            >{$t("detail.sensorCount", { n: tempFlat.length })}</span
+          <Spark
+            class="graph"
+            dot="main"
+            {history}
+            width={W}
+            height={H}
+            max={netMax}
+            lines={[
+              { key: "sent", pick: (s) => s.sent },
+              { key: "received", pick: (s) => s.received },
+            ]}
+          />
+        </ChartCursor>
+        <div class="legend">
+          <span
+            ><i class="dot" style="background:{SERIES_COLOR.received}"></i>{$t(
+              "detail.rxTotal",
+              { v: formatGB(rxTotal, 1) },
+            )}</span
+          >
+          <span
+            ><i class="dot" style="background:{SERIES_COLOR.sent}"></i>{$t(
+              "detail.txTotal",
+              { v: formatGB(txTotal, 1) },
+            )}</span
           >
         </div>
-        {#each tempFlat as { s, color } (s.id || `${s.kind}:${s.name}`)}
-          <div class="datum sensorRow">
-            <span class="muted" title={s.name}>{s.name}</span>
-            <span class="meter thin">
-              <i
-                style={`width:${Math.min(100, Math.max(0, s.value))}%;background:${color}`}
-              ></i>
-            </span>
-            <b>{formatSensor(s)}</b>
-          </div>
-        {/each}
       </div>
-    {/if}
 
-    {#if fanRows.length}
-      <div class="block">
-        <div class="blockname">
-          <span>{$t("detail.fans")}</span>
-          <span class="muted"
-            >{$t("detail.fanCount", { n: fanRows.length })}</span
-          >
-        </div>
-        {#each fanRows as f (f.id || f.name)}
-          <div class="datum sensorRow">
-            <span class="muted" title={f.name}>{f.name}</span>
-            <span class="meter thin">
-              <i
-                style={`width:${Math.min(100, (f.value / fanMax) * 100)}%;background:var(--fob-io)`}
-              ></i>
-            </span>
-            <b
-              >{f.value > 0
-                ? `${Math.round(f.value).toLocaleString()} rpm`
-                : $t("detail.fanStopped")}</b
+      {#if netApps}
+        <div class="block">
+          <div class="blockname">
+            <span>{$t("detail.app")}</span>
+            <span class="muted">{$t("detail.appCount", { n: activeApps })}</span
             >
           </div>
+          <div class="datum split appsHead">
+            <span class="muted">{$t("detail.app")}</span>
+            <span class="muted num">↓ MB/s&nbsp;&nbsp;&nbsp;↑ MB/s</span>
+          </div>
+          {#each appRows as app (app.name)}
+            <div class="datum app" class:idle={app.rx + app.tx === 0}>
+              <span class="appname">
+                <span title={app.name}>{app.name}</span>
+              </span>
+              <b class="nums">
+                <span style="color:{SERIES_COLOR.received}"
+                  >{(app.rx / 1024 / 1024).toFixed(1)}</span
+                >
+                <span style="color:{SERIES_COLOR.sent}"
+                  >{(app.tx / 1024 / 1024).toFixed(1)}</span
+                >
+              </b>
+            </div>
+          {:else}
+            <p class="note">{$t("detail.noAppTraffic")}</p>
+          {/each}
+        </div>
+      {:else}
+        <div class="block">
+          <p class="note">
+            {$t("detail.perAppNeedsHelper")}
+            {#if setupState($sensorSetup) === "ready"}{$t(
+                "detail.waitingHelper",
+              )}{/if}
+          </p>
+          <SensorSetup status={$sensorSetup} />
+        </div>
+      {/if}
+
+      <div class="block">
+        <div class="blockname">
+          <span>{$t("detail.adapter")}</span>
+        </div>
+        {#each interfaces as i (i.name)}
+          {@const active = (i.received ?? 0) + (i.sent ?? 0) > 0}
+          <div class="datum adapter">
+            <span class="appname">
+              {#if isWifi(i.name)}<Wifi
+                  size={16}
+                  aria-hidden="true"
+                />{:else}<Network size={16} aria-hidden="true" />{/if}
+              <span title={i.name}>{i.name}</span>
+              {#if active}
+                <span class="check"
+                  ><Check class="size-3.5" />{$t("detail.netActive")}</span
+                >
+              {:else}
+                <span class="muted">{$t("detail.netIdle")}</span>
+              {/if}
+            </span>
+          </div>
+          <div class="datum split">
+            <span class="muted">{$t("detail.rxTx")}</span><b
+              >{rate(i.received)} ↓&nbsp;&nbsp;{rate(i.sent)} ↑</b
+            >
+          </div>
+        {:else}
+          <p class="note">{$t("detail.noAdapters")}</p>
         {/each}
       </div>
-    {/if}
 
-    {#if sources.length}
-      <p class="note">{$t("detail.source", { v: sources.join(", ") })}</p>
+      <div class="block">
+        <div class="blockname">
+          <span>{$t("detail.netTotals")}</span>
+          <span class="muted">{$t("detail.sinceBoot")}</span>
+        </div>
+        <span class="meter wide">
+          <i
+            style={`width:${pct(rxTotal, rxTotal + txTotal)}%;background:var(--fob-cpu)`}
+          ></i>
+        </span>
+        <div class="datum split">
+          <span class="muted">{$t("detail.rxTx")}</span><b
+            >{formatGB(rxTotal, 1)} / {formatGB(txTotal, 1)}</b
+          >
+        </div>
+      </div>
+    {:else if kind === "temp"}
+      <div class="sensor-setup-slot">
+        <SensorSetup status={$sensorSetup} />
+      </div>
+      <div class="block" class:first={!sensors.length}>
+        <div class="blockname">
+          <span>{$t("detail.temp")}</span>
+          {#if sensors.length}
+            <span class="check"
+              ><Check class="size-3.5" />{$t("sensors.online")}</span
+            >
+          {/if}
+        </div>
+        <div class="readings">
+          <span class="reading first">
+            <span class="rlabel">CPU</span>
+            <span class="bigv"
+              >{summary.cpuTemp ? summary.cpuTemp.value.toFixed(0) : "—"}<small
+                >°C</small
+              ></span
+            >
+          </span>
+          <span class="reading">
+            <span class="rlabel">GPU</span>
+            <span class="bigv"
+              >{summary.gpuTemp ? summary.gpuTemp.value.toFixed(0) : "—"}<small
+                >°C</small
+              ></span
+            >
+          </span>
+          <span class="reading">
+            <span class="rlabel">CPU {$t("detail.fan")}</span>
+            <span class="bigv"
+              >{fanRows.length && fanRows[0].value > 0
+                ? fanRows[0].value.toFixed(0)
+                : "—"}<small>rpm</small></span
+            >
+          </span>
+        </div>
+        <ChartCursor
+          {history}
+          max={TEMP_MAX}
+          format={tempText}
+          lines={[
+            { pick: (s) => s.cpu_temp, color: SERIES_COLOR.cpu_temp },
+            { pick: (s) => s.gpu_temp, color: SERIES_COLOR.gpu_temp },
+          ]}
+        >
+          <Spark
+            class="graph"
+            dot="main"
+            {history}
+            width={W}
+            height={H}
+            max={TEMP_MAX}
+            lines={[
+              { key: "gpu_temp", pick: (s) => s.gpu_temp },
+              { key: "cpu_temp", pick: (s) => s.cpu_temp },
+            ]}
+          />
+        </ChartCursor>
+        <div class="legend">
+          <span
+            ><i class="dot" style="background:{SERIES_COLOR.cpu_temp}"
+            ></i>{summary.cpuTemp?.name ?? "CPU"}</span
+          >
+          <span
+            ><i class="dot" style="background:{SERIES_COLOR.gpu_temp}"
+            ></i>{summary.gpuTemp?.name ?? "GPU"}</span
+          >
+        </div>
+      </div>
+
+      {#if tempFlat.length}
+        <div class="block">
+          <div class="blockname">
+            <span>{$t("detail.tempSensors")}</span>
+            <span class="muted"
+              >{$t("detail.sensorCount", { n: tempFlat.length })}</span
+            >
+          </div>
+          {#each tempFlat as { s, color } (s.id || `${s.kind}:${s.name}`)}
+            <div class="datum sensorRow">
+              <span class="muted" title={s.name}>{s.name}</span>
+              <span class="meter thin">
+                <i
+                  style={`width:${Math.min(100, Math.max(0, s.value))}%;background:${color}`}
+                ></i>
+              </span>
+              <b>{formatSensor(s)}</b>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      {#if fanRows.length}
+        <div class="block">
+          <div class="blockname">
+            <span>{$t("detail.fans")}</span>
+            <span class="muted"
+              >{$t("detail.fanCount", { n: fanRows.length })}</span
+            >
+          </div>
+          {#each fanRows as f (f.id || f.name)}
+            <div class="datum sensorRow">
+              <span class="muted" title={f.name}>{f.name}</span>
+              <span class="meter thin">
+                <i
+                  style={`width:${Math.min(100, (f.value / fanMax) * 100)}%;background:var(--fob-io)`}
+                ></i>
+              </span>
+              <b
+                >{f.value > 0
+                  ? `${Math.round(f.value).toLocaleString()} rpm`
+                  : $t("detail.fanStopped")}</b
+              >
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      {#if sources.length}
+        <p class="note">{$t("detail.source", { v: sources.join(", ") })}</p>
+      {/if}
     {/if}
-  {/if}
+  </div>
 </section>
 
 <style>
   .detail {
     display: flex;
     flex-direction: column;
-    padding-top: 4px;
+    padding-top: 0;
+  }
+  /* The main drawer scrolls the whole section; the compact mini window
+     keeps the 40px bar fixed and scrolls only the body below it. */
+  .detail-scroll {
+    display: contents;
+  }
+  .compact .detail-scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent)
+      transparent;
+  }
+  .compact .detail-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+  .compact .detail-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--foreground) 22%, transparent);
+    border-radius: 2px;
   }
   .head {
     display: flex;
@@ -1211,7 +1242,7 @@
     display: none;
   }
   .detail.compact .sensor-setup-slot {
-    margin-top: 10px;
+    margin: 0 0 12px;
   }
   .block {
     border-top: 1px solid var(--border);
@@ -1297,7 +1328,13 @@
     overflow: visible;
   }
   .compact :global(.graph) {
-    height: 56px;
+    height: 52px;
+  }
+  .compact :global(.spark-box) {
+    height: 52px;
+  }
+  .compact .axis {
+    margin-top: 6px;
   }
   .axis {
     display: flex;
@@ -1559,11 +1596,20 @@
   /* ---- 360px mini window scope: a second, smaller type scale so the
      drawer breathes instead of squeezing the 554px drawer's sizes. ---- */
   .compact .head {
-    height: 42px;
-    padding-bottom: 0;
+    height: 40px;
+    padding: 0 14px;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    flex: none;
   }
   .compact .head h2 {
     font-size: 14px;
+    font-weight: 600;
+  }
+  .compact .back {
+    height: 26px;
+    padding: 0 8px 0 4px;
+    border-radius: 6px;
   }
   .compact .model {
     font-size: 13.5px;
@@ -1571,8 +1617,8 @@
   .compact .readings {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 12px;
-    margin: 10px 0 12px;
+    gap: 8px 14px;
+    margin: 10px 0;
   }
   .compact .reading:not(:first-child) {
     padding-left: 0;
@@ -1588,12 +1634,26 @@
     font-size: 11px;
   }
   .compact .block {
-    margin-top: 12px;
-    padding-top: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
+  }
+  /* The scroll container supplies the first block's 14px top air. */
+  .compact .block.first {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
   }
   .compact .blockname {
     font-size: 13px;
     margin-bottom: 8px;
+    min-height: 18px;
+  }
+  .compact .groupD {
+    margin-top: 8px;
+    margin-bottom: 5px;
+  }
+  .compact .groupD:first-of-type {
+    margin-top: 0;
   }
   .compact .datum {
     min-height: 24px;
@@ -1604,6 +1664,7 @@
     font-size: 12px;
   }
   .compact .tilesD {
+    margin-top: 0;
     grid-template-columns: repeat(4, 1fr);
     gap: 5px;
   }

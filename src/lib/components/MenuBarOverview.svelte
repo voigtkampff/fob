@@ -127,8 +127,16 @@
     void invoke("reset_mini_position").catch((e) => (error = String(e)));
   }
   $: alpha = miniOpacity($settingsStore.behavior.miniOpacity) / 100;
-  $: if (typeof document !== "undefined")
+  $: if (typeof document !== "undefined") {
     document.documentElement.style.setProperty("--mini-alpha", String(alpha));
+    // --surface bakes --surface-alpha at :root, so a local override on .mini
+    // can never reach it; the companion slider writes the root directly and
+    // stays fully independent of the main window's mainBlur.
+    document.documentElement.style.setProperty(
+      "--surface-alpha",
+      String(alpha),
+    );
+  }
   $: if (typeof document !== "undefined") {
     const theme = $themeStore;
     const ink = miniInk(
@@ -220,8 +228,19 @@
       onmouseup={() => (press = null)}
       ondblclick={backToTray}
     >
-      <img src="/fob.svg" alt="" class="mini-logo" />
-      <span class="mini-title">{$t("app.name")}</span>
+      <!-- The title mirrors the overview: clicking it opens the system
+           detail, the mini window's only entry to that drawer. -->
+      <button
+        type="button"
+        class="mini-sys"
+        aria-label={$t("mini.sysAria")}
+        title={$t("mini.sysAria")}
+        onmousedown={(e) => e.stopPropagation()}
+        onclick={() => (detail = "system")}
+      >
+        <img src="/fob.svg" alt="" class="mini-logo" />
+        <span class="mini-title">{$t("app.name")}</span>
+      </button>
       <i
         class="mini-status-dot"
         class:paused={!!data?.paused}
@@ -357,9 +376,6 @@
     height: 100vh;
   }
   .mini {
-    /* The Aurora surface gradient rides the window's own alpha so the
-       opacity slider thins the glass without touching the desktop blur. */
-    --surface-alpha: calc(var(--mini-alpha, 1) * 0.92);
     height: 100vh;
     display: flex;
     flex-direction: column;
@@ -394,6 +410,22 @@
     width: 21px;
     height: 21px;
     flex: none;
+  }
+  .mini-bar :global(button.mini-sys) {
+    width: auto;
+    height: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: none;
+    padding: 0;
+    border-radius: 6px;
+    color: inherit;
+    cursor: pointer;
+  }
+  .mini-bar :global(button.mini-sys:hover) {
+    color: var(--foreground);
   }
   .mini-bar :global(button) {
     width: 26px;

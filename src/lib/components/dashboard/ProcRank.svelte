@@ -135,6 +135,12 @@
     width: 52px;
   }
   /* 360px mini window: tighter rows, narrower meters, smaller values. */
+  /* The compact drawer owns the 14/14 hairline rhythm; ProcRank carries
+     its own .block scope so it needs the override here. */
+  .block.compact {
+    margin-top: 14px;
+    padding-top: 14px;
+  }
   .block.compact .blockname {
     font-size: 13px;
   }
