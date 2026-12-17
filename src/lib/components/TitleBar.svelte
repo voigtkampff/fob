@@ -28,6 +28,7 @@
     RectangleEllipsis,
     Minus,
     Square,
+    Copy,
     X,
   } from "@lucide/svelte";
   export let isFrozen: boolean;
@@ -194,7 +195,9 @@
       aria-label={maximized ? $t("title.restore") : $t("title.maximize")}
       title={maximized ? $t("title.restore") : $t("title.maximize")}
       onclick={() => void getCurrentWindow().toggleMaximize()}
-      ><Square class="size-4" /></button
+      >{#if maximized}<Copy class="size-4" />{:else}<Square
+          class="size-4"
+        />{/if}</button
     >
     <button
       class="winbtn win-close"
@@ -242,15 +245,17 @@
     background: var(--destructive);
     color: var(--destructive-foreground);
   }
+  /* The bar shares the window's glass surface: no fill of its own, only the
+     1px hairline against the content, exactly like the design's .head. */
   .title-bar {
     height: 76px;
     flex: none;
     display: flex;
     align-items: center;
     gap: 18px;
-    padding: 0 20px;
+    padding: 0 28px;
     border-bottom: 1px solid var(--border);
-    background: var(--card);
+    background: transparent;
   }
   .brand {
     display: flex;

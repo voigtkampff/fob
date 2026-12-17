@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { platform } from "@tauri-apps/plugin-os";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { settingsStore } from "$lib/stores/settings";
@@ -26,9 +27,19 @@
   let interactive = $state(false);
   let row: HTMLDivElement | undefined = $state();
   let lastWidth = 0;
+  let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
   // Bumped after each resize: WebKitGTK (Linux) repaints only the changed
   // text of a resized transparent window; a fresh row is painted whole.
+  // Windows never remounts the row — doing so would replay the entrance
+  // animation on every poll and read as a flicker.
   let paint = $state(0);
+  function fit(width: number) {
+    void invoke("overlay_fit", { width, height: MODE_HEIGHT[mode] })
+      .then(() => {
+        if (platform() === "linux") setTimeout(() => paint++, 150);
+      })
+      .catch(() => {});
+  }
   const config = $derived(overlaySettings($settingsStore.behavior));
   const shown = $derived(
     cells(
@@ -162,12 +173,19 @@
     void shown;
     void tick().then(() => {
       const width = Math.ceil(row?.getBoundingClientRect().width ?? 0);
-      if (width && Math.abs(width - lastWidth) >= 4) {
-        lastWidth = width;
-        void invoke("overlay_fit", { width, height: MODE_HEIGHT[mode] })
-          .then(() => setTimeout(() => paint++, 150))
-          .catch(() => {});
+      if (!width) return;
+      // Growth refits at once; shrinking is debounced so a value changing
+      // width back and forth cannot thrash the window geometry.
+      const grow = width > lastWidth + 2;
+      const shrink = width < lastWidth - 16;
+      if (!grow && !shrink) return;
+      lastWidth = width;
+      if (shrink) {
+        clearTimeout(shrinkTimer);
+        shrinkTimer = setTimeout(() => fit(width), 220);
+        return;
       }
+      fit(width);
     });
   });
   let bar: HTMLDivElement | undefined = $state();
@@ -212,6 +230,7 @@
     destroyed = true;
     clearInterval(timer);
     clearTimeout(throttleTimer);
+    clearTimeout(shrinkTimer);
     stops.forEach((stop) => stop());
   });
 </script>
@@ -250,7 +269,7 @@
     if (interactive && e.button === 0) void getCurrentWindow().startDragging();
   }}
 >
-  {#key paint}<div class="row" bind:this={row}>
+  {#key platform() === "linux" ? paint : 0}<div class="row" bind:this={row}>
       {#each meta as m, mi (m.cell.key ?? m.cell.id)}
         {@const cell = m.cell}
         {@const chart =
@@ -337,6 +356,11 @@
     overflow: hidden;
     margin: 0;
   }
+  /* The entrance animation belongs to the bar, which mounts once per
+     window; the row refits on resize and must never replay it. */
+  .bar {
+    animation: ob-in 190ms var(--ease-aurora);
+  }
   .bar {
     --ob-height: 44px;
     --ob-box: 14px;
@@ -388,7 +412,6 @@
     gap: var(--ob-gap-metric);
     padding: 0 var(--ob-pad-x);
     white-space: nowrap;
-    animation: ob-in 190ms var(--ease-aurora);
   }
   @keyframes ob-in {
     from {

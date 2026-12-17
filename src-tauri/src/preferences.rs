@@ -124,6 +124,8 @@ fn merge(config: &mut Value, patch: &Value) {
                 | "overlayEnabled" | "overlayLocked" | "launchAtLogin" => value.is_boolean(),
                 // Fob status bar (overlay.rs, src/lib/utils/overlay.js).
                 "overlayOpacity" => value.as_u64().is_some_and(|n| n <= 100),
+                // Main-window glass strength (0..100), theme.ts -> --surface-alpha.
+                "mainBlur" => value.as_u64().is_some_and(|n| (0..=100).contains(&n)),
                 "overlayCharts" => value.is_boolean(),
                 "overlayTheme" => value.as_str().is_some_and(|name| {
                     name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric())
@@ -607,6 +609,23 @@ mod tests {
         }
     }
     use serde_json::json;
+    #[test]
+    fn mainblur_is_a_percentage_and_invalid_values_are_rejected() {
+        let defaults = defaults();
+        assert_eq!(defaults["behavior"]["mainBlur"], 50);
+        let mut config = defaults.clone();
+        merge(&mut config, &json!({"behavior":{"mainBlur":0}}));
+        assert_eq!(config["behavior"]["mainBlur"], 0);
+        merge(&mut config, &json!({"behavior":{"mainBlur":100}}));
+        assert_eq!(config["behavior"]["mainBlur"], 100);
+        merge(&mut config, &json!({"behavior":{"mainBlur":101}}));
+        assert_eq!(
+            config["behavior"]["mainBlur"], 100,
+            "out of range is dropped"
+        );
+        merge(&mut config, &json!({"behavior":{"mainBlur":"50"}}));
+        assert_eq!(config["behavior"]["mainBlur"], 100, "strings are dropped");
+    }
     #[test]
     fn legacy_partial_configs_keep_defaults_and_reject_invalid_values() {
         let mut config = defaults();

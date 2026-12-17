@@ -48,6 +48,7 @@
     KillProcessModal,
   } from "$lib/components/index";
   import { themeStore, settingsStore, processStore } from "$lib/stores/index";
+  import { bindGlass } from "$lib/stores/theme";
   import { column_definitions } from "$lib/definitions/columns";
   import { moveNextTo, normalizeOrder } from "$lib/utils/layout-order.js";
   import { manualWidths } from "$lib/utils/table-layout.js";
@@ -108,6 +109,12 @@
     tab = "dashboard";
     openDetail("diskHealth");
   }
+
+  /** Live glass strength: the ThemeGallery slider writes mainBlur; the
+   * store subscription maps it to --surface-alpha and tells the window when
+   * the native blur (Acrylic) still makes sense (never at 0, never on
+   * TauCeti). */
+  bindGlass();
   function openProcessFromOverview(p: { pid: number }) {
     const full = $processStore.processes.find((x) => x.pid === p.pid);
     if (full) processStore.showProcessDetails(full);

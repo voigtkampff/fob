@@ -31,7 +31,7 @@ impl MainBackdrop {
 #[cfg(target_os = "windows")]
 pub fn setup_window_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
     apply_main_backdrop(window, MainBackdrop::Mica).ok_or("no window backdrop")?;
-    round_corners(window);
+    round_corners(window, false);
     if let Ok(hwnd) = window.hwnd() {
         // The frameless window has no caption; keep the system backdrop in
         // its active look the same way the mini window does.
@@ -42,14 +42,14 @@ pub fn setup_window_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::e
 
 /// Windows 11 rounds the frameless main window and its native shadow follows
 /// the corners; Windows 10 ignores the attribute and keeps square corners.
+/// The Aurora series gets the full 8px round, TauCeti the 4px small round so
+/// the DWM clip, the native shadow and the CSS 1px inner border stay aligned.
 #[cfg(target_os = "windows")]
-fn round_corners(window: &WebviewWindow) {
+fn round_corners(window: &WebviewWindow, small: bool) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    };
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE};
     if let Ok(hwnd) = window.hwnd() {
-        let preference = DWMWCP_ROUND;
+        let preference = corner_preference(small);
         unsafe {
             let _ = DwmSetWindowAttribute(
                 HWND(hwnd.0 as _),
@@ -58,6 +58,18 @@ fn round_corners(window: &WebviewWindow) {
                 std::mem::size_of_val(&preference) as u32,
             );
         }
+    }
+}
+
+/// Corner preference the window asks for: mirrors DWMWCP_ROUNDSMALL (3) for
+/// TauCeti and DWMWCP_ROUND (2) for the Aurora series. Pure so the mapping
+/// is covered by a unit test on every platform.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn corner_preference(small: bool) -> u32 {
+    if small {
+        3
+    } else {
+        2
     }
 }
 
@@ -140,7 +152,11 @@ pub fn apply_main_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option
 }
 
 #[tauri::command]
-pub async fn set_main_backdrop(app: tauri::AppHandle, glass: bool) -> Result<(), String> {
+pub async fn set_main_backdrop(
+    app: tauri::AppHandle,
+    glass: bool,
+    small: bool,
+) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use tauri::Manager;
@@ -150,13 +166,14 @@ pub async fn set_main_backdrop(app: tauri::AppHandle, glass: bool) -> Result<(),
                 if apply_main_backdrop(&window, MainBackdrop::for_page(glass)).is_none() {
                     eprintln!("main backdrop: none applied");
                 }
+                round_corners(&window, small);
             }
         })
         .map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, glass);
+        let _ = (app, glass, small);
         Ok(())
     }
 }
@@ -259,8 +276,16 @@ mod tests {
         assert_eq!(MainBackdrop::for_page(false), MainBackdrop::Mica);
         let css = include_str!("../../../src/app.css").replace('\r', "");
         assert!(!css.contains("data-theme=\"glassy\""));
+        // The glass flag now also drops to false at mainBlur 0 (opaque
+        // surface, no native blur), and TauCeti never asks for glass.
         let theme = include_str!("../../../src/lib/stores/theme.ts");
-        assert!(theme.contains("glass: theme.name !== \"TauCeti\""));
+        assert!(theme.contains("themeName !== \"TauCeti\" && mainBlur > 0"));
+    }
+    #[test]
+    fn corner_preference_matches_the_dwm_constants() {
+        // DWMWCP_ROUND = 2 (Aurora 8px), DWMWCP_ROUNDSMALL = 3 (TauCeti 4px).
+        assert_eq!(super::corner_preference(false), 2);
+        assert_eq!(super::corner_preference(true), 3);
     }
     struct Fake {
         mica: bool,

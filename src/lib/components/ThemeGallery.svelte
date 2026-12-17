@@ -2,7 +2,7 @@
   import ThemeDots from "./ThemeDots.svelte";
   import TauCetiMark from "./TauCetiMark.svelte";
   import { t } from "$lib/i18n";
-  import { themeStore } from "$lib/stores";
+  import { themeStore, settingsStore } from "$lib/stores";
   import { themes } from "$lib/definitions";
   import { matchesTheme } from "$lib/utils/theme-search.js";
   import { THEME_GROUPS } from "$lib/constants";
@@ -27,6 +27,14 @@
     themeStore.setTheme(name);
     onselect();
     query = "";
+  }
+  // Window backdrop blur: 0 = fully opaque glass, 100 = most desktop blur.
+  $: blur = $settingsStore?.behavior?.mainBlur ?? 50;
+  $: tauCeti = $themeStore.name === "TauCeti";
+  function setBlur(value: number) {
+    settingsStore.updateConfig({
+      behavior: { ...$settingsStore.behavior, mainBlur: value },
+    });
   }
 </script>
 
@@ -66,4 +74,26 @@
     </div>{:else}<p class="p-3 text-center text-sm text-muted-foreground">
       {$t("theme.none")}
     </p>{/each}
+</div>
+<div class="mt-3 border-t border-border px-2 pt-3">
+  <div class="flex items-center justify-between gap-3 text-xs">
+    <label for="main-blur" class="font-medium text-muted-foreground">
+      {$t("theme.backdropBlur")}
+    </label>
+    <span class="tabular-nums text-muted-foreground">{blur}%</span>
+  </div>
+  <input
+    id="main-blur"
+    type="range"
+    min="0"
+    max="100"
+    class="mt-2 w-full disabled:opacity-40"
+    style="accent-color: var(--primary)"
+    disabled={tauCeti}
+    value={blur}
+    oninput={(e) => setBlur(Number(e.currentTarget.value))}
+  />
+  {#if tauCeti}<p class="mt-1 text-[11px] text-muted-foreground">
+      {$t("theme.backdropBlurTauCeti")}
+    </p>{/if}
 </div>

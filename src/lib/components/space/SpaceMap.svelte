@@ -316,6 +316,16 @@
       color-mix(in oklab, var(--muted-foreground) 28%, var(--card)) 6px 12px
     );
   }
+  /* Parent and child tiles are siblings in absolute positioning: children
+     must always paint above the directory that contains them, including
+     while the parent is hovered (hot). The hover glow stays on the parent
+     itself, never lifting it over its children. */
+  .tile:not(.inner) {
+    z-index: 1;
+  }
+  .tile.inner {
+    z-index: 2;
+  }
   .tile.hot {
     z-index: 1;
     border-color: var(--tone);
@@ -358,7 +368,7 @@
   }
   .tip {
     position: absolute;
-    z-index: 5;
+    z-index: 10;
     max-width: min(480px, 90%);
     padding: 6px 8px;
     border-radius: 6px;

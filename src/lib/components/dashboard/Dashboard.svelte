@@ -114,22 +114,6 @@
     if (expandable) detail = kind;
     else onOpen?.(kind);
   }
-  function trendLast(pick: (s: ResourceSample) => number | null | undefined) {
-    if (!history.length) return null;
-    const right = history[history.length - 1].timestamp;
-    for (let i = history.length - 1; i >= 0; i--) {
-      const s = history[i];
-      if (s.timestamp < right - windowMs) break;
-      const v = pick(s);
-      if (typeof v === "number" && Number.isFinite(v)) return v;
-    }
-    return null;
-  }
-  $: trendDots = [
-    { color: SERIES_COLOR.cpu, value: trendLast((s) => s.cpu) },
-    { color: SERIES_COLOR.gpu, value: trendLast(pickGpu) },
-    { color: SERIES_COLOR.memory, value: trendLast((s) => s.memory) },
-  ];
   $: gpuDev = gpus.find((g) => g.name === gpu.name) ?? null;
   /** One fan row per device (CPU / GPU) with the fastest fan's RPM. */
   $: fanDeviceRows = fanGroups(sensors)
@@ -581,14 +565,6 @@
         <span class="ov-ylab" style="top:calc(50% - 5px)">50%</span>
         <span class="ov-ylab" style="top:calc(75% - 5px)">25%</span>
         <span class="ov-ylab" style="bottom:-5px">0%</span>
-        {#each trendDots as d, i (i)}
-          {#if d.value != null}
-            <span
-              class="ov-enddot"
-              style={`top:calc(${100 - d.value}% - 3px);background:${d.color}`}
-            ></span>
-          {/if}
-        {/each}
       </div>
       <div class="ov-xaxis">
         {#each axisSecs as s (s)}
@@ -609,14 +585,28 @@
             <span class="ov-netvalue tabular-nums"
               >{down.value}<small>{down.unit}</small></span
             >
-            <Spark
-              class="ov-minispark"
-              {history}
-              width={120}
-              height={26}
-              max={netDownMax}
-              lines={[{ key: "received", pick: (s) => s.received }]}
-            />
+            <span class="ov-sparkwrap">
+              <ChartCursor
+                {history}
+                max={netDownMax}
+                format={rateText}
+                lines={[
+                  {
+                    pick: (s) => s.received,
+                    color: SERIES_COLOR.received,
+                  },
+                ]}
+              >
+                <Spark
+                  class="ov-minispark"
+                  {history}
+                  width={120}
+                  height={26}
+                  max={netDownMax}
+                  lines={[{ key: "received", pick: (s) => s.received }]}
+                />
+              </ChartCursor>
+            </span>
           </span>
           <span class="ov-netrow">
             <span class="ov-netlabel"
@@ -625,14 +615,23 @@
             <span class="ov-netvalue tabular-nums"
               >{up.value}<small>{up.unit}</small></span
             >
-            <Spark
-              class="ov-minispark"
-              {history}
-              width={120}
-              height={26}
-              max={netUpMax}
-              lines={[{ key: "sent", pick: (s) => s.sent, solid: true }]}
-            />
+            <span class="ov-sparkwrap">
+              <ChartCursor
+                {history}
+                max={netUpMax}
+                format={rateText}
+                lines={[{ pick: (s) => s.sent, color: SERIES_COLOR.sent }]}
+              >
+                <Spark
+                  class="ov-minispark"
+                  {history}
+                  width={120}
+                  height={26}
+                  max={netUpMax}
+                  lines={[{ key: "sent", pick: (s) => s.sent, solid: true }]}
+                />
+              </ChartCursor>
+            </span>
           </span>
         </button>
         <button class="ov-block" onclick={() => open("storage")}>
@@ -663,28 +662,56 @@
           {#if summary.cpuTemp || summary.gpuTemp}
             <span class="ov-netrow ov-trow">
               <span class="ov-netlabel">CPU</span>
-              <Spark
-                class="ov-minispark"
-                {history}
-                width={120}
-                height={26}
-                max={TEMP_MAX}
-                lines={[{ key: "cpu_temp", pick: (s) => s.cpu_temp }]}
-              />
+              <span class="ov-sparkwrap">
+                <ChartCursor
+                  {history}
+                  max={TEMP_MAX}
+                  format={tempText}
+                  lines={[
+                    {
+                      pick: (s) => s.cpu_temp,
+                      color: SERIES_COLOR.cpu_temp,
+                    },
+                  ]}
+                >
+                  <Spark
+                    class="ov-minispark"
+                    {history}
+                    width={120}
+                    height={26}
+                    max={TEMP_MAX}
+                    lines={[{ key: "cpu_temp", pick: (s) => s.cpu_temp }]}
+                  />
+                </ChartCursor>
+              </span>
               <span class="ov-netvalue tabular-nums"
                 >{summary.cpuTemp ? formatSensor(summary.cpuTemp) : "—"}</span
               >
             </span>
             <span class="ov-netrow ov-trow">
               <span class="ov-netlabel">GPU</span>
-              <Spark
-                class="ov-minispark"
-                {history}
-                width={120}
-                height={26}
-                max={TEMP_MAX}
-                lines={[{ key: "gpu_temp", pick: (s) => s.gpu_temp }]}
-              />
+              <span class="ov-sparkwrap">
+                <ChartCursor
+                  {history}
+                  max={TEMP_MAX}
+                  format={tempText}
+                  lines={[
+                    {
+                      pick: (s) => s.gpu_temp,
+                      color: SERIES_COLOR.gpu_temp,
+                    },
+                  ]}
+                >
+                  <Spark
+                    class="ov-minispark"
+                    {history}
+                    width={120}
+                    height={26}
+                    max={TEMP_MAX}
+                    lines={[{ key: "gpu_temp", pick: (s) => s.gpu_temp }]}
+                  />
+                </ChartCursor>
+              </span>
               <span class="ov-netvalue tabular-nums"
                 >{summary.gpuTemp ? formatSensor(summary.gpuTemp) : "—"}</span
               >
@@ -1315,15 +1342,6 @@
     color: var(--muted-foreground);
     pointer-events: none;
   }
-  .ov-enddot {
-    position: absolute;
-    right: -3px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    pointer-events: none;
-    box-shadow: 0 0 0 2px var(--background);
-  }
   .ov-xaxis {
     display: flex;
     justify-content: space-between;
@@ -1417,6 +1435,16 @@
     height: 26px;
     margin-left: auto;
     flex: none;
+    /* The cursor tooltip floats above the curve; never clip it. */
+    overflow: visible;
+  }
+  .ov-netrow {
+    overflow: visible;
+  }
+  .ov-sparkwrap {
+    width: 120px;
+    flex: none;
+    margin-left: auto;
   }
   .ov-storagevalue {
     font-size: 22px;

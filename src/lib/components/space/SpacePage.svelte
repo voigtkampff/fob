@@ -247,20 +247,24 @@
     <h2 id="space-title">{$t("space.title")}</h2>
     <div class="status" aria-live="polite">
       {#if scanning && status}
-        <span class="pulse"></span>{$t("space.scanning", {
-          n: status.files.toLocaleString(),
-          v: formatBytes(status.bytes),
-          s: (status.elapsedMs / 1000).toFixed(0),
-        })}{#if status.skipped}<span class="muted">
+        <span class="pulse"></span><span class="count"
+          >{$t("space.scanning", {
+            n: status.files.toLocaleString(),
+            v: formatBytes(status.bytes),
+            s: (status.elapsedMs / 1000).toFixed(0),
+          })}</span
+        >{#if status.skipped}<span class="muted">
             · {$t("space.skipped", { n: status.skipped })}</span
           >{/if}
         <span class="current" title={status.current}>{status.current}</span>
       {:else if scan}
-        {$t("space.scanned", {
-          d: when(scan.scannedAt),
-          n: scan.files.toLocaleString(),
-          s: (scan.elapsedMs / 1000).toFixed(1),
-        })}{#if scan.skipped}<span class="muted">
+        <span class="count"
+          >{$t("space.scanned", {
+            d: when(scan.scannedAt),
+            n: scan.files.toLocaleString(),
+            s: (scan.elapsedMs / 1000).toFixed(1),
+          })}</span
+        >{#if scan.skipped}<span class="muted">
             · {$t("space.skipped", { n: scan.skipped })}</span
           >{/if}
         {#if scan.method}
@@ -515,15 +519,22 @@
     min-height: 0;
     padding: 18px 38px 12px;
   }
+  /* The title never wraps; a long scan path truncates inside .status. */
   .head-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
+    min-width: 0;
     justify-content: space-between;
     gap: 12px;
     flex: none;
   }
+  .count {
+    flex-shrink: 0;
+  }
   h2 {
     font-size: 25px;
+    white-space: nowrap;
+    flex-shrink: 0;
     font-weight: 660;
     letter-spacing: -0.04em;
   }
@@ -532,6 +543,9 @@
     align-items: center;
     gap: 4px;
     min-height: 18px;
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
     font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
@@ -539,6 +553,7 @@
   .current {
     margin-left: 8px;
     min-width: 0;
+    flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--muted-foreground);

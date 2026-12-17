@@ -1,5 +1,7 @@
 <script lang="ts">
   import Spark from "$lib/components/charts/Spark.svelte";
+  import ChartCursor from "$lib/components/charts/ChartCursor.svelte";
+  import { percentText as pct1 } from "$lib/utils/chart-cursor.js";
   import { SERIES_COLOR } from "$lib/utils/chart-style.js";
   import {
     averageCpu,
@@ -28,10 +30,13 @@
   $: last = history.length ? history[history.length - 1] : null;
   $: ioRate = last ? (last.disk_read ?? 0) + (last.disk_write ?? 0) : null;
   $: io = ioRate != null && ioRate > 0 ? formatRate(ioRate) : null;
-  $: downMax = windowPeak(history, (s) => s.disk_read ?? 0, 1024);
-  $: upMax = windowPeak(history, (s) => s.disk_write ?? 0, 1024);
   const pickIo = (s: ResourceSample) =>
     (s.disk_read ?? 0) + (s.disk_write ?? 0);
+  $: ioMax = windowPeak(history, pickIo, 1024);
+  const rateText = (v: number) => {
+    const r = formatRate(v);
+    return `${r.value} ${r.unit}`.trim();
+  };
 </script>
 
 {#if systemStats}
@@ -45,16 +50,21 @@
           {#if cpuPct == null}—{:else}{Math.round(cpuPct)}<small>%</small>{/if}
         </span>
         <span class="strip-spark">
-          <Spark
+          <ChartCursor
             {history}
-            width={220}
-            height={34}
             max={100}
-            lines={[{ key: "cpu", pick: (s) => s.cpu }]}
-          />
-          {#if cpuPct != null}
-            <i class="strip-end" style="background:var(--fob-cpu)"></i>
-          {/if}
+            format={pct1}
+            lines={[{ pick: (s) => s.cpu, color: SERIES_COLOR.cpu }]}
+          >
+            <Spark
+              {history}
+              width={220}
+              height={34}
+              max={100}
+              dot="mini"
+              lines={[{ key: "cpu", pick: (s) => s.cpu }]}
+            />
+          </ChartCursor>
         </span>
       </span>
     </button>
@@ -70,22 +80,31 @@
             >{/if}
         </span>
         <span class="strip-spark">
-          <Spark
+          <ChartCursor
             {history}
-            width={220}
-            height={34}
             max={100}
+            format={pct1}
             lines={[
               {
-                key: "gpu",
                 pick: (s) => (gpuDev ? (s.gpus?.[gpuDev.id] ?? null) : null),
+                color: SERIES_COLOR.gpu,
               },
             ]}
-          />
-          {#if gpu.percent != null}<i
-              class="strip-end"
-              style="background:var(--fob-gpu)"
-            ></i>{/if}
+          >
+            <Spark
+              {history}
+              width={220}
+              height={34}
+              max={100}
+              dot="mini"
+              lines={[
+                {
+                  key: "gpu",
+                  pick: (s) => (gpuDev ? (s.gpus?.[gpuDev.id] ?? null) : null),
+                },
+              ]}
+            />
+          </ChartCursor>
         </span>
       </span>
     </button>
@@ -101,17 +120,21 @@
           {#if memPct == null}—{:else}{Math.round(memPct)}<small>%</small>{/if}
         </span>
         <span class="strip-spark">
-          <Spark
+          <ChartCursor
             {history}
-            width={220}
-            height={34}
             max={100}
-            lines={[{ key: "memory", pick: (s) => s.memory }]}
-          />
-          {#if memPct != null}<i
-              class="strip-end"
-              style="background:var(--fob-memory)"
-            ></i>{/if}
+            format={pct1}
+            lines={[{ pick: (s) => s.memory, color: SERIES_COLOR.memory }]}
+          >
+            <Spark
+              {history}
+              width={220}
+              height={34}
+              max={100}
+              dot="mini"
+              lines={[{ key: "memory", pick: (s) => s.memory }]}
+            />
+          </ChartCursor>
         </span>
       </span>
     </button>
@@ -127,15 +150,21 @@
           >{#if io}{io.value}<small>{io.unit}</small>{:else}—{/if}</span
         >
         <span class="strip-spark">
-          <Spark
+          <ChartCursor
             {history}
-            width={220}
-            height={34}
-            max={Math.max(downMax, upMax)}
-            lines={[{ key: "disk_read", pick: pickIo }]}
-          />
-          {#if io}<i class="strip-end" style="background:var(--fob-io)"
-            ></i>{/if}
+            max={ioMax}
+            format={rateText}
+            lines={[{ pick: pickIo, color: SERIES_COLOR.disk_read }]}
+          >
+            <Spark
+              {history}
+              width={220}
+              height={34}
+              max={ioMax}
+              dot="mini"
+              lines={[{ key: "disk_read", pick: pickIo }]}
+            />
+          </ChartCursor>
         </span>
       </span>
     </button>
@@ -207,19 +236,13 @@
     flex: 1;
     min-width: 0;
     padding-bottom: 6px;
+    /* The cursor tooltip floats above the curve; never clip it. */
+    overflow: visible;
   }
   .strip-spark :global(svg) {
     width: 100%;
     height: 34px;
     display: block;
-  }
-  .strip-end {
-    position: absolute;
-    right: -2px;
-    bottom: 4px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--background);
+    overflow: visible;
   }
 </style>

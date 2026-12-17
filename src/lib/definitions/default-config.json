@@ -25,6 +25,7 @@
     "processColumns": 2,
     "itemsPerPage": 15,
     "refreshRate": 3000,
+    "mainBlur": 50,
     "menuBarEnabled": true,
     "launchAtLogin": false,
     "keepRunning": true,

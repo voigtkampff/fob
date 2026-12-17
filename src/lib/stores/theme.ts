@@ -3,6 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { writable } from "svelte/store";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { themes } from "$lib/definitions/themes";
+import { settingsStore } from "./settings";
 import { themeTokens, themeIsDark } from "$lib/utils/theme-tokens.js";
 import type { Theme } from "$lib/types";
 
@@ -20,19 +21,55 @@ function applyTheme(theme: Theme) {
     void getCurrentWindow()
       .setTheme(dark ? "dark" : "light")
       .catch(() => {});
-  // The Aurora series shows the desktop through the window: native Acrylic
-  // with a transparent tint while CSS paints the exact glass colour and radial
-  // bloom. TauCeti stays an opaque sharp page, so it gets Mica instead.
-  if (isTauri() && getCurrentWindow().label === "main")
-    void invoke("set_main_backdrop", {
-      glass: theme.name !== "TauCeti",
-    }).catch(() => {});
+  syncMainBackdrop(theme.name, mainBlurCache);
   for (const [name, value] of Object.entries({
     ...theme.colors,
     ...themeTokens(theme.colors, { name: theme.name }),
   }))
     root.style.setProperty(`--${name}`, value);
 }
+/** Live mainBlur setting (0..100), kept in sync by the page's settings
+ * watcher so theme switches and blur changes share one code path. */
+let mainBlurCache = 50;
+
+/** Ask the window for the right material and corner size. Glass needs the
+ * native blur: TauCeti is always opaque, and mainBlur 0 makes the CSS
+ * surface opaque too, so neither gets Acrylic. */
+export function syncMainBackdrop(themeName: string, mainBlur: number) {
+  mainBlurCache = mainBlur;
+  if (!isTauri()) return;
+  if (getCurrentWindow().label !== "main") return;
+  const glass = themeName !== "TauCeti" && mainBlur > 0;
+  void invoke("set_main_backdrop", {
+    glass,
+    small: themeName === "TauCeti",
+  }).catch(() => {});
+}
+
+/** Wire the live glass strength: settings (mainBlur) and theme both feed
+ * --surface-alpha and the native backdrop flag. Called once per main
+ * window; store subscriptions keep it live without any reactive syntax. */
+export function bindGlass() {
+  let blur = 50;
+  let name = "Aurora";
+  const apply = () => {
+    if (typeof document === "undefined") return;
+    document.documentElement.style.setProperty(
+      "--surface-alpha",
+      String(1 - (blur / 100) * 0.48),
+    );
+    syncMainBackdrop(name, blur);
+  };
+  settingsStore.subscribe((config) => {
+    blur = config?.behavior?.mainBlur ?? 50;
+    apply();
+  });
+  themeStore.subscribe((theme) => {
+    name = theme.name;
+    apply();
+  });
+}
+
 function storedTheme() {
   if (typeof localStorage === "undefined") return themes.Aurora;
   try {

@@ -762,6 +762,9 @@ export const en = {
   "pd.noEnv": "No environment variables available",
   "pd.copyCommand": "Copy command line",
   "theme.none": "No matching themes",
+  "theme.backdropBlur": "Window backdrop blur",
+  "theme.backdropBlurTauCeti":
+    "TauCeti keeps an opaque surface; the blur slider applies to the glass themes.",
   "theme.find": "Find a theme",
   "theme.findPlaceholder": "Find a theme…",
   "theme.choose": "Choose a theme",
@@ -1639,6 +1642,9 @@ export const zh = {
   "pd.noEnv": "没有可读取的环境变量",
   "pd.copyCommand": "复制命令行",
   "theme.none": "没有匹配的主题",
+  "theme.backdropBlur": "窗口背景模糊",
+  "theme.backdropBlurTauCeti":
+    "TauCeti 保持不透明表面，模糊滑块仅作用于玻璃主题。",
   "theme.find": "查找主题",
   "theme.findPlaceholder": "查找主题…",
   "theme.choose": "选择主题",

@@ -179,6 +179,8 @@ export interface AppConfig {
     language: "auto" | "en" | "zh";
     miniHotkey?: string;
     miniOpacity?: number;
+    /** Main-window glass strength 0..100 (ThemeGallery slider). */
+    mainBlur?: number;
     overlayEnabled?: boolean;
     overlayMetrics?: string[];
     overlayDock?: "top" | "bottom" | "free";

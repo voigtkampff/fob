@@ -113,9 +113,12 @@
   --scrollbar-thumb-hover: #b2b3ba;
   --radius: 0.625rem;
 }
-/* Frameless rounded glass surface + grain + maximized flush edges. */
+/* Frameless rounded glass surface + grain + maximized flush edges. The
+   radius matches the Windows 11 DWM corner (8px, TauCeti 4px via
+   --surface-radius) so CSS and the native clip line up pixel-for-pixel;
+   the outer shadow is the window's own native shadow. */
 .app-container {
-  border-radius: var(--surface-radius, 18px);
+  border-radius: var(--surface-radius, 8px);
   background: var(--surface, var(--background));
   box-shadow: var(--surface-shadow, none);
   overflow: hidden;

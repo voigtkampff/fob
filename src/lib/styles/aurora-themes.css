@@ -5,6 +5,10 @@
    that runs and what the series colours read. */
 
 :root {
+  /* Live glass opacity, written by stores/theme.ts from the mainBlur
+     setting (1 at blur 0, 0.52 at blur 100, 0.76 at the 50 default).
+     Every glass gradient stop scales from it; TauCeti stays opaque. */
+  --surface-alpha: 0.76;
   --ease-aurora: cubic-bezier(0.2, 0.78, 0.23, 1);
   --ease-aurora-exit: cubic-bezier(0.42, 0, 0.85, 0.56);
   --motion-window: 230ms;
@@ -41,10 +45,20 @@
   --fob-neutral: #a5aece;
   --fob-ok: #61efb6;
   --fob-selected: #7cb6ff;
-  --surface: radial-gradient(ellipse 88% 80% at 0 0, #35375b80, transparent),
-    linear-gradient(113deg, #10121ced, #141626db);
-  --surface-shadow: 0 30px 65px #06062366, 0 6px 18px #0003,
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent);
+  --surface: radial-gradient(
+      ellipse 88% 80% at 0 0,
+      rgb(53 55 91 / calc(var(--surface-alpha, 0.76) * 0.66)),
+      transparent
+    ),
+    linear-gradient(
+      113deg,
+      rgb(16 18 28 / calc(var(--surface-alpha, 0.76) * 1.22)),
+      rgb(20 22 38 / calc(var(--surface-alpha, 0.76) * 1.13))
+    );
+  /* Outer shadow belongs to the native window shadow; keep only the 1px
+     inner highlight so no second outline shows at the viewport edge. */
+  --surface-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 13%, transparent);
 }
 :root[data-theme="Lagoon"] {
   --fob-cpu: #5fe1c3;
@@ -55,10 +69,18 @@
   --fob-neutral: #91b1bb;
   --fob-ok: #86efae;
   --fob-selected: #5fe1c3;
-  --surface: radial-gradient(ellipse 88% 80% at 0 0, #0f313a80, transparent),
-    linear-gradient(113deg, #081c22ed, #0f313adb);
-  --surface-shadow: 0 30px 65px #06062366, 0 6px 18px #0003,
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent);
+  --surface: radial-gradient(
+      ellipse 88% 80% at 0 0,
+      rgb(15 49 58 / calc(var(--surface-alpha, 0.76) * 0.66)),
+      transparent
+    ),
+    linear-gradient(
+      113deg,
+      rgb(8 28 34 / calc(var(--surface-alpha, 0.76) * 1.22)),
+      rgb(15 49 58 / calc(var(--surface-alpha, 0.76) * 1.13))
+    );
+  --surface-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 13%, transparent);
 }
 :root[data-theme="Ember"] {
   --fob-cpu: #ffac76;
@@ -68,10 +90,18 @@
   --fob-temperature: #ffd27b;
   --fob-neutral: #d7ab98;
   --fob-ok: #88deb0;
-  --surface: radial-gradient(ellipse 88% 80% at 0 0, #36242a80, transparent),
-    linear-gradient(113deg, #20191ded, #36242adb);
-  --surface-shadow: 0 30px 65px #06062366, 0 6px 18px #0003,
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent);
+  --surface: radial-gradient(
+      ellipse 88% 80% at 0 0,
+      rgb(54 36 42 / calc(var(--surface-alpha, 0.76) * 0.66)),
+      transparent
+    ),
+    linear-gradient(
+      113deg,
+      rgb(32 25 29 / calc(var(--surface-alpha, 0.76) * 1.22)),
+      rgb(54 36 42 / calc(var(--surface-alpha, 0.76) * 1.13))
+    );
+  --surface-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 13%, transparent);
   --fob-selected: #ffac76;
 }
 :root[data-theme="Frost"] {
@@ -82,9 +112,17 @@
   --fob-temperature: #ab5814;
   --fob-neutral: #637391;
   --fob-ok: #078356;
-  --surface: radial-gradient(ellipse 88% 80% at 0 0, #ecf1fdf2, transparent),
-    linear-gradient(113deg, #f8faffde, #ecf1fde8);
-  --surface-shadow: 0 20px 55px #26325c30, inset 0 0 0 1px #ffffffbf;
+  --surface: radial-gradient(
+      ellipse 88% 80% at 0 0,
+      rgb(236 241 253 / calc(var(--surface-alpha, 0.76) * 1.25)),
+      transparent
+    ),
+    linear-gradient(
+      113deg,
+      rgb(248 250 255 / calc(var(--surface-alpha, 0.76) * 1.15)),
+      rgb(236 241 253 / calc(var(--surface-alpha, 0.76) * 1.2))
+    );
+  --surface-shadow: inset 0 0 0 1px #ffffffbf;
   --fob-selected: #2062cd;
 }
 :root[data-theme="Sand"] {
@@ -96,9 +134,17 @@
   --fob-neutral: #837069;
   --fob-ok: #337354;
   --fob-selected: #a44921;
-  --surface: radial-gradient(ellipse 88% 80% at 0 0, #f6ecdef2, transparent),
-    linear-gradient(113deg, #fffbf2de, #f6ecdee8);
-  --surface-shadow: 0 20px 55px #26325c30, inset 0 0 0 1px #ffffffbf;
+  --surface: radial-gradient(
+      ellipse 88% 80% at 0 0,
+      rgb(246 236 222 / calc(var(--surface-alpha, 0.76) * 1.25)),
+      transparent
+    ),
+    linear-gradient(
+      113deg,
+      rgb(255 251 242 / calc(var(--surface-alpha, 0.76) * 1.15)),
+      rgb(246 236 222 / calc(var(--surface-alpha, 0.76) * 1.2))
+    );
+  --surface-shadow: inset 0 0 0 1px #ffffffbf;
 }
 :root[data-theme="TauCeti"] {
   --fob-cpu: #4894ff;
@@ -109,9 +155,10 @@
   --fob-neutral: #9eaaca;
   --fob-ok: #c9e018;
   --fob-selected: #c9e018;
-  /* TauCeti reads squarer than the rest of the series. */
+  /* TauCeti reads squarer than the rest of the series; 4px matches the
+     DWMWCP_ROUNDSMALL corner set on the window. */
   --radius: 0.25rem;
-  --surface-radius: 9px;
+  --surface-radius: 4px;
   --surface: linear-gradient(
     125deg,
     #191d28 0%,
@@ -119,7 +166,7 @@
     #101217 76%,
     #17151d
   );
-  --surface-shadow: 0 30px 65px #06062366, inset 0 0 0 1px #d7ddeb35;
+  --surface-shadow: inset 0 0 0 1px #d7ddeb35;
 }
 
 /* TauCeti control chrome reads like a terminal: mono, 12px, slight tracking.
