@@ -537,6 +537,14 @@
       canBack={nav.index > 0}
       canForward={nav.index < nav.stack.length - 1}
       {isFrozen}
+      statusText={isFrozen
+        ? $t("mini.paused")
+        : `${$t("mini.live")} · ${Math.round(
+            ($settingsStore?.behavior?.refreshRate ?? 1000) / 1000,
+          )}s`}
+      pidText={detail === "process" && $processStore.selectedProcess
+        ? `PID ${$processStore.selectedProcess.pid}`
+        : ""}
       onBack={() => (nav = drawerBack(nav))}
       onForward={() => (nav = drawerForward(nav))}
       onClose={closeDetail}
@@ -552,7 +560,7 @@
             capturedAt={$processStore.capturedAt}
           />
         {:else if kind === "diskHealth"}
-          <DiskHealth />
+          <DiskHealth onBackStorage={() => openDetail("storage")} />
         {:else if kind === "process"}
           {#if $processStore.selectedProcess}
             <ProcessDetailBody
@@ -578,6 +586,11 @@
             {lists}
             embedded
             onOpenDiskHealth={() => openDetail("diskHealth")}
+            onOpenProcess={(pid) => openProcessFromOverview({ pid })}
+            onShowAll={() => {
+              closeDetail();
+              tab = "processes";
+            }}
             onBack={closeDetail}
             onSpace={() => {
               closeDetail();

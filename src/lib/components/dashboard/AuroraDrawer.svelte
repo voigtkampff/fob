@@ -89,6 +89,7 @@
     onClose = () => {},
     onNavigate = (_kind: DetailKind) => {},
     onPause = (_value: boolean) => {},
+    pidText = "",
     children,
   }: {
     kind: DetailKind | null;
@@ -101,6 +102,8 @@
     onClose?: () => void;
     onNavigate?: (kind: DetailKind) => void;
     onPause?: (value: boolean) => void;
+    /** When set (process drawer) the footer shows this instead of the pill. */
+    pidText?: string;
     children?: Snippet<[DetailKind]>;
   } = $props();
 
@@ -232,17 +235,6 @@
         </div>
       {/each}
       <footer class="dfoot">
-        <button
-          class="dbtn pause"
-          onclick={() => onPause(!isFrozen)}
-          aria-pressed={isFrozen}
-          aria-label={isFrozen ? $t("mini.resume") : $t("mini.pause")}
-          title={isFrozen ? $t("mini.resume") : $t("mini.pause")}
-        >
-          {#if isFrozen}<Play class="size-4" />{:else}<Pause
-              class="size-4"
-            />{/if}
-        </button>
         {#each FOOTER_KINDS as fk (fk)}
           {@const FkIcon = META[fk].icon}
           <button
@@ -254,7 +246,20 @@
             title={$t(META[fk].key)}><FkIcon class="size-4" /></button
           >
         {/each}
-        <span class="dstatus">{statusText}</span>
+        {#if pidText}
+          <span class="dpill">{pidText}</span>
+        {:else}
+          <button
+            type="button"
+            class="dpill"
+            class:frozen={isFrozen}
+            onclick={() => onPause(!isFrozen)}
+            aria-pressed={isFrozen}
+            title={isFrozen ? $t("mini.resume") : $t("mini.pause")}
+            >{statusText ||
+              (isFrozen ? $t("mini.paused") : $t("mini.live"))}</button
+          >
+        {/if}
       </footer>
     </div>
   </div>
@@ -418,13 +423,29 @@
     background: color-mix(in srgb, var(--accent) 13%, transparent);
     color: var(--accent);
   }
-  .dstatus {
+  /* Live/paused capsule on the right; click toggles the pause. */
+  .dpill {
     margin-left: auto;
+    padding: 5px 9px;
     font-size: 12px;
+    font-weight: 470;
+    letter-spacing: -0.01em;
+    border-radius: 7px;
+    background: var(
+      --veil,
+      color-mix(in oklab, var(--foreground) 7%, transparent)
+    );
     color: var(--muted-foreground);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  button.dpill:hover {
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+  .dpill.frozen {
+    color: var(--fob-io);
   }
   /* TauCeti: squarer shell, accent bar under the header, lime active pill. */
   :global([data-theme="TauCeti"]) .drawer {

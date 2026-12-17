@@ -1,8 +1,9 @@
 <script lang="ts">
-  // winperf: the process detail body shared by the Aurora drawer and the
-  // legacy details sheet. Everything here is real process data; the
-  // environment list loads on demand and stays behind the app's own privacy
-  // note (pd.envNote).
+  // winperf: the process detail body, rebuilt to the Aurora reference:
+  // identity head with PID, three hero readings, process info grid, disk
+  // activity, mono command line and three fold-out blocks. Everything is
+  // real process data; the environment list loads on demand and stays
+  // behind the privacy note (pd.envNote).
   import { onDestroy, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { Process } from "$lib/types";
@@ -10,23 +11,9 @@
   import { rate } from "$lib/definitions/columns";
   import ProcessIcon from "./ProcessIcon.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
-  import { Badge } from "$lib/components/ui/badge/index.js";
-  import { Progress } from "$lib/components/ui/progress/index.js";
-  import * as Card from "$lib/components/ui/card/index.js";
-  import * as Table from "$lib/components/ui/table/index.js";
-  import * as Collapsible from "$lib/components/ui/collapsible/index.js";
-  import {
-    Cpu,
-    MemoryStick,
-    Terminal,
-    GitBranch,
-    ChevronDown,
-    ArrowUpRight,
-    Copy,
-    X,
-  } from "@lucide/svelte";
+  import { Copy, X, ArrowUpRight, Check } from "@lucide/svelte";
   import { t } from "$lib/i18n";
-  import { formatHms } from "$lib/utils/dashboard.js";
+  import { formatGB, formatHms } from "$lib/utils/dashboard.js";
   import { statusLabel } from "$lib/utils/process-status";
   export let process: Process | null = null;
   export let processes: Process[] = [];
@@ -77,185 +64,181 @@
 
 {#if process}
   <div class="pd-body">
-    <div class="pd-grid">
-      <Card.Root size="sm" class="gap-2"
-        ><Card.Header
-          ><Card.Description class="flex items-center gap-2"
-            ><Cpu class="size-4" />{$t("filter.cpu")}</Card.Description
-          ></Card.Header
-        ><Card.Content class="flex-1 justify-between gap-3"
-          ><p class="text-2xl font-semibold tabular-nums">
-            {process.cpu_usage == null
-              ? "—"
-              : `${process.cpu_usage.toFixed(1)}%`}
-          </p>
-          {#if process.cpu_usage != null}<Progress
-              value={Math.min(100, Math.max(0, process.cpu_usage))}
-              aria-label={$t("pd.cpuAria")}
-              style={`--primary:var(--${process.cpu_usage > 80 ? "red" : process.cpu_usage > 50 ? "yellow" : "blue"})`}
-            />{/if}</Card.Content
-        ></Card.Root
-      ><Card.Root size="sm" class="gap-2"
-        ><Card.Header
-          ><Card.Description class="flex items-center gap-2"
-            ><MemoryStick class="size-4" />{$t("pd.resident")}</Card.Description
-          ></Card.Header
-        ><Card.Content class="flex-1 justify-between gap-3"
-          ><p class="text-2xl font-semibold tabular-nums">
-            {formatBytes(process.memory_usage)}
-          </p>
-          <p class="text-xs text-muted-foreground">
-            {$t("pd.virtual", { v: formatBytes(process.virtual_memory) })}
-          </p></Card.Content
-        ></Card.Root
-      >
+    <div class="head">
+      <ProcessIcon pid={process.pid} size={28} />
+      <span class="pname" title={process.name}>{process.name}</span>
+      <span class="muted pid">{$t("pd.pid", { v: process.pid })}</span>
     </div>
-    <Card.Root size="sm"
-      ><Card.Header
-        ><Card.Title class="text-sm">{$t("pd.info")}</Card.Title></Card.Header
-      ><Card.Content class="grid grid-cols-2 gap-x-6 gap-y-4 text-sm"
-        >{#each [[$t("col.name"), process.name], [$t("col.user"), process.user], [$t("col.session_id"), process.session_id ?? $t("common.na")], [$t("pd.threads"), process.threads ?? $t("common.na")], [$t("pd.started"), formatDate(process.start_time)], [$t("col.run_time"), formatHms(process.run_time, $t)]] as [label, value]}<div
-            class="min-w-0"
-          >
-            <p class="text-xs text-muted-foreground">{label}</p>
-            <p class="mt-1 break-all" data-selectable>{value}</p>
-          </div>{/each}
-        <div>
-          <p class="text-xs text-muted-foreground">{$t("pd.parent")}</p>
-          {#if parent}<Button
-              variant="link"
-              size="sm"
-              class="mt-1 h-auto whitespace-normal p-0 text-left text-xs"
-              onclick={() => parent && onShowDetails(parent)}
-              >{parent.name} · {process.ppid}<ArrowUpRight /></Button
-            >{:else}<p class="mt-1 text-xs" data-selectable>
-              {$t("pd.parentGone", { v: process.ppid })}
-            </p>{/if}
-        </div>
-        <div>
-          <p class="text-xs text-muted-foreground">{$t("pd.disk")}</p>
-          <p class="mt-1 text-xs" data-selectable>
-            {$t("pd.diskRw", {
-              r: rate(process.disk_read),
-              w: rate(process.disk_write),
-            })}
-          </p>
-        </div></Card.Content
-      ></Card.Root
-    ><Card.Root size="sm"
-      ><Card.Header
-        ><Card.Title class="flex items-center gap-2 text-sm"
-          ><Terminal class="size-4" />{$t("pd.commandRoot")}</Card.Title
-        ></Card.Header
-      ><Card.Content class="gap-4"
-        ><div>
-          <p class="mb-2 text-xs text-muted-foreground">
-            {$t("col.command")}
-          </p>
-          <pre
-            class="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-3 font-mono text-xs"
-            data-selectable>{process.command || $t("common.na")}</pre>
-        </div>
-        <div>
-          <p class="text-xs text-muted-foreground">{$t("col.root")}</p>
-          <p class="mt-1 break-all font-mono text-xs" data-selectable>
-            {process.root || $t("common.na")}
-          </p>
-        </div></Card.Content
-      ></Card.Root
-    ><Card.Root size="sm"
-      ><Card.Header
-        ><Card.Title class="flex items-center gap-2 text-sm"
-          ><GitBranch class="size-4" />{$t("pd.children")}<Badge
-            variant="secondary">{children.length}</Badge
-          ></Card.Title
-        ></Card.Header
-      ><Card.Content
-        >{#if children.length}<Table.Root
-            ><Table.Header
-              ><Table.Row
-                ><Table.Head>{$t("col.name")}</Table.Head><Table.Head
-                  >PID</Table.Head
-                ><Table.Head class="text-right">CPU</Table.Head><Table.Head
-                  class="text-right">{$t("dash.memory")}</Table.Head
-                ></Table.Row
-              ></Table.Header
-            ><Table.Body
-              >{#each children as child}<Table.Row
-                  ><Table.Cell
-                    ><Button
-                      variant="link"
-                      size="sm"
-                      class="h-auto max-w-64 justify-start whitespace-normal p-0 text-left text-xs"
-                      onclick={() => onShowDetails(child)}
-                      >{child.name}<ArrowUpRight class="size-3" /></Button
-                    ></Table.Cell
-                  ><Table.Cell class="font-mono text-xs">{child.pid}</Table.Cell
-                  ><Table.Cell class="text-right font-mono text-xs"
-                    >{child.cpu_usage == null
-                      ? "—"
-                      : `${child.cpu_usage.toFixed(1)}%`}</Table.Cell
-                  ><Table.Cell class="text-right font-mono text-xs"
-                    >{formatBytes(child.memory_usage)}</Table.Cell
-                  ></Table.Row
-                >{/each}</Table.Body
-            ></Table.Root
-          >{:else}<p class="text-sm text-muted-foreground">
-            {$t("pd.noChildren")}
-          </p>{/if}</Card.Content
-      ></Card.Root
-    ><Collapsible.Root
-      ><Collapsible.Trigger
-        class="flex w-full items-center justify-between gap-3 rounded-md border border-border bg-card p-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
-        >{environment === null
-          ? $t("pd.envTitle")
-          : $t("pd.env", { n: environment.length })}<ChevronDown
-          class="size-4"
-        /></Collapsible.Trigger
-      ><Collapsible.Content class="pt-3"
-        ><p class="mb-3 text-xs text-muted-foreground">
-          {$t("pd.envNote")}
-        </p>
-        <div
-          class="max-h-72 overflow-auto rounded-md border border-border bg-card p-4"
-          data-selectable
+
+    <div class="readings">
+      <span class="reading first">
+        <span class="rlabel">CPU</span>
+        <span class="bigv"
+          >{process.cpu_usage == null
+            ? "—"
+            : process.cpu_usage.toFixed(1)}<small>%</small></span
         >
-          {#if environment === null}
-            <p class="text-sm text-muted-foreground" role="status">
-              {$t("pd.envLoading")}
-            </p>
-          {:else}
-            {#each environment as env}<p
-                class="mb-2 whitespace-pre-wrap break-all font-mono text-xs last:mb-0"
-              >
-                {env}
-              </p>{:else}<p class="text-sm text-muted-foreground">
-                {$t("pd.noEnv")}
-              </p>{/each}
-          {/if}
-        </div>
-      </Collapsible.Content>
-    </Collapsible.Root>
-    {#if onKillProcess}
-      <div class="pd-actions">
-        <Button
-          variant="ghost"
-          size="sm"
-          onclick={() => copyText(process.command || process.name)}
-          ><Copy class="size-3.5" />{$t("pd.copyCommand")}</Button
+      </span>
+      <span class="reading">
+        <span class="rlabel">GPU</span>
+        <span class="bigv"
+          >{process.gpu_usage == null
+            ? "—"
+            : process.gpu_usage.toFixed(1)}<small>%</small></span
         >
-        <Button
-          variant="destructive"
-          size="sm"
-          aria-label={$t("proc.endAria", { v: process.name })}
-          onclick={() => onKillProcess?.(process)}
-          ><X class="size-3.5" />{$t("proc.end")}</Button
+      </span>
+      <span class="reading">
+        <span class="rlabel">{$t("dash.memory")}</span>
+        <span class="bigv"
+          >{formatGB(process.memory_usage, 2).replace(" GB", "")}<small
+            >GB</small
+          ></span
+        >
+      </span>
+    </div>
+
+    <div class="block">
+      <div class="blockname">
+        <span>{$t("pd.info")}</span>
+        <span class="check" class:run={process.status === "Running"}
+          >{#if process.status === "Running"}<Check
+              class="size-3.5"
+            />{/if}{statusLabel(process.status, $t)}</span
         >
       </div>
-    {/if}
-    <p class="text-xs text-muted-foreground">
-      {$t("pd.foot")}
-    </p>
+      <div class="factD">
+        <div class="datum">
+          <span class="muted">{$t("pd.runTime")}</span><b
+            >{formatHms(process.run_time, $t)}</b
+          >
+        </div>
+        <div class="datum">
+          <span class="muted">{$t("pd.threads")}</span><b
+            >{process.threads ?? "—"}</b
+          >
+        </div>
+        <div class="datum">
+          <span class="muted">{$t("pd.user")}</span><b>{process.user}</b>
+        </div>
+        <div class="datum">
+          <span class="muted">{$t("pd.session")}</span><b
+            >{process.session_id ?? "—"}</b
+          >
+        </div>
+      </div>
+      <div class="datum">
+        <span class="muted">{$t("pd.parent")}</span>
+        {#if parent}
+          <button
+            type="button"
+            class="dlink"
+            onclick={() => onShowDetails(parent)}
+            >{parent.name} · {process.ppid}<ArrowUpRight size={14} /></button
+          >
+        {:else}
+          <b>{$t("pd.parentGone", { v: process.ppid })}</b>
+        {/if}
+      </div>
+      <div class="datum">
+        <span class="muted">{$t("pd.started")}</span><b
+          >{formatDate(process.start_time)}</b
+        >
+      </div>
+      <div class="datum">
+        <span class="muted">{$t("pd.virtualLabel")}</span><b
+          >{formatBytes(process.virtual_memory)}</b
+        >
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="blockname"><span>{$t("pd.diskActivity")}</span></div>
+      <div class="datum">
+        <span class="muted">↓ {$t("pd.readR")}</span><b
+          >{rate(process.disk_read)}</b
+        >
+      </div>
+      <div class="datum">
+        <span class="muted">↑ {$t("pd.writeR")}</span><b
+          >{rate(process.disk_write)}</b
+        >
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="blockname">
+        <span>{$t("pd.command")}</span>
+        {#if onKillProcess}
+          <button
+            type="button"
+            class="dlink"
+            onclick={() => copyText(process.command || process.name)}
+            ><Copy size={14} />{$t("pd.copyCommand")}</button
+          >
+        {/if}
+      </div>
+      <code data-selectable>{process.command || "—"}</code>
+      {#if onKillProcess}
+        <div class="acts">
+          <Button
+            variant="destructive"
+            size="sm"
+            aria-label={$t("proc.endAria", { v: process.name })}
+            onclick={() => onKillProcess?.(process)}
+            ><X size={14} />{$t("proc.end")}</Button
+          >
+        </div>
+      {/if}
+    </div>
+
+    <details>
+      <summary>{$t("pd.cwd")}</summary>
+      <p class="mono" data-selectable>{process.root || "—"}</p>
+    </details>
+
+    <details>
+      <summary>{$t("pd.childrenN", { n: children.length })}</summary>
+      {#if children.length}
+        {#each children as child (child.pid)}
+          <div class="datum">
+            <button
+              type="button"
+              class="dlink"
+              onclick={() => onShowDetails(child)}
+              >{child.name}<ArrowUpRight size={14} /></button
+            ><b
+              >{child.cpu_usage == null
+                ? "—"
+                : `${child.cpu_usage.toFixed(1)}%`}&nbsp;&nbsp;{formatBytes(
+                child.memory_usage,
+              )}</b
+            >
+          </div>
+        {/each}
+      {:else}
+        <p class="note">{$t("pd.noChildren")}</p>
+      {/if}
+    </details>
+
+    <details>
+      <summary
+        >{environment === null
+          ? $t("pd.envTitle")
+          : $t("pd.env", { n: environment.length })}</summary
+      >
+      <p class="note">{$t("pd.envNote")}</p>
+      <div class="envbox" data-selectable>
+        {#if environment === null}
+          <p class="note" role="status">{$t("pd.envLoading")}</p>
+        {:else if environment.length}
+          {#each environment as env}
+            <p class="env">{env}</p>
+          {/each}
+        {:else}
+          <p class="note">{$t("pd.noEnv")}</p>
+        {/if}
+      </div>
+    </details>
   </div>
 {/if}
 
@@ -263,15 +246,186 @@
   .pd-body {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    padding-top: 22px;
   }
-  .pd-grid {
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .pname {
+    font-size: 21px;
+    font-weight: 560;
+    letter-spacing: -0.03em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pid {
+    margin-left: auto;
+    font-size: 12.5px;
+  }
+  .muted {
+    color: var(--muted-foreground);
+  }
+  .readings {
+    display: flex;
+    align-items: center;
+    margin: 18px 0 6px;
+  }
+  .reading {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .reading:not(:first-child) {
+    padding-left: 19px;
+    border-left: 1px solid var(--border);
+  }
+  .reading:first-child .bigv {
+    color: var(--accent, var(--fob-cpu));
+  }
+  .rlabel {
+    font-size: 12.5px;
+    color: var(--muted-foreground);
+  }
+  .bigv {
+    font-size: 25px;
+    letter-spacing: -0.044em;
+    font-weight: 510;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .bigv small {
+    font-size: 0.61em;
+    color: var(--muted-foreground);
+    margin-left: 3px;
+    font-weight: 425;
+  }
+  .block {
+    border-top: 1px solid var(--border);
+    margin-top: 18px;
+    padding-top: 16px;
+  }
+  .blockname {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 555;
+    letter-spacing: -0.025em;
+    margin-bottom: 10px;
+  }
+  .check {
+    margin-left: auto;
+    color: var(--fob-ok);
+    font-size: 13px;
+  }
+  .factD {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 26px;
+    padding-top: 4px;
+    margin-bottom: 6px;
   }
-  .pd-actions {
+  .factD .datum {
+    display: block;
+  }
+  .factD .datum b {
+    display: block;
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 480;
+  }
+  .datum {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 30px;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .datum b {
+    font-weight: 480;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .datum .muted {
+    font-size: 13.5px;
+  }
+  .dlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--accent, var(--fob-cpu));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .blockname .dlink {
+    margin-left: auto;
+    font-weight: 470;
+  }
+  code {
+    display: block;
+    font-family: "JetBrains Mono", Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    letter-spacing: -0.015em;
+    color: var(--muted-foreground);
+    padding: 12px;
+    background: var(
+      --veil,
+      color-mix(in oklab, var(--foreground) 6%, transparent)
+    );
+    border-radius: 9px;
+    margin-top: 8px;
+  }
+  .acts {
     display: flex;
     justify-content: flex-end;
+    margin-top: 10px;
+  }
+  details {
+    border-top: 1px solid var(--border);
+    margin-top: 15px;
+    padding: 13px 0 0;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 505;
+    font-size: 13.5px;
+  }
+  .mono {
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    margin: 8px 0 0;
+    overflow-wrap: anywhere;
+  }
+  .envbox {
+    max-height: 18rem;
+    overflow: auto;
+    margin-top: 8px;
+    padding: 4px 0;
+  }
+  .env {
+    margin: 0 0 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 12px;
+  }
+  .note {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--muted-foreground);
+    margin: 6px 0 0;
   }
 </style>

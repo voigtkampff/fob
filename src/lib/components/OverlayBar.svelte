@@ -272,9 +272,13 @@
 
             ></i>{/if}{#if cell.id === "cpuTemp" || cell.id === "gpuTemp"}<Thermometer
               class="ticon"
+              size={15}
+              stroke-width={1.65}
               aria-hidden="true"
             />{/if}{#if cell.id === "gameFps"}<Gamepad2
               class="gicon"
+              size={15}
+              stroke-width={1.65}
               aria-hidden="true"
             />{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
               >{label}</span
@@ -552,13 +556,17 @@
     width: var(--ob-chart-w);
     height: var(--ob-chart-h);
     margin-left: calc(var(--ob-gap-chart) - var(--ob-gap-label));
-    overflow: hidden;
+    /* The end dot sits on the rim: let it breathe past the box. */
+    overflow: visible;
   }
   .chart path {
     fill: none;
     stroke: var(--ob-chart);
     stroke-width: 1.25;
     vector-effect: non-scaling-stroke;
+  }
+  .chart .area {
+    stroke: none;
   }
   .vc {
     display: inline-flex;

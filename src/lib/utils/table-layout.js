@@ -7,7 +7,7 @@ const fitWidths = {
   status: 88,
   user: 120,
   cpu_usage: 80,
-  gpu_usage: 80,
+  gpu_usage: 90,
   memory_usage: 124,
   gpu_memory: 165,
   gpu_shared_memory: 155,

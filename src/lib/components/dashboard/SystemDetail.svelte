@@ -1,16 +1,19 @@
 <script lang="ts">
-  // winperf: the Aurora "system" drawer body: OS and hardware identity,
-  // uptime on one line (Uptime.svelte), kernel uptime and boot time. All
-  // readings come from the real system stats; anything the OS does not
-  // report stays as the app's own unavailable state.
-  import type { SystemStats } from "$lib/types";
+  // winperf: the Aurora "system" drawer body, rebuilt to the reference:
+  // device identity with an online check, a soft box carrying the OS name
+  // and one-line uptime, then operating-system and hardware key blocks.
+  import type { SystemStats, GpuDevice } from "$lib/types";
   import Uptime from "$lib/components/Uptime.svelte";
   import TauCetiMark from "$lib/components/TauCetiMark.svelte";
-  import { formatDuration, uptimeInfo } from "$lib/utils/dashboard.js";
+  import { Monitor } from "@lucide/svelte";
+  import {
+    formatDuration,
+    formatGB,
+    uptimeInfo,
+    gpuSummary,
+  } from "$lib/utils/dashboard.js";
   import { shortOs } from "$lib/utils/os-name.js";
   import { t } from "$lib/i18n";
-  import { gpuSummary } from "$lib/utils/dashboard.js";
-  import type { GpuDevice } from "$lib/types";
 
   let {
     stats,
@@ -32,30 +35,27 @@
     $t("uptime.unit.h"),
     $t("uptime.unit.m"),
   ] as [string, string, string]);
-  const bootedAt = $derived(
-    started
-      ? new Date(started[0] * 1000)
-      : new Date((capturedAt || Date.now()) - stats.uptime * 1000),
-  );
   const identity = $derived(stats.details.identity);
   const gpu = $derived(gpuSummary(gpus));
-  const rows = $derived(
+  const osName = $derived(
+    identity.os_version ? shortOs(identity.os_version) : identity.platform,
+  );
+  const osRows = $derived(
     [
-      [
-        $t("stats.os"),
-        identity.os_version ? shortOs(identity.os_version) : null,
-        identity.os_version ?? null,
-      ],
-      ["CPU", identity.cpu_model ?? null, identity.cpu_model ?? null],
-      [
-        $t("detail.coresThreads", {
-          c: identity.physical_cores ?? "?",
-          n: stats.cpu_usage.length,
-        }),
-        null,
-        null,
-      ],
-      ["GPU", gpu.name || null, gpu.name || null],
+      [$t("detail.version"), identity.os_version],
+      [$t("sys.kernelVersion"), identity.kernel_version],
+      [$t("sys.arch"), identity.architecture],
+      [$t("sys.kernelUptime"), formatDuration(since.kernel, $t)],
+    ].filter(([, value]) => value != null && value !== ""),
+  );
+  const hwRows = $derived(
+    [
+      [$t("sys.processor"), identity.cpu_model],
+      [$t("sys.phyCores"), identity.physical_cores?.toString() ?? null],
+      [$t("sys.logCores"), stats.cpu_usage.length.toString()],
+      [$t("sys.gpus"), gpu.name || null],
+      [$t("sys.phyMem"), formatGB(stats.memory_total, 0)],
+      [$t("sys.storageCap"), formatGB(stats.disk_total_bytes, 0)],
     ].filter(([, value]) => value != null),
   );
 </script>
@@ -64,40 +64,46 @@
   class="sysdetail"
   aria-label={$t("detail.aria", { title: $t("detail.system") })}
 >
-  <div class="block">
-    <div class="blockname">
-      <TauCetiMark /><span>{$t("sys.identity")}</span>
-    </div>
-    {#each rows as [label, value, full]}
-      <div class="row">
-        <span class="muted">{label}</span>
-        <span class="value" title={full ?? undefined}>{value}</span>
-      </div>
-    {/each}
+  <div class="head">
+    <span class="host">{osName || $t("detail.system")}</span>
+    <span class="check">{$t("sys.online")}</span>
   </div>
-  <div class="block">
-    <div class="blockname"><TauCetiMark /><span>{$t("sys.uptime")}</span></div>
+
+  <div class="softbox">
+    <div class="sb-top">
+      <Monitor class="size-4" aria-hidden="true" />
+      <span class="sb-name">{osName}</span>
+    </div>
     {#if Number.isFinite(since.seconds)}
       <Uptime seconds={since.seconds} {units} />
     {:else}
       <span class="muted">—</span>
     {/if}
-    <div class="row">
-      <span class="muted">{$t("stats.kernel")}</span>
-      <span class="value tabular-nums">{formatDuration(since.kernel, $t)}</span>
+    <span class="muted sb-label">{$t("sys.bootLabel")}</span>
+  </div>
+
+  <div class="block">
+    <div class="blockname">
+      <TauCetiMark /><span>{$t("sys.osSection")}</span>
     </div>
-    <div class="row">
-      <span class="muted">{$t("sys.booted")}</span>
-      <span class="value"
-        >{bootedAt.toLocaleString(undefined, {
-          month: "numeric",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hourCycle: "h23",
-        })}</span
-      >
+    {#each osRows as [label, value]}
+      <div class="row">
+        <span class="muted">{label}</span>
+        <span class="value">{value}</span>
+      </div>
+    {/each}
+  </div>
+
+  <div class="block">
+    <div class="blockname">
+      <TauCetiMark /><span>{$t("sys.hwSection")}</span>
     </div>
+    {#each hwRows as [label, value]}
+      <div class="row">
+        <span class="muted">{label}</span>
+        <span class="value">{value}</span>
+      </div>
+    {/each}
   </div>
 </section>
 
@@ -105,27 +111,72 @@
   .sysdetail {
     display: flex;
     flex-direction: column;
-    gap: 22px;
-    padding-top: 20px;
+    padding-top: 22px;
   }
-  .block {
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .host {
+    font-size: 17px;
+    font-weight: 535;
+    letter-spacing: -0.035em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .check {
+    color: var(--fob-ok);
+    font-size: 13px;
+  }
+  .softbox {
+    margin-top: 18px;
+    border-radius: 14px;
+    background: var(
+      --veil,
+      color-mix(in oklab, var(--foreground) 5%, transparent)
+    );
+    padding: 18px 20px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
+  }
+  .sb-top {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 15px;
+    font-weight: 555;
+  }
+  .sb-label {
+    font-size: 12.5px;
+  }
+  .block {
+    border-top: 1px solid var(--border);
+    margin-top: 20px;
+    padding-top: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
   .blockname {
     display: flex;
     align-items: center;
     gap: 7px;
     font-size: 15px;
-    font-weight: 635;
+    font-weight: 555;
+    letter-spacing: -0.025em;
+    margin-bottom: 10px;
   }
   .row {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
-    font-size: 13px;
+    min-height: 30px;
+    font-size: 13.5px;
     min-width: 0;
   }
   .muted {
@@ -137,5 +188,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 </style>

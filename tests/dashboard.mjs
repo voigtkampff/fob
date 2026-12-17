@@ -705,37 +705,29 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     !/@media[^{]*\{\s*\.resource-grid/.test(src("app.css")),
     "the Processes cards keep one spacing at every window width",
   );
-  // CPU and GPU detail headers are one block: model, specs line, then the
-  // readings in a shared multi-column row. Two renders, one snippet, so the
-  // two panels cannot drift apart again.
+  // The rebuilt drawers share one ranking block (ProcRank) across CPU, GPU
+  // and memory, and one hero readings row layout, so the panels cannot
+  // drift apart again.
   const cardDetail = src("lib/components/dashboard/CardDetail.svelte");
-  assert.equal(
-    cardDetail.split("{@render detailHead(").length - 1,
-    2,
-    "the CPU and GPU details render the same header",
-  );
-  assert.ok(cardDetail.includes("{#snippet detailHead("), "one header snippet");
-  assert.ok(!cardDetail.includes("head-row"), "no header floating right");
   assert.ok(
-    !/\.identity/.test(cardDetail),
-    "no second header layout of its own",
+    cardDetail.split("<ProcRank").length - 1 >= 2,
+    "CPU and GPU details share the ranking block",
   );
   assert.match(
     cardDetail,
-    /\.hb-reads \{[^}]*display: flex/,
-    "the readings row belongs to the shared header",
+    /\.readings \{[^}]*display: flex/,
+    "the readings row is one shared layout",
   );
   assert.match(
     cardDetail,
-    /\.hb-value \{[^}]*font-variant-numeric: tabular-nums/,
+    /\.bigv \{[^}]*font-variant-numeric: tabular-nums/,
     "the readings keep one tabular size and weight",
-  );
-  // The voltage hint is the app's own native `title` (the yellow system box),
+  );  // The voltage hint is the app's own native `title` (the yellow system box),
   // not a bubble: one title on the row label itself, and no tooltip markup in
   // either place, so a trigger on the card or list container cannot come back.
   assert.match(
     cardDetail,
-    /<span class="name" title=\{\$t\(`voltage\.tip\.\$\{row\.key\}`\)\}/,
+    /<span class="muted" title=\{\$t\(`voltage\.tip\.\$\{row\.key\}`\)\}/,
     "the card's voltage label carries the native hint",
   );
   assert.equal(
