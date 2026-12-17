@@ -5,6 +5,8 @@
   // its own min/max/close via the overlay title bar style.
   import { platform } from "@tauri-apps/plugin-os";
   import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { onMount } from "svelte";
   import { settingsStore } from "$lib/stores/settings";
   import { locale } from "$lib/i18n";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -24,10 +26,32 @@
     Settings2,
     Info,
     RectangleEllipsis,
+    Minus,
+    Square,
+    X,
   } from "@lucide/svelte";
   export let isFrozen: boolean;
   export let onPause: (value: boolean) => void;
   export let tab: "dashboard" | "processes" | "space";
+  // Frameless window controls: track the maximize state so the icon and the
+  // flush (radius-0) window edge follow it.
+  let maximized = false;
+  let unResized: (() => void) | undefined;
+  onMount(() => {
+    const win = getCurrentWindow();
+    const sync = () => {
+      void win
+        .isMaximized()
+        .then((v) => {
+          maximized = v;
+          document.documentElement.classList.toggle("maximized", v);
+        })
+        .catch(() => {});
+    };
+    sync();
+    void win.onResized(sync).then((fn) => (unResized = fn));
+    return () => unResized?.();
+  });
   export let onTab: (tab: "dashboard" | "processes" | "space") => void;
   let actionError = "";
   let settingsShortcut = "Ctrl+,";
@@ -77,7 +101,12 @@
       </button>
     {/each}
   </nav>
-  <div class="drag-space" data-tauri-drag-region></div>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="drag-space"
+    data-tauri-drag-region
+    ondblclick={() => void getCurrentWindow().toggleMaximize()}
+  ></div>
   <div class="controls">
     <button
       class="live-pill"
@@ -152,6 +181,30 @@
         >
       </DropdownMenu.Content>
     </DropdownMenu.Root>
+    <div class="mx-1 h-5 w-px bg-border"></div>
+    <button
+      class="winbtn"
+      aria-label={$t("title.minimize")}
+      title={$t("title.minimize")}
+      onclick={() => void getCurrentWindow().minimize()}
+      ><Minus class="size-4" /></button
+    >
+    <button
+      class="winbtn"
+      aria-label={maximized ? $t("title.restore") : $t("title.maximize")}
+      title={maximized ? $t("title.restore") : $t("title.maximize")}
+      onclick={() => void getCurrentWindow().toggleMaximize()}
+      ><Square class="size-4" /></button
+    >
+    <button
+      class="winbtn win-close"
+      aria-label={$t("title.close")}
+      title={$t("title.close")}
+      onclick={() =>
+        command(
+          $settingsStore.behavior.keepRunning ? "collapse_to_tray" : "quit_app",
+        )}><X class="size-4" /></button
+    >
   </div>
 </div>
 {#if actionError}<div
@@ -166,6 +219,29 @@
   </div>{/if}
 
 <style>
+  .winbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    flex: none;
+    transition:
+      background 120ms,
+      color 120ms;
+  }
+  .winbtn:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+  .win-close:hover {
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+  }
   .title-bar {
     height: 76px;
     flex: none;
@@ -187,9 +263,10 @@
     height: 30px;
   }
   .brand-name {
-    font-size: 17px;
-    font-weight: 660;
-    letter-spacing: -0.02em;
+    font-family: "Manrope", "Inter", sans-serif;
+    font-size: 23px;
+    font-weight: 750;
+    letter-spacing: -1px;
   }
   .tabs {
     display: flex;
@@ -290,7 +367,7 @@
     border-radius: 4px;
   }
   :global([data-theme="TauCeti"]) .brand-name {
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-weight: 850;
+    letter-spacing: -0.055em;
   }
 </style>

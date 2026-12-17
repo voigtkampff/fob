@@ -5,13 +5,11 @@ use window_vibrancy::apply_acrylic;
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
 
-/// The main window's system backdrop. The Aurora series paints an opaque
-/// page over the backdrop, so Acrylic's live blur of whatever is behind the
-/// window would be GPU work nobody sees, done by DWM while the window is
-/// active (Acrylic turns solid when it is not). Every theme gets Mica, which
-/// samples the wallpaper once, for the title bar and the moment before the
-/// page paints. The glass flag on set_main_backdrop stays for compatibility;
-/// the frontend always passes false.
+/// The main window's system backdrop. The Aurora series (Aurora/Lagoon/Ember/
+/// Frost/Sand) asks for glass: Acrylic with a fully transparent tint so the
+/// page's own alpha gradients let the live desktop blur through, while CSS
+/// paints the exact glass colour and radial bloom. TauCeti passes glass:
+/// false and gets Mica, an opaque wallpaper sample under its sharp dark page.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum MainBackdrop {
@@ -33,7 +31,34 @@ impl MainBackdrop {
 #[cfg(target_os = "windows")]
 pub fn setup_window_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
     apply_main_backdrop(window, MainBackdrop::Mica).ok_or("no window backdrop")?;
+    round_corners(window);
+    if let Ok(hwnd) = window.hwnd() {
+        // The frameless window has no caption; keep the system backdrop in
+        // its active look the same way the mini window does.
+        keep_frame_active(hwnd.0 as isize);
+    }
     Ok(())
+}
+
+/// Windows 11 rounds the frameless main window and its native shadow follows
+/// the corners; Windows 10 ignores the attribute and keeps square corners.
+#[cfg(target_os = "windows")]
+fn round_corners(window: &WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
+    if let Ok(hwnd) = window.hwnd() {
+        let preference = DWMWCP_ROUND;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(hwnd.0 as _),
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &preference as *const _ as *const std::ffi::c_void,
+                std::mem::size_of_val(&preference) as u32,
+            );
+        }
+    }
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -86,7 +111,9 @@ struct Native<'a>(&'a WebviewWindow);
 impl Materials for Native<'_> {
     fn apply(&mut self, material: MainBackdrop) -> bool {
         match material {
-            MainBackdrop::Acrylic => apply_acrylic(self.0, Some((0, 0, 25, 125))).is_ok(),
+            // Fully transparent tint: the page's own alpha gradients are the
+            // only glass colour, no extra DWM undercoat.
+            MainBackdrop::Acrylic => apply_acrylic(self.0, Some((0, 0, 0, 0))).is_ok(),
             MainBackdrop::Mica => window_vibrancy::apply_mica(self.0, None).is_ok(),
         }
     }
@@ -233,7 +260,7 @@ mod tests {
         let css = include_str!("../../../src/app.css").replace('\r', "");
         assert!(!css.contains("data-theme=\"glassy\""));
         let theme = include_str!("../../../src/lib/stores/theme.ts");
-        assert!(theme.contains("invoke(\"set_main_backdrop\", { glass: false })"));
+        assert!(theme.contains("glass: theme.name !== \"TauCeti\""));
     }
     struct Fake {
         mica: bool,

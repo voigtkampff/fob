@@ -175,6 +175,27 @@ export function chartMax(lines, floor = 1024) {
 /** Every small chart shows the same fixed time window (matches the main window charts). */
 export const SPARK_WINDOW_MS = 120_000;
 
+/**
+ * Peak of the values inside the displayed window only, so one stale spike
+ * minutes ago cannot flatten the visible mini curves.
+ * @param {any[] | null | undefined} history
+ * @param {(s: any) => number | null | undefined} pick
+ * @param {number} [floor]
+ */
+export function windowPeak(history, pick, floor = 0) {
+  const list = history ?? [];
+  if (!list.length) return floor;
+  const right = list[list.length - 1].timestamp;
+  const left = right - SPARK_WINDOW_MS;
+  let m = floor;
+  for (const s of list) {
+    if (s.timestamp < left || s.timestamp > right) continue;
+    const v = pick(s);
+    if (typeof v === "number" && Number.isFinite(v)) m = Math.max(m, v);
+  }
+  return m;
+}
+
 /** SVG path for a sparkline on a fixed time axis: the newest sample sits at the
  * right edge, `windowMs` earlier is the left edge, so a short history is a short
  * line at the right that grows leftwards. Null values and samples older than the
@@ -194,6 +215,7 @@ export function sparklinePath(
   const left = right - windowMs;
   let path = "";
   let pen = false;
+  let prev = null;
   for (const sample of list) {
     const v = pick(sample);
     if (
@@ -203,11 +225,19 @@ export function sparklinePath(
       sample.timestamp > right
     ) {
       pen = false;
+      prev = null;
       continue;
     }
     const x = ((sample.timestamp - left) / windowMs) * width;
     const y = height - (Math.min(Math.max(v, 0), max) / max) * height;
-    path += `${pen ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+    if (pen && prev) {
+      // Horizontal-tangent cubic so adjacent samples meet without a kink.
+      const mid = ((prev.x + x) / 2).toFixed(1);
+      path += `C${mid},${prev.y} ${mid},${y.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`;
+    } else {
+      path += `M${x.toFixed(1)},${y.toFixed(1)}`;
+    }
+    prev = { x: +x.toFixed(1), y: +y.toFixed(1) };
     pen = true;
   }
   return path;

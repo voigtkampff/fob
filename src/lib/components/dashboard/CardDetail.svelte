@@ -232,6 +232,7 @@
       >
         <Spark
           class="graph"
+          dot="main"
           {history}
           width={W}
           height={H}
@@ -326,6 +327,7 @@
         >
           <Spark
             class="graph"
+            dot="main"
             {history}
             width={W}
             height={H}
@@ -382,6 +384,7 @@
       >
         <Spark
           class="graph"
+          dot="main"
           {history}
           width={W}
           height={H}
@@ -500,6 +503,7 @@
       >
         <Spark
           class="graph"
+          dot="main"
           {history}
           width={W}
           height={H}
@@ -593,6 +597,7 @@
         >
           <Spark
             class="graph"
+            dot="main"
             {history}
             width={W}
             height={H}

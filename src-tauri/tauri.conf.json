@@ -47,7 +47,9 @@
         "hiddenTitle": true,
         "transparent": true,
         "label": "main",
-        "visible": false
+        "visible": false,
+        "decorations": false,
+        "shadow": true
       },
       {
         "label": "overview",

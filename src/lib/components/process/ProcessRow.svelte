@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Process, Column, ProcessTreeRow } from "$lib/types";
-  import { ProcessIcon, ActionButtons } from "$lib/components";
+  import { ProcessIcon } from "$lib/components";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
-  import { ChevronRight, ChevronDown, Pin } from "@lucide/svelte";
+  import { ChevronRight, ChevronDown, Pin, Ellipsis } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { statusLabel } from "$lib/utils/process-status";
   import { procRowOf } from "$lib/utils/process-menu.js";
@@ -16,9 +16,7 @@
   export let tree: ProcessTreeRow | null = null;
   export let expansionLocked = false;
   export let onToggleExpand: (key: string) => void = () => {};
-  export let onTogglePin: (command: string) => void;
   export let onShowDetails: (process: Process) => void;
-  export let onKillProcess: (process: Process) => void;
   export let onRowMenu: (menu: {
     process: Process;
     x: number;
@@ -39,6 +37,7 @@
   data-pinned={isPinned}
   data-high-usage={isHighUsage}
   data-process-row={process.pid}
+  class="proc-row"
   data-app-row={tree?.summary ? process.pid : undefined}
   tabindex={0}
   oncontextmenu={(event) => {
@@ -175,16 +174,39 @@
           >{/if}
       </div></Table.Cell
     >{/each}<Table.Cell class="col-filler p-0" aria-hidden="true"
-  ></Table.Cell><ActionButtons
-    {process}
-    {isPinned}
-    {onTogglePin}
-    {onShowDetails}
-    {onKillProcess}
-  /></Table.Row
+  ></Table.Cell><button
+    type="button"
+    class="row-menu"
+    aria-label={$t("proc.rowMenu")}
+    title={$t("proc.rowMenu")}
+    onclick={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      openMenu(rect.left - 8, rect.bottom + 4, event.currentTarget);
+    }}><Ellipsis class="size-4" aria-hidden="true" /></button
+  ></Table.Row
 >
 
 <style>
+  /* One quiet “...” trigger per row instead of three icon buttons. */
+  .row-menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .row-menu:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+  .proc-row {
+    height: 46px;
+  }
   .cell-metric {
     display: inline-flex;
     align-items: center;

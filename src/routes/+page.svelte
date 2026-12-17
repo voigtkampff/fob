@@ -411,6 +411,7 @@
   </div>
 {:else}
   <div class="app-container">
+    <div class="grain" aria-hidden="true"></div>
     <TitleBar
       {isFrozen}
       onPause={processStore.setIsFrozen}

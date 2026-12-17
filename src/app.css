@@ -3,10 +3,31 @@
 @import "shadcn-svelte/tailwind.css";
 @import "./lib/styles/aurora-themes.css";
 @custom-variant dark (&:is(.dark *));
+
+/* Bundled offline fonts (licenses in static/fonts/LICENSES). */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/manrope.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial,
+  --font-sans: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui,
     sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-mono: "JetBrains Mono", Consolas, "Liberation Mono", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -92,6 +113,34 @@
   --scrollbar-thumb-hover: #b2b3ba;
   --radius: 0.625rem;
 }
+/* Frameless rounded glass surface + grain + maximized flush edges. */
+.app-container {
+  border-radius: var(--surface-radius, 18px);
+  background: var(--surface, var(--background));
+  box-shadow: var(--surface-shadow, none);
+  overflow: hidden;
+}
+html.maximized .app-container {
+  border-radius: 0;
+  box-shadow: none;
+}
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--foreground) 3%, transparent) 0.8px,
+      transparent 1px
+    )
+    0 0/4px 4px;
+  opacity: 0.35;
+}
+:root[data-theme="TauCeti"] .grain {
+  opacity: 0.16;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -99,10 +148,28 @@
     scrollbar-color: var(--scrollbar-thumb) var(--card);
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply text-foreground font-sans antialiased;
     margin: 0;
     overflow: hidden;
     user-select: none;
+    font-size: 14px;
+    letter-spacing: -0.023em;
+    /* The window is frameless and transparent: .app-container paints the
+       rounded glass surface, the native DWM backdrop blurs the desktop. */
+    background: transparent;
+  }
+  /* Popovers and dropdowns sit on frosted glass (6A): translucent fill
+     plus a 28px blur. TauCeti stays fully opaque. */
+  .bg-popover {
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    backdrop-filter: blur(28px) saturate(140%);
+  }
+  [data-theme="TauCeti"] {
+    --popover: #191d28;
+  }
+  [data-theme="TauCeti"] .bg-popover {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   button,
   input,

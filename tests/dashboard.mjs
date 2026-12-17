@@ -35,6 +35,7 @@ import {
   mergeNetApps,
   sortedNetRows,
 } from "../src/lib/utils/dashboard.js";
+import { sparkAreaPath } from "../src/lib/utils/chart-style.js";
 import { readFileSync } from "node:fs";
 import { RESOURCE_WINDOW_MS } from "../src/lib/utils/resource-history.js";
 
@@ -142,7 +143,7 @@ assert.equal(
     height: 10,
     max: 100,
   }),
-  "M0.0,10.0L50.0,5.0L100.0,0.0",
+  "M0.0,10.0C25.0,10 25.0,5.0 50.0,5.0C75.0,5 75.0,0.0 100.0,0.0",
 );
 // a short history is drawn at its real time position: right edge, growing left
 assert.equal(
@@ -151,7 +152,7 @@ assert.equal(
     height: 10,
     max: 10,
   }),
-  "M114.0,0.0L120.0,0.0",
+  "M114.0,0.0C117.0,0 117.0,0.0 120.0,0.0",
 );
 // nulls break the line; a long gap keeps its width instead of collapsing to one slot
 assert.equal(
@@ -165,7 +166,12 @@ assert.equal(
       windowMs: 93_000,
     },
   ),
-  "M0.0,0.0M90.0,0.0L93.0,0.0",
+  "M0.0,0.0M90.0,0.0C91.5,0 91.5,0.0 93.0,0.0",
+);
+// the area path closes every bezier run down to the baseline
+assert.equal(
+  sparkAreaPath("M0.0,10.0C25.0,10 25.0,5.0 50.0,5.0", 20),
+  "M0.0,10.0C25.0,10 25.0,5.0 50.0,5.0L50.0,20L0.0,20Z",
 );
 // samples older than the window are dropped; values above max are clamped
 assert.equal(

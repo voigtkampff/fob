@@ -6,7 +6,7 @@
     gpuSummary,
     formatRate,
     series,
-    chartMax,
+    windowPeak,
   } from "$lib/utils/dashboard.js";
   import type { SystemStats, ResourceSample, GpuDevice } from "$lib/types";
   import type { DetailKind } from "$lib/components/dashboard/detail";
@@ -28,8 +28,8 @@
   $: last = history.length ? history[history.length - 1] : null;
   $: ioRate = last ? (last.disk_read ?? 0) + (last.disk_write ?? 0) : null;
   $: io = ioRate != null && ioRate > 0 ? formatRate(ioRate) : null;
-  $: downMax = chartMax([series(history, "disk_read")]);
-  $: upMax = chartMax([series(history, "disk_write")]);
+  $: downMax = windowPeak(history, (s) => s.disk_read ?? 0, 1024);
+  $: upMax = windowPeak(history, (s) => s.disk_write ?? 0, 1024);
   const pickIo = (s: ResourceSample) =>
     (s.disk_read ?? 0) + (s.disk_write ?? 0);
 </script>
@@ -156,9 +156,11 @@
     flex-direction: column;
     gap: 6px;
     text-align: left;
-    padding: 12px 20px;
+    padding: 10px 20px;
     min-width: 0;
-    border-radius: 10px;
+    /* Open four-column band, no card radius (Processes reference). */
+    height: 87px;
+    border-radius: 0;
   }
   .strip:hover {
     background: color-mix(in oklab, var(--foreground) 5%, transparent);

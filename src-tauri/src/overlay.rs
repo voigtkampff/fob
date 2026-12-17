@@ -19,7 +19,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "hud";
-pub const HEIGHT: f64 = 26.0;
+/// Default status-bar height; the page reports the live mode height
+/// (31 slim / 42 gaming / 44 daily) through overlay_fit.
+pub const HEIGHT: f64 = 44.0;
+const HEIGHT_MIN: f64 = 28.0;
+const HEIGHT_MAX: f64 = 52.0;
 const SNAP: f64 = 24.0;
 const POLL: Duration = Duration::from_millis(50);
 /// Moves the app makes itself; a Moved event inside this window is not a drag.
@@ -163,6 +167,7 @@ impl Config {
 pub struct OverlayState {
     config: Config,
     width: Option<f64>,
+    height: Option<f64>,
     own_move: Option<Instant>,
     moved: Option<Instant>,
     saving: bool,
@@ -329,8 +334,8 @@ fn raise(w: &WebviewWindow) {
 fn raise(_: &WebviewWindow) {}
 
 fn place(app: &AppHandle, w: &WebviewWindow) {
-    let (config, width) = match app.state::<Shared>().lock() {
-        Ok(s) => (s.config, s.width.unwrap_or(420.0)),
+    let (config, width, height) = match app.state::<Shared>().lock() {
+        Ok(s) => (s.config, s.width.unwrap_or(420.0), s.height),
         Err(_) => return,
     };
     let (list, primary) = screens(w);
@@ -338,7 +343,7 @@ fn place(app: &AppHandle, w: &WebviewWindow) {
     let scale = w.scale_factor().unwrap_or(1.0);
     let size = (
         (width * scale).round() as i32,
-        (HEIGHT * scale).round() as i32,
+        (height.unwrap_or(HEIGHT) * scale).round() as i32,
     );
     let Some((r, _)) = restore(saved.as_ref(), &list, primary, size, config.dock) else {
         return;
@@ -573,16 +578,24 @@ pub async fn overlay_interactive(app: AppHandle) -> bool {
 }
 
 #[tauri::command]
-pub async fn overlay_fit(app: AppHandle, width: f64) -> Result<(), String> {
+pub async fn overlay_fit(app: AppHandle, width: f64, height: Option<f64>) -> Result<(), String> {
     if !(40.0..=4000.0).contains(&width) {
         return Err("width out of range".into());
     }
+    let height = height.map(|h| h.clamp(HEIGHT_MIN, HEIGHT_MAX));
     let w = app.get_webview_window(LABEL).ok_or("no status bar")?;
     if let Ok(mut s) = app.state::<Shared>().lock() {
-        if s.width.is_some_and(|old| (old - width).abs() < 1.0) {
+        let width_same = s.width.is_some_and(|old| (old - width).abs() < 1.0);
+        let height_same = match (s.height, height) {
+            (Some(old), Some(new)) => (old - new).abs() < 1.0,
+            (None, None) => true,
+            _ => false,
+        };
+        if width_same && height_same {
             return Ok(());
         }
         s.width = Some(width.ceil());
+        s.height = height;
     }
     place(&app, &w);
     Ok(())

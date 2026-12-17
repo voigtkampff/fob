@@ -19,6 +19,9 @@
     height,
     windowMs = SPARK_WINDOW_MS,
     class: klass = "",
+    /** Right-end dot size: `main` charts get r=4 with a background ring,
+     * mini trends r=2.5; `none` opts out. */
+    dot = "mini" as "mini" | "main" | "none",
   }: {
     history: ResourceSample[];
     lines: {
@@ -34,8 +37,34 @@
     height: number;
     windowMs?: number;
     class?: string;
+    dot?: "mini" | "main" | "none";
   } = $props();
   const uid = Math.random().toString(36).slice(2, 8);
+  /** Last in-window point of a series, for the right-end dot. */
+  function endPoint(pick: (s: ResourceSample) => number | null | undefined) {
+    const list = history ?? [];
+    if (!list.length) return null;
+    const right = list[list.length - 1].timestamp;
+    const left = right - windowMs;
+    let last: { x: number; y: number } | null = null;
+    for (const s of list) {
+      const v = pick(s);
+      if (
+        typeof v !== "number" ||
+        !Number.isFinite(v) ||
+        s.timestamp < left ||
+        s.timestamp > right
+      ) {
+        last = null;
+        continue;
+      }
+      last = {
+        x: ((s.timestamp - left) / windowMs) * width,
+        y: height - (Math.min(Math.max(v, 0), max) / max) * height,
+      };
+    }
+    return last;
+  }
   const paths = $derived(
     lines.map((l) => {
       const d = sparklinePath(history, l.pick, {
@@ -50,6 +79,7 @@
         area: d ? sparkAreaPath(d, height) : "",
         solid: l.solid,
         color: l.color,
+        end: endPoint(l.pick),
       };
     }),
   );
@@ -93,4 +123,13 @@
       stroke-linejoin="round"
       vector-effect="non-scaling-stroke"
     />{/each}
+  {#if dot !== "none"}{#each paths as p}{#if p.end}<circle
+          cx={p.end.x}
+          cy={p.end.y}
+          r={dot === "main" ? 4 : 2.5}
+          fill={p.color ?? SERIES_COLOR[p.key]}
+          stroke={dot === "main" ? "var(--background)" : "none"}
+          stroke-width={dot === "main" ? 1.5 : 0}
+          vector-effect="non-scaling-stroke"
+        />{/if}{/each}{/if}
 </svg>

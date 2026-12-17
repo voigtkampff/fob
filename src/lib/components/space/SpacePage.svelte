@@ -295,7 +295,9 @@
           aria-pressed={d.root === root}
           onclick={() => void choose(d.root, true)}
         >
-          <HardDrive class="size-4 shrink-0" />
+          <span class="drive-ico"
+            ><HardDrive class="size-4" aria-hidden="true" /></span
+          >
           <span class="drive-text">
             <span class="drive-name">{d.root}</span>
             {#if d.total}<span class="drive-meta">{formatBytes(d.total)}</span
@@ -582,11 +584,29 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 14px;
+    padding: 7px 12px;
     border-radius: 10px;
     border: 1px solid var(--border);
     background: var(--card);
     color: var(--muted-foreground);
+  }
+  /* Clean icon box next to the two-line label. */
+  .drive-ico {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    color: var(--muted-foreground);
+    flex: none;
+  }
+  .drive.active .drive-ico {
+    background: var(
+      --fob-selected,
+      color-mix(in oklab, var(--foreground) 10%, transparent)
+    );
+    color: var(--background);
   }
   .drive-text {
     display: flex;

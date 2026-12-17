@@ -3,7 +3,7 @@
   import type { Process, Column } from "$lib/types";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
-  import { ArrowDown, ArrowUp, ArrowDownUp } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { clampManual } from "$lib/utils/table-layout.js";
   export let columns: Column[];
@@ -114,9 +114,7 @@
                 : $t(`col.${column.id}`)}</span
           >{#if sortConfig.field === column.id}{#if sortConfig.direction === "asc"}<ArrowUp
                 class="size-3"
-              />{:else}<ArrowDown class="size-3" />{/if}{:else}<ArrowDownUp
-              class="size-3 opacity-50"
-            />{/if}</Button
+              />{:else}<ArrowDown class="size-3" />{/if}{/if}</Button
         ><span
           class="col-resize"
           aria-hidden="true"
@@ -136,3 +134,13 @@
     ></tr
   ></Table.Header
 >
+
+<style>
+  /* Open header: no heavy grey band, just a hairline under the row. */
+  :global(thead) {
+    background: transparent;
+  }
+  :global(thead tr) {
+    border-bottom: 1px solid var(--border);
+  }
+</style>

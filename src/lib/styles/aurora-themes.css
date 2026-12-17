@@ -41,6 +41,10 @@
   --fob-neutral: #a5aece;
   --fob-ok: #61efb6;
   --fob-selected: #7cb6ff;
+  --surface: radial-gradient(ellipse 88% 80% at 0 0, #35375b80, transparent),
+    linear-gradient(113deg, #10121ced, #141626db);
+  --surface-shadow: 0 30px 65px #06062366, 0 6px 18px #0003,
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent);
 }
 :root[data-theme="Lagoon"] {
   --fob-cpu: #5fe1c3;
@@ -51,6 +55,10 @@
   --fob-neutral: #91b1bb;
   --fob-ok: #86efae;
   --fob-selected: #5fe1c3;
+  --surface: radial-gradient(ellipse 88% 80% at 0 0, #0f313a80, transparent),
+    linear-gradient(113deg, #081c22ed, #0f313adb);
+  --surface-shadow: 0 30px 65px #06062366, 0 6px 18px #0003,
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent);
 }
 :root[data-theme="Ember"] {
   --fob-cpu: #ffac76;
@@ -60,6 +68,10 @@
   --fob-temperature: #ffd27b;
   --fob-neutral: #d7ab98;
   --fob-ok: #88deb0;
+  --surface: radial-gradient(ellipse 88% 80% at 0 0, #36242a80, transparent),
+    linear-gradient(113deg, #20191ded, #36242adb);
+  --surface-shadow: 0 30px 65px #06062366, 0 6px 18px #0003,
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent);
   --fob-selected: #ffac76;
 }
 :root[data-theme="Frost"] {
@@ -70,6 +82,9 @@
   --fob-temperature: #ab5814;
   --fob-neutral: #637391;
   --fob-ok: #078356;
+  --surface: radial-gradient(ellipse 88% 80% at 0 0, #ecf1fdf2, transparent),
+    linear-gradient(113deg, #f8faffde, #ecf1fde8);
+  --surface-shadow: 0 20px 55px #26325c30, inset 0 0 0 1px #ffffffbf;
   --fob-selected: #2062cd;
 }
 :root[data-theme="Sand"] {
@@ -81,6 +96,9 @@
   --fob-neutral: #837069;
   --fob-ok: #337354;
   --fob-selected: #a44921;
+  --surface: radial-gradient(ellipse 88% 80% at 0 0, #f6ecdef2, transparent),
+    linear-gradient(113deg, #fffbf2de, #f6ecdee8);
+  --surface-shadow: 0 20px 55px #26325c30, inset 0 0 0 1px #ffffffbf;
 }
 :root[data-theme="TauCeti"] {
   --fob-cpu: #4894ff;
@@ -93,4 +111,40 @@
   --fob-selected: #c9e018;
   /* TauCeti reads squarer than the rest of the series. */
   --radius: 0.25rem;
+  --surface-radius: 9px;
+  --surface: linear-gradient(
+    125deg,
+    #191d28 0%,
+    #101217 39%,
+    #101217 76%,
+    #17151d
+  );
+  --surface-shadow: 0 30px 65px #06062366, inset 0 0 0 1px #d7ddeb35;
+}
+
+/* TauCeti control chrome reads like a terminal: mono, 12px, slight tracking.
+ * Uppercase only on pure-English short labels — never on ms/GB-style units. */
+:root[data-theme="TauCeti"]
+  :is(
+    .tab,
+    .time,
+    .live,
+    .pill,
+    .chipbtn,
+    .th,
+    .header,
+    .ovcaption,
+    .miniCap,
+    .dcount,
+    .pages,
+    .axis
+  ) {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.018em;
+}
+:root[data-theme="TauCeti"]
+  :is(.tab, .time, .live, .miniCap, .ovcaption, .th, .header) {
+  text-transform: uppercase;
 }

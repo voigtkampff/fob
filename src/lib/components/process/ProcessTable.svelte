@@ -187,9 +187,7 @@
                 : row.process.memory_usage) ?? 0) /
                 (systemStats?.memory_total || 0) >
                 0.1}
-            {onTogglePin}
             {onShowDetails}
-            {onKillProcess}
             onRowMenu={openMenu}
           />{:else}<Table.Row
             ><Table.Cell

@@ -26,10 +26,14 @@ export function sparkAreaPath(line, height) {
     .split("M")
     .filter(Boolean)
     .map((/** @type {string} */ run) => {
-      const points = run.split("L");
-      const first = points[0].split(",")[0];
-      const last = points[points.length - 1].split(",")[0];
-      return `M${run}L${last},${height}L${first},${height}Z`;
+      // Runs are `x,y [C...]…`; the first and last comma pairs are the run's
+      // endpoints, whichever command produced them.
+      // Every `x,y` pair in the run; first and last are the endpoints
+      // whatever the commands in between look like.
+      const pairs = run.match(/-?[\d.]+,-?[\d.]+/g) ?? [];
+      const firstX = pairs[0]?.split(",")[0] ?? "0";
+      const lastX = pairs[pairs.length - 1]?.split(",")[0] ?? firstX;
+      return `M${run}L${lastX},${height}L${firstX},${height}Z`;
     })
     .join("");
 }

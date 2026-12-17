@@ -190,7 +190,7 @@
       class:folder={tile.block.node?.d}
       class:toned={!!tile.block.node?.d}
       class:rest={!tile.block.node}
-      class:hot={hotKey != null && hotKey === tile.sync}
+      class:hot={hotKey != null && hotKey === tile.sync && tile.depth !== 2}
       tabindex={tile.block.node?.d || !tile.block.node ? 0 : -1}
       data-tile={i}
       role="treeitem"
@@ -248,6 +248,7 @@
     box-sizing: border-box;
     overflow: hidden;
     padding: 2px 4px;
+    border-radius: 8px;
     border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
     color: var(--foreground);
     font-size: 11px;
@@ -296,6 +297,17 @@
     border-color: color-mix(in oklab, var(--foreground) 12%, transparent);
     font-size: 10px;
     line-height: 12px;
+    /* Transparent border + clipped background leaves a real gap between
+       nested pieces and rounds each fill (soft-card look). */
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: 6px;
+  }
+  :global([data-theme="TauCeti"]) .tile {
+    border-radius: 4px;
+  }
+  :global([data-theme="TauCeti"]) .tile.inner {
+    border-radius: 3px;
   }
   .tile.rest {
     background: repeating-linear-gradient(

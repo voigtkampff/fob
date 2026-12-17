@@ -16,6 +16,7 @@
     type Reading,
   } from "$lib/utils/overlay.js";
   import { themes } from "$lib/definitions/themes";
+  import { Thermometer, Gamepad2 } from "@lucide/svelte";
   import { themeTokens } from "$lib/utils/theme-tokens.js";
   import { t } from "$lib/i18n";
 
@@ -42,6 +43,17 @@
   const theme = $derived(
     overlayTheme($settingsStore.behavior.overlayTheme, $themeStore, themes),
   );
+  /** Capsule mode from the enabled content: game-only 42px, core-only
+   * without curves 31px, everything else the 44px daily bar. */
+  const mode = $derived(
+    (config.blocks.length === 1 && config.blocks[0] === "game"
+      ? "play"
+      : config.blocks.every((b) => b === "cpu" || b === "gpu" || b === "ram") &&
+          config.charts.length === 0
+        ? "slim"
+        : "daily") as "daily" | "slim" | "play",
+  );
+  const MODE_HEIGHT = { daily: 44, slim: 31, play: 42 } as const;
   const colors = $derived(
     Object.entries(
       overlayColors(themeTokens(theme.colors, { name: theme.name })),
@@ -88,28 +100,44 @@
     ) => number | null | undefined,
     max: number,
   ) {
-    const values: number[] = [];
-    for (const sample of history ?? []) {
+    const list = history ?? [];
+    if (!list.length || max <= 0) return { line: "", area: "", end: null };
+    type Pt = [number, number];
+    const runs: Pt[][] = [];
+    let run: Pt[] | null = null;
+    list.forEach((sample, i) => {
       const v = pick(sample);
-      if (typeof v === "number" && Number.isFinite(v)) values.push(v);
-    }
-    if (values.length < 2) return { line: "", area: "" };
-    const pts = values.map((v, i) => [
-      (i / (values.length - 1)) * CW,
-      CH - (Math.min(max, Math.max(0, v)) / max) * CH,
-    ]);
-    let line = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
-    for (let i = 1; i < pts.length - 1; i++) {
-      const [x, y] = pts[i];
-      const [nx, ny] = pts[i + 1];
-      line += `Q${x.toFixed(1)},${y.toFixed(1)} ${((x + nx) / 2).toFixed(1)},${((y + ny) / 2).toFixed(1)}`;
-    }
-    const [lx, ly] = pts[pts.length - 1];
-    line += `L${lx.toFixed(1)},${ly.toFixed(1)}`;
-    return {
-      line,
-      area: `${line}L${lx.toFixed(1)},${CH}L${pts[0][0].toFixed(1)},${CH}Z`,
+      const x = (i / Math.max(1, list.length - 1)) * CW;
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        run = null;
+        return;
+      }
+      if (!run) {
+        run = [];
+        runs.push(run);
+      }
+      run.push([x, CH - (Math.min(max, Math.max(0, v)) / max) * CH]);
+    });
+    const smooth = (pts: Pt[]) => {
+      let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        const mid = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
+        d += `C${mid},${pts[i - 1][1].toFixed(1)} ${mid},${pts[i][1].toFixed(1)} ${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+      }
+      return d;
     };
+    const good = runs.filter((r) => r.length > 1);
+    const line = good.map(smooth).join("");
+    const area = good
+      .map(
+        (pts) =>
+          `${smooth(pts)}L${pts[pts.length - 1][0].toFixed(1)},${CH}L${pts[0][0].toFixed(1)},${CH}Z`,
+      )
+      .join("");
+    const lastRun = runs[runs.length - 1];
+    const end =
+      lastRun && lastRun.length > 1 ? lastRun[lastRun.length - 1] : null;
+    return { line, area, end };
   }
   const stops: UnlistenFn[] = [];
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -136,7 +164,7 @@
       const width = Math.ceil(row?.getBoundingClientRect().width ?? 0);
       if (width && Math.abs(width - lastWidth) >= 4) {
         lastWidth = width;
-        void invoke("overlay_fit", { width })
+        void invoke("overlay_fit", { width, height: MODE_HEIGHT[mode] })
           .then(() => setTimeout(() => paint++, 150))
           .catch(() => {});
       }
@@ -213,6 +241,8 @@
   bind:this={bar}
   class="bar"
   class:interactive
+  class:slim={mode === "slim"}
+  class:play={mode === "play"}
   style={colors}
   data-theme={theme.name}
   style:opacity={config.opacity / 100}
@@ -239,7 +269,14 @@
               class="cdot"
               style={`background:${DOTS[cell.id]}`}
               aria-hidden="true"
-            ></i>{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
+
+            ></i>{/if}{#if cell.id === "cpuTemp" || cell.id === "gpuTemp"}<Thermometer
+              class="ticon"
+              aria-hidden="true"
+            />{/if}{#if cell.id === "gameFps"}<Gamepad2
+              class="gicon"
+              aria-hidden="true"
+            />{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
               >{label}</span
             >{/if}{#if !cell.block}<span
               class="vc {cell.id}"
@@ -264,7 +301,13 @@
                     fill={`url(#ob-fade-${cell.id})`}
                     d={paths.area}
                   />
-                  <path class="line" d={paths.line} /></svg
+                  <path class="line" d={paths.line} />
+                  {#if paths.end}<circle
+                      class="end"
+                      cx={paths.end[0]}
+                      cy={paths.end[1]}
+                      r="2.5"
+                    />{/if}</svg
                 >{/if}</span
             >{/if}
           {#if throttle && cell.throttleAfter}
@@ -291,15 +334,15 @@
     margin: 0;
   }
   .bar {
-    --ob-height: 26px;
+    --ob-height: 44px;
     --ob-box: 14px;
     --ob-label-size: 11px;
     --ob-label-size-cjk: 11px;
-    --ob-value-size: 13px;
+    --ob-value-size: 14px;
     --ob-label-weight: 400;
     --ob-value-weight: 700;
-    --ob-chart-w: 32px;
-    --ob-chart-h: 9px;
+    --ob-chart-w: 48px;
+    --ob-chart-h: 16px;
     --ob-gap-label: 5px;
     --ob-gap-pair: 8px;
     --ob-gap-chart: 6px;
@@ -316,7 +359,10 @@
     box-sizing: border-box;
     background: var(--ob-bg);
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
+    backdrop-filter: blur(28px);
     user-select: none;
     cursor: default;
     /* Windows first, named outright: WebView2 otherwise falls back per
@@ -368,12 +414,44 @@
   .vc.gpu .chart .line {
     stroke: var(--fob-gpu);
   }
+  .chart .end {
+    fill: var(--fob-cpu);
+  }
+  .vc.gpu .chart .end {
+    fill: var(--fob-gpu);
+  }
+  .vc.ram .chart .end {
+    fill: var(--fob-memory);
+  }
   .vc.ram .chart .line {
     stroke: var(--fob-memory);
   }
   .vc.gameFps .value {
     color: var(--fob-ok);
     font-weight: 800;
+  }
+  .bar.slim {
+    --ob-height: 31px;
+    --ob-value-size: 12px;
+    border-radius: 9px;
+  }
+  .bar.play {
+    --ob-height: 42px;
+  }
+  .bar.play .vc.gameFps .value {
+    font-size: 17px;
+  }
+  .ticon {
+    width: 15px;
+    height: 15px;
+    color: var(--fob-temperature, var(--fob-io));
+    flex: none;
+  }
+  .gicon {
+    width: 15px;
+    height: 15px;
+    color: var(--fob-ok);
+    flex: none;
   }
   .bar[data-theme="TauCeti"] {
     border-radius: 4px;

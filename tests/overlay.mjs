@@ -445,7 +445,12 @@ assert.deepEqual(
     head("gpu", "GPU"),
     { id: "gpu", value: "—", parts: ["—"], label: "" },
     { id: "ram", value: "13.4G", parts: ["13.4G"], label: null },
-    { id: "net", value: "↓2.0K ↑0B", parts: ["↓2.0K", "↑0B"], label: null },
+    {
+      id: "net",
+      value: "↓2.0 KB/s ↑0 B/s",
+      parts: ["↓2.0 KB/s", "↑0 B/s"],
+      label: null,
+    },
   ],
 );
 // The final bar layout: each slot is its own cell, in the family order.

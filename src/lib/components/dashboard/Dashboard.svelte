@@ -15,7 +15,7 @@
   } from "$lib/types";
   import {
     averageCpu,
-    chartMax,
+    windowPeak,
     formatGB,
     formatPercent,
     formatRate,
@@ -195,9 +195,13 @@
   $: gpuTemp = summary.gpuTemp?.value ?? null;
   $: pickGpu = (s: ResourceSample) =>
     gpuId ? (s.gpus?.[gpuId] ?? null) : null;
-  $: netMax = chartMax([series(history, "received"), series(history, "sent")]);
-  $: netDownMax = chartMax([series(history, "received")]);
-  $: netUpMax = chartMax([series(history, "sent")]);
+  $: netMax = windowPeak(
+    history,
+    (s) => Math.max(s.received ?? 0, s.sent ?? 0),
+    1024,
+  );
+  $: netDownMax = windowPeak(history, (s) => s.received ?? 0, 1024);
+  $: netUpMax = windowPeak(history, (s) => s.sent ?? 0, 1024);
   /** Even x-axis ticks: six labels from -window to -step, then "Now". */
   $: axisSecs = Array.from(
     { length: 6 },
@@ -556,6 +560,7 @@
         >
           <Spark
             class="ov-spark"
+            dot="main"
             {history}
             width={600}
             height={240}
@@ -1161,10 +1166,13 @@
     align-items: center;
     white-space: nowrap;
   }
+  :global(html[lang="zh"]) .ov-title {
+    font-size: 23px;
+  }
   .ov-title {
     font-size: 25px;
-    font-weight: 660;
-    letter-spacing: -0.04em;
+    font-weight: 540;
+    letter-spacing: -0.045em;
     padding: 4px 8px;
     margin-left: -8px;
     border-radius: 8px;
@@ -1256,14 +1264,14 @@
   }
   .ov-kvalue {
     font-size: 45px;
-    font-weight: 590;
-    letter-spacing: -0.045em;
-    line-height: 1.15;
+    font-weight: 470;
+    letter-spacing: -0.066em;
+    line-height: 1.04;
     font-variant-numeric: tabular-nums;
     margin-top: 4px;
   }
   .ov-kvalue small {
-    font-size: 20px;
+    font-size: 24px;
     color: var(--muted-foreground);
     margin-left: 3px;
     letter-spacing: 0;

@@ -487,8 +487,10 @@
     cursor: move;
   }
   .mini-title {
+    font-family: "Manrope", "Inter", sans-serif;
     font-size: 13px;
-    font-weight: 650;
+    font-weight: 750;
+    letter-spacing: -0.5px;
   }
   .mini-status {
     font-size: 11px;

@@ -20,10 +20,13 @@ function applyTheme(theme: Theme) {
     void getCurrentWindow()
       .setTheme(dark ? "dark" : "light")
       .catch(() => {});
-  // The Aurora series never shows a live backdrop: the command stays for
-  // compatibility, but every theme paints an opaque page over it (Mica).
+  // The Aurora series shows the desktop through the window: native Acrylic
+  // with a transparent tint while CSS paints the exact glass colour and radial
+  // bloom. TauCeti stays an opaque sharp page, so it gets Mica instead.
   if (isTauri() && getCurrentWindow().label === "main")
-    void invoke("set_main_backdrop", { glass: false }).catch(() => {});
+    void invoke("set_main_backdrop", {
+      glass: theme.name !== "TauCeti",
+    }).catch(() => {});
   for (const [name, value] of Object.entries({
     ...theme.colors,
     ...themeTokens(theme.colors, { name: theme.name }),

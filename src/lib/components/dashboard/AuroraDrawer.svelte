@@ -290,11 +290,19 @@
     flex-direction: column;
     border-left: 1px solid var(--border);
     border-radius: 20px 0 0 20px;
+    /* Translucent glass over the dashboard; the 28px blur makes the
+       content behind unreadable so text stays crisp. */
     background: linear-gradient(
       145deg,
-      color-mix(in srgb, var(--accent) 7%, var(--card)),
-      var(--background)
+      color-mix(
+        in srgb,
+        var(--accent) 7%,
+        color-mix(in srgb, var(--card) 84%, transparent)
+      ),
+      color-mix(in srgb, var(--background) 90%, transparent)
     );
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    backdrop-filter: blur(28px) saturate(140%);
     box-shadow: -12px 0 64px rgb(0 0 0 / 0.16);
   }
   .drawer.entering {

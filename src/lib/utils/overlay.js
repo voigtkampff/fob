@@ -1,4 +1,5 @@
 import { normalizeOrder, previewOrder } from "./layout-order.js";
+import { formatRate } from "./dashboard.js";
 
 export const METRICS = /** @type {const} */ ([
   "cpu",
@@ -423,6 +424,19 @@ export function shortRate(v) {
   }
   return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)}${units[i]}`;
 }
+
+/** Full rate with its unit (“84.2 MB/s”): the status bar never cramps the
+ * network readout into a bare letter like the old 15M. */
+/**
+ * Full rate readout for the status bar (84.2 MB/s), never a bare
+ * magnitude like the old 15M.
+ * @param {number | null | undefined} v
+ * @returns {string}
+ */
+export function rateFull(v) {
+  const r = formatRate(v);
+  return r.unit ? `${r.value} ${r.unit}` : r.value;
+}
 const pct = (/** @type {number | null | undefined} */ v) =>
   v == null || !Number.isFinite(v) ? "—" : `${Math.round(v)}%`;
 const temp = (/** @type {number | null | undefined} */ v) =>
@@ -508,7 +522,7 @@ export function cells(
     ram: () => gb(x.ramUsed),
     vram: () => gb(x.vramUsed),
     disk: () => `R ${shortRate(x.diskRead)}	W ${shortRate(x.diskWrite)}`,
-    net: () => `↓${shortRate(x.netRx)}	↑${shortRate(x.netTx)}`,
+    net: () => `↓${rateFull(x.netRx)}	↑${rateFull(x.netTx)}`,
     power: () => watts(x.gpuPower),
     gameFps: () => gameNum(g?.fps, (v) => `${Math.round(v)}`),
     gameLow1: () => gameNum(g?.low1Fps, (v) => `${Math.round(v)}`),
