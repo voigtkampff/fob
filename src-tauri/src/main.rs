@@ -22,6 +22,7 @@ mod space;
 mod space_helper;
 mod space_mft;
 mod state;
+mod steam_games;
 mod ui;
 mod window_icon;
 

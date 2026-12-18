@@ -42,6 +42,7 @@
     "miniHotkey": "",
     "miniOpacity": 100,
     "overlayEnabled": false,
+    "overlayAutoGaming": false,
     "overlayMetrics": [
       "cpu",
       "cpuPower",
