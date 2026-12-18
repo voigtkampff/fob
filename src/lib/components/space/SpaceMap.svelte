@@ -61,14 +61,14 @@
     );
     for (const r of outer) {
       const names = r.item.node ? [...path, r.item.node.n] : path;
-      const sync = names.join("/") + (r.item.node ? "" : "/*");
+      const sync = r.item.node?.n ?? "/*";
       const x = r.x + 2;
       const y = r.y + 2;
       const w = r.w - 4;
       const h = r.h - 4;
-      const head = h >= 120 ? 56 : 44;
+      const head = h >= 120 ? 72 : 44;
       out.push({
-        key: sync,
+        key: names.join("/") + (r.item.node ? "" : "/*"),
         sync,
         block: r.item,
         parent: folder,
@@ -137,7 +137,7 @@
     const tile = pick(event);
     onHot(tile?.sync ?? null);
   }
-  function click(event: MouseEvent) {
+  function click(event: Event) {
     const tile = pick(event);
     if (!tile) return;
     const node = tile.block.node;
@@ -173,7 +173,6 @@
       : "0";
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="map"
   bind:clientWidth={width}
@@ -188,6 +187,12 @@
   }}
   onfocusin={focusTile}
   onfocusout={() => onHot(null)}
+  onkeydown={(event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      click(event);
+    }
+  }}
   onclick={click}
   oncontextmenu={menu}
 >
@@ -263,14 +268,14 @@
     min-height: 0;
     overflow: hidden;
     border-radius: 8px;
-    background: var(--card);
+    background: transparent;
     user-select: none;
   }
   .tile {
     position: absolute;
     box-sizing: border-box;
     overflow: hidden;
-    border-radius: 12px;
+    border-radius: var(--menu-radius);
     border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
     color: var(--foreground);
     font-size: 11px;
@@ -305,8 +310,8 @@
   :root.light .tile.toned {
     background: linear-gradient(
       135deg,
-      color-mix(in srgb, var(--tone) 19%, var(--card)),
-      color-mix(in srgb, var(--tone) 7%, var(--card))
+      color-mix(in srgb, var(--tone) 19%, var(--background)),
+      color-mix(in srgb, var(--tone) 7%, var(--background))
     );
   }
   :root.light .tile.inner.toned {
@@ -321,7 +326,7 @@
        nested cards and rounds each fill. */
     border: 3px solid transparent;
     background-clip: padding-box;
-    border-radius: 7px;
+    border-radius: 6px;
     display: flex;
   }
   :global([data-theme="TauCeti"]) .tile {
@@ -334,7 +339,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 11px 13px 0;
+    padding: 15px 16px 0;
   }
   .head.small {
     padding: 8px 10px 0;
@@ -355,8 +360,9 @@
     height: 14px;
   }
   .head-name {
-    font-size: 15px;
-    font-weight: 580;
+    font-size: 16px;
+    line-height: 1.25;
+    font-weight: 550;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -376,8 +382,8 @@
     height: 13px;
   }
   .head-size {
-    font-size: 12.5px;
-    color: color-mix(in oklab, var(--foreground) 62%, transparent);
+    font-size: 13px;
+    color: color-mix(in srgb, var(--foreground) 82%, transparent);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;

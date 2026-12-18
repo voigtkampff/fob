@@ -129,6 +129,16 @@ assert.deepEqual(
   [1, 2, 3],
 );
 assert.equal(procs[0].pid, 3, "input is not mutated");
+const snapshot = Array.from({ length: 1000 }, (_, i) => ({
+  pid: 1000 - i,
+  memory_usage: (i * 47) % 101,
+}));
+const ranked = [...snapshot].sort(
+  (a, b) => b.memory_usage - a.memory_usage || a.pid - b.pid,
+);
+for (const size of [0, 1, 4, 5, 10]) {
+  assert.deepEqual(topByMemory(snapshot, size), ranked.slice(0, size));
+}
 
 assert.deepEqual(series([{ cpu: 1 }, { cpu: null }, { cpu: NaN }, {}], "cpu"), [
   1,

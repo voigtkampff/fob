@@ -49,7 +49,7 @@
     >
     <div class="pgs">
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon-sm"
         aria-label={$t("page.prev")}
         disabled={currentPage <= 1}
@@ -64,7 +64,7 @@
         >
       {/each}
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon-sm"
         aria-label={$t("page.next")}
         disabled={currentPage >= totalPages}
@@ -81,12 +81,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    /* 64px foot row, flush with the 38px page margins. */
-    height: 64px;
+    height: clamp(48px, 7.67vh, 69px);
     padding: 0;
   }
   .range {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--muted-foreground);
   }
   .right {
@@ -96,33 +95,30 @@
   }
   .pgs {
     display: flex;
-    gap: 4px;
+    gap: 5px;
     align-items: center;
   }
   .pg {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-    background: var(--background);
-    font-size: 12px;
-    font-weight: 560;
+    min-width: 30px;
+    height: 29px;
+    border-radius: min(8px, var(--radius));
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 460;
     font-variant-numeric: tabular-nums;
   }
   .pg:hover {
     background: var(--accent);
   }
   .pg-active {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: var(--primary-foreground);
+    background: color-mix(in srgb, var(--fob-selected) 15%, transparent);
+    color: var(--foreground);
   }
   :global([data-theme="TauCeti"]) .pg-active {
     background: var(--fob-selected);
     color: #101217;
-    border-color: var(--fob-selected);
   }
 </style>

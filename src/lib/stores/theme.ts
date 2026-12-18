@@ -1,11 +1,21 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { writable } from "svelte/store";
+import { derived, writable } from "svelte/store";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { themes } from "$lib/definitions/themes";
 import { settingsStore } from "./settings";
 import { themeTokens, themeIsDark } from "$lib/utils/theme-tokens.js";
 import type { Theme } from "$lib/types";
+
+const paletteCache = new WeakMap<Theme, Record<string, string>>();
+
+export function paletteTokens(theme: Theme) {
+  const cached = paletteCache.get(theme);
+  if (cached) return cached;
+  const tokens = themeTokens(theme.colors, { name: theme.name });
+  paletteCache.set(theme, tokens);
+  return tokens;
+}
 
 function applyTheme(theme: Theme) {
   if (typeof document === "undefined") return;
@@ -21,56 +31,42 @@ function applyTheme(theme: Theme) {
     void getCurrentWindow()
       .setTheme(dark ? "dark" : "light")
       .catch(() => {});
-  syncMainBackdrop(theme.name, mainBlurCache);
   for (const [name, value] of Object.entries({
     ...theme.colors,
-    ...themeTokens(theme.colors, { name: theme.name }),
+    ...paletteTokens(theme),
   }))
     root.style.setProperty(`--${name}`, value);
 }
-/** Live mainBlur setting (0..100), kept in sync by the page's settings
- * watcher so theme switches and blur changes share one code path. */
-let mainBlurCache = 50;
-
-/** Ask the window for the right material and corner size. Glass needs the
- * native blur: TauCeti is always opaque, and mainBlur 0 makes the CSS
- * surface opaque too, so neither gets Acrylic. */
-export function syncMainBackdrop(themeName: string, mainBlur: number) {
-  mainBlurCache = mainBlur;
-  if (!isTauri()) return;
-  // The settings window runs bindGlass too so its blur slider and theme
-  // follow the same path; the command repaints main + settings + mini.
-  const label = getCurrentWindow().label;
-  if (label !== "main" && label !== "settings") return;
-  const glass = themeName !== "TauCeti" && mainBlur > 0;
-  void invoke("set_main_backdrop", {
-    glass,
-    small: themeName === "TauCeti",
-  }).catch(() => {});
-}
-
-/** Wire the live glass strength: settings (mainBlur) and theme both feed
- * --surface-alpha and the native backdrop flag. Called once per main
- * window; store subscriptions keep it live without any reactive syntax. */
 export function bindGlass() {
-  let blur = 50;
-  let name = "Aurora";
-  const apply = () => {
-    if (typeof document === "undefined") return;
-    document.documentElement.style.setProperty(
-      "--surface-alpha",
-      String(1 - (blur / 100) * 0.48),
-    );
-    syncMainBackdrop(name, blur);
+  const blur = derived(
+    settingsStore,
+    (config) => config.behavior.mainBlur ?? 50,
+  );
+  const stopOpacity = blur.subscribe((mainBlur) => {
+    if (typeof document !== "undefined")
+      document.documentElement.style.setProperty(
+        "--surface-alpha",
+        String(1 - (mainBlur / 100) * 0.48),
+      );
+  });
+  const material = derived(
+    [themeStore, blur],
+    ([{ name: themeName }, mainBlur]) => {
+      const glass = themeName !== "TauCeti" && mainBlur > 0;
+      return glass ? "glass" : themeName === "TauCeti" ? "small" : "opaque";
+    },
+  );
+  const stopMaterial = material.subscribe((mode) => {
+    if (isTauri())
+      void invoke("set_main_backdrop", {
+        glass: mode === "glass",
+        small: mode === "small",
+      }).catch(() => {});
+  });
+  return () => {
+    stopOpacity();
+    stopMaterial();
   };
-  settingsStore.subscribe((config) => {
-    blur = config?.behavior?.mainBlur ?? 50;
-    apply();
-  });
-  themeStore.subscribe((theme) => {
-    name = theme.name;
-    apply();
-  });
 }
 
 function storedTheme() {
@@ -104,7 +100,7 @@ function createThemeStore() {
         listening = true;
         void listen<string>("theme-change", ({ payload }) => {
           const next = themes[payload];
-          if (next) {
+          if (next && document.documentElement.dataset.theme !== next.name) {
             set(next);
             applyTheme(next);
           }

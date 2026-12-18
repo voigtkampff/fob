@@ -21,9 +21,11 @@
   >
   <Popover.Content
     align="end"
-    class="w-96 max-w-[calc(100vw-2rem)] p-4 theme-pop"
+    class="w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto gap-2 p-3.5 theme-pop"
   >
-    <h2 class="mb-3 text-sm font-medium">{$t("theme.choose")}</h2>
+    <h2 class="px-2 pt-1 text-sm text-muted-foreground">
+      {$t("theme.choose")}
+    </h2>
     <ThemeGallery onselect={() => (open = false)} />
   </Popover.Content>
 </Popover.Root>

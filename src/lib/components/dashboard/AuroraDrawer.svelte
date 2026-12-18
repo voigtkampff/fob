@@ -293,21 +293,18 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    border-left: 1px solid var(--border);
+    border-left: 1px solid var(--divider);
     border-radius: 20px 0 0 20px;
-    /* Translucent glass over the dashboard; the 28px blur makes the
-       content behind unreadable so text stays crisp. */
-    background: linear-gradient(
-      145deg,
-      color-mix(
-        in srgb,
-        var(--detail-accent) 7%,
-        color-mix(in srgb, var(--card) 84%, transparent)
+    background: radial-gradient(
+        ellipse 110% 54% at 94% 0%,
+        color-mix(in srgb, var(--detail-accent) 11%, transparent),
+        transparent
       ),
-      color-mix(in srgb, var(--background) 90%, transparent)
-    );
-    -webkit-backdrop-filter: blur(28px) saturate(140%);
-    backdrop-filter: blur(28px) saturate(140%);
+      linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--background) 80%, var(--card)),
+        var(--background)
+      );
     box-shadow: -12px 0 64px rgb(0 0 0 / 0.16);
   }
   .drawer.entering {
@@ -335,7 +332,7 @@
     align-items: center;
     gap: 10px;
     padding: 0 23px 0 30px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--divider);
   }
   :global(svg.dicon) {
     color: var(--detail-accent);
@@ -412,7 +409,7 @@
     align-items: center;
     gap: 6px;
     padding: 0 28px;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--divider);
   }
   .dbtn.chip {
     width: 39px;

@@ -235,9 +235,9 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 18px;
-    padding: 0 28px;
-    border-bottom: 1px solid var(--border);
+    gap: 36px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--divider);
     background: transparent;
   }
   .brand {
@@ -259,26 +259,27 @@
   .tabs {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 9px;
     flex: none;
   }
   .tab {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 9px;
     height: 38px;
-    padding: 0 13px;
-    border-radius: 8px;
-    font-size: 13.5px;
-    font-weight: 560;
-    color: var(--muted-foreground);
+    padding: 0 16px;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 490;
+    color: var(--subtext0);
   }
   .tab:hover {
     color: var(--foreground);
     background: color-mix(in oklab, var(--foreground) 6%, transparent);
   }
   .tab.active {
-    background: var(--secondary);
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    box-shadow: inset 0 0 0 1px var(--row-line);
     color: var(--foreground);
   }
   .drag-space {
@@ -299,9 +300,9 @@
     height: 32px;
     padding: 0 12px;
     border-radius: 999px;
-    border: 1px solid var(--border);
-    font-size: 12px;
-    color: var(--muted-foreground);
+    border: 1px solid var(--divider);
+    font-size: 13px;
+    color: var(--subtext1);
     white-space: nowrap;
   }
   .live-pill:hover {
@@ -312,11 +313,32 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--status-running);
+    background: var(--fob-ok);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--fob-ok) 65%, transparent);
     flex: none;
   }
   .live-dot.paused {
+    box-shadow: none;
     background: var(--muted-foreground);
+  }
+  @media (max-width: 1199px) {
+    .title-bar {
+      gap: 12px;
+      padding-inline: 20px;
+    }
+    .tab {
+      padding-inline: 12px;
+    }
+  }
+  :global(html.light) .live-dot {
+    box-shadow: none;
+  }
+  :global([data-theme="TauCeti"]) .title-bar {
+    background: #0a0c10;
+  }
+  :global([data-theme="TauCeti"]) .live-dot {
+    border-radius: 1px;
+    box-shadow: none;
   }
   /* TauCeti: square chips, lime selection with a cut bottom-right corner. */
   :global([data-theme="TauCeti"]) .tab {

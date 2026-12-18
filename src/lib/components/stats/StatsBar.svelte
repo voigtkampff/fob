@@ -177,7 +177,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     flex: none;
     /* Breathing room between the trend band and the table header. */
-    margin-bottom: 18px;
+    margin-bottom: 20px;
   }
   /* Column dividers only as tall as the 61px content, centred in the band. */
   .strip + .strip::before {
@@ -187,7 +187,7 @@
     top: 13px;
     width: 1px;
     height: 61px;
-    background: var(--border);
+    background: var(--divider);
   }
   .strip {
     position: relative;
@@ -196,7 +196,7 @@
     justify-content: center;
     gap: 6px;
     text-align: left;
-    padding: 13px 28px;
+    padding: 13px 29px;
     min-width: 0;
     /* Open four-column band, no card radius (Processes reference). */
     height: 87px;
@@ -216,8 +216,8 @@
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    font-weight: 590;
-    color: var(--muted-foreground);
+    font-weight: 470;
+    color: var(--subtext1);
   }
   .strip-dot {
     width: 7px;
@@ -231,22 +231,22 @@
   .strip-row {
     display: flex;
     align-items: flex-end;
-    gap: 14px;
+    gap: 12px;
     min-width: 0;
   }
   .strip-value {
     font-size: 30px;
-    font-weight: 610;
-    letter-spacing: -0.04em;
+    font-weight: 480;
+    letter-spacing: -0.05em;
     line-height: 1.1;
     flex: none;
   }
   .strip-value small {
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 17px;
+    font-weight: 480;
     color: var(--muted-foreground);
     margin-left: 3px;
-    letter-spacing: 0;
+    letter-spacing: -0.03em;
   }
   .strip-spark {
     position: relative;

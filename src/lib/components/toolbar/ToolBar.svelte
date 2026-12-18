@@ -65,7 +65,7 @@
       <span class="count-badge">{totalProcesses.toLocaleString()}</span>
     </h2>
     <SearchBox bind:searchTerm /><FilterToggle bind:filters />
-    <div class="ml-auto flex shrink-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       <ToggleGroup.Root
         type="single"
         value={viewMode}
@@ -110,9 +110,8 @@
 </div>
 
 <style>
-  /* Roomy top row: ~74px tall, aligned with the page title baseline. */
   .toolbar {
-    padding: 22px 0 18px;
+    padding: 21px 0;
   }
   .toolbar > div:first-child {
     height: 40px;
@@ -125,18 +124,18 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-right: 4px;
+    margin-right: auto;
   }
   :global(html[lang^="zh"]) .page-title {
     font-size: 23px;
   }
   .count-badge {
-    padding: 2px 8px;
-    border-radius: 8px;
-    background: var(--muted);
+    padding: 4px 8px;
+    border-radius: min(7px, var(--radius));
+    background: var(--row-line);
     color: var(--muted-foreground);
-    font-size: 12px;
-    font-weight: 560;
-    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 460;
+    letter-spacing: -0.01em;
   }
 </style>

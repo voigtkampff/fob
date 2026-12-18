@@ -8,7 +8,7 @@ const fitWidths = {
   user: 88,
   cpu_usage: 116,
   gpu_usage: 116,
-  memory_usage: 146,
+  memory_usage: 170,
   gpu_memory: 165,
   gpu_shared_memory: 155,
   virtual_memory: 72,
@@ -19,7 +19,7 @@ const fitWidths = {
 };
 /**
  * @type {Record<string, number>} */
-const treeFitWidths = { cpu_usage: 116, memory_usage: 146 };
+const treeFitWidths = { cpu_usage: 116, memory_usage: 170 };
 /**
  * @type {Record<string, [number, number]>} */
 const elastic = {

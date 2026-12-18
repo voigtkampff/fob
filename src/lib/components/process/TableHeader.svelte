@@ -104,7 +104,7 @@
         ><Button
           variant="ghost"
           size="sm"
-          class={`-mx-1 h-8 max-w-[calc(100%+0.5rem)] px-1 text-xs ${sortConfig.field === column.id ? "" : "text-muted-foreground"}`}
+          class={`-mx-1 h-8 max-w-[calc(100%+0.5rem)] px-1 text-[13px] ${sortConfig.field === column.id ? "" : "text-muted-foreground"}`}
           style={sortConfig.field === column.id
             ? `color:${sortTone(column.id)}`
             : undefined}

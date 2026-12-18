@@ -156,6 +156,7 @@ html.maximized .app-container {
     overflow: hidden;
     user-select: none;
     font-size: 14px;
+    line-height: 1.25;
     letter-spacing: -0.023em;
     /* The window is frameless and transparent: .app-container paints the
        rounded glass surface, the native DWM backdrop blurs the desktop. */
@@ -248,7 +249,8 @@ html.maximized .app-container {
   width: max-content;
   min-width: 100%;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 /* Light, rounded header band (design: 41px, no hard bottom line). The
    tint reads over the glass; the blur only matters when rows stick under
@@ -256,14 +258,25 @@ html.maximized .app-container {
 .process-table-region [data-slot="table-head"] {
   height: 41px;
   padding-block: 0;
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    transparent
+  );
   backdrop-filter: blur(14px);
   position: sticky;
   top: 0;
   z-index: 2;
 }
 html.light .process-table-region [data-slot="table-head"] {
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+    transparent
+  );
+}
+:root[data-theme="TauCeti"] .process-table-region [data-slot="table-head"] {
+  backdrop-filter: none;
 }
 .process-table-region [data-slot="table-head"]:first-child {
   border-radius: var(--surface-radius, 9px) 0 0 var(--surface-radius, 9px);
@@ -277,10 +290,14 @@ html.light .process-table-region [data-slot="table-head"] {
   vertical-align: middle;
   white-space: nowrap;
 }
-.process-table-region
-  [data-slot="table-body"]
-  [data-slot="table-row"]:not(:first-child) {
-  border-top: 1px solid var(--border);
+.process-table-region [data-slot="table-body"] [data-slot="table-row"] {
+  border-color: var(--row-line);
+}
+.process-table-region [data-slot="table-header"] tr {
+  border: none;
+}
+.process-table-region [data-slot="table-body"] tr:hover {
+  background: color-mix(in srgb, var(--fob-selected) 7%, transparent);
 }
 /* Default state (table fits): the sticky column is fully transparent and
    the heading carries the exact same tint as every other th — no solid
@@ -297,11 +314,19 @@ html.light .process-table-region [data-slot="table-head"] {
 .process-table-region [data-slot="table-head"].actions-heading {
   right: 0;
   z-index: 5;
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    transparent
+  );
   border-radius: 0 var(--surface-radius, 9px) var(--surface-radius, 9px) 0;
 }
 html.light .process-table-region [data-slot="table-head"].actions-heading {
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+    transparent
+  );
 }
 /* While a sticky column actually covers scrolled content it turns opaque in
    the theme's own surface colour (--sticky-bg: zero perceived delta against
@@ -310,25 +335,68 @@ html.light .process-table-region [data-slot="table-head"].actions-heading {
    column keeps one colour family with the rest of its row. */
 .process-table-region[data-hscroll-left="true"] .tree-name {
   background: var(--sticky-bg);
-  box-shadow: 8px 0 16px -6px var(--sticky-shadow);
+  backdrop-filter: blur(14px);
+  box-shadow: 8px 0 16px -6px color-mix(in srgb, var(--sticky-shadow)
+        calc(var(--surface-alpha, 0.76) * 100%), transparent);
 }
 .process-table-region[data-hscroll-right="true"] .actions-cell {
   background: var(--sticky-bg);
+  backdrop-filter: blur(14px);
   box-shadow:
-    inset 1px 0 var(--border),
-    -10px 0 18px -6px var(--sticky-shadow);
+    inset 1px 0
+      color-mix(
+        in srgb,
+        var(--border) calc(var(--surface-alpha, 0.76) * 85%),
+        transparent
+      ),
+    -10px 0 18px -6px
+      color-mix(
+        in srgb,
+        var(--sticky-shadow) calc(var(--surface-alpha, 0.76) * 100%),
+        transparent
+      );
 }
 .process-table-region[data-hscroll-right="true"]
   [data-slot="table-head"].actions-heading {
-  background: color-mix(in srgb, var(--foreground) 5%, var(--sticky-bg));
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    var(--sticky-bg)
+  );
+  backdrop-filter: blur(14px);
   box-shadow:
-    inset 1px 0 var(--border),
-    -10px 0 18px -6px var(--sticky-shadow);
+    inset 1px 0
+      color-mix(
+        in srgb,
+        var(--border) calc(var(--surface-alpha, 0.76) * 85%),
+        transparent
+      ),
+    -10px 0 18px -6px
+      color-mix(
+        in srgb,
+        var(--sticky-shadow) calc(var(--surface-alpha, 0.76) * 100%),
+        transparent
+      );
 }
 html.light
   .process-table-region[data-hscroll-right="true"]
   [data-slot="table-head"].actions-heading {
-  background: color-mix(in srgb, var(--foreground) 4%, var(--sticky-bg));
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+    var(--sticky-bg)
+  );
+}
+:root[data-theme="TauCeti"]
+  .process-table-region[data-hscroll-left="true"]
+  .tree-name,
+:root[data-theme="TauCeti"]
+  .process-table-region[data-hscroll-right="true"]
+  .actions-cell,
+:root[data-theme="TauCeti"]
+  .process-table-region[data-hscroll-right="true"]
+  [data-slot="table-head"].actions-heading {
+  backdrop-filter: none;
 }
 .process-table-region[data-hscroll-left="true"]
   [data-slot="table-row"]:hover
@@ -336,7 +404,7 @@ html.light
 .process-table-region[data-hscroll-right="true"]
   [data-slot="table-row"]:hover
   .actions-cell {
-  background: color-mix(in srgb, var(--foreground) 5%, var(--sticky-bg));
+  background: color-mix(in srgb, var(--fob-selected) 7%, var(--sticky-bg));
 }
 .process-table-region[data-hscroll-left="true"]
   [data-slot="table-row"][data-pinned="true"]
@@ -538,7 +606,7 @@ html[data-companion] body {
 /* Theme popover surface: 155ms scale-in (global: the class lands on a
    shadcn component root that scoped CSS cannot see). */
 .theme-pop {
-  animation: theme-pop 155ms var(--ease-aurora);
+  animation: theme-pop var(--motion-theme-menu) var(--ease-aurora);
 }
 @keyframes theme-pop {
   from {
@@ -551,12 +619,35 @@ html[data-companion] body {
   }
 }
 
-/* Frosted-glass overlays: every popover, dropdown, context menu and modal
-   reads as a theme-tinted glass sheet in all six Aurora themes; TauCeti keeps
-   its solid square panel. */
+.context-menu,
 [data-slot="popover-content"],
 [data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"],
+[data-slot="dropdown-menu-sub-content"] {
+  border-radius: var(--menu-radius);
+  border: 1px solid var(--divider);
+  background: var(--menu-fill);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 44px rgb(0 0 0 / 0.32);
+  backdrop-filter: none;
+}
+.context-menu,
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"] {
+  padding: 10px;
+  font-size: 14px;
+  max-height: min(
+    100dvh - 16px,
+    var(--bits-dropdown-menu-content-available-height, 100dvh)
+  );
+  overflow-y: auto;
+}
+.context-menu button,
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"] {
+  min-height: 35px;
+  gap: 12px;
+  border-radius: min(8px, var(--menu-radius));
+}
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"] {
   background: color-mix(in srgb, var(--background) 86%, var(--foreground) 6%);
@@ -564,21 +655,33 @@ html[data-companion] body {
   border: 1px solid var(--border);
   box-shadow: 0 12px 32px color-mix(in srgb, var(--background) 45%, transparent);
 }
-html.light [data-slot="popover-content"],
-html.light [data-slot="dropdown-menu-content"],
-html.light [data-slot="dropdown-menu-sub-content"],
 html.light [data-slot="dialog-content"],
 html.light [data-slot="alert-dialog-content"] {
   background: color-mix(in srgb, var(--background) 92%, white 8%);
 }
-[data-theme="TauCeti"] [data-slot="popover-content"],
-[data-theme="TauCeti"] [data-slot="dropdown-menu-content"],
-[data-theme="TauCeti"] [data-slot="dropdown-menu-sub-content"],
 [data-theme="TauCeti"] [data-slot="dialog-content"],
 [data-theme="TauCeti"] [data-slot="alert-dialog-content"] {
-  background: #191d28;
+  background: var(--menu-fill);
   backdrop-filter: none;
   border-radius: 4px;
+}
+[data-slot="popover-content"].theme-pop {
+  border-radius: 16px;
+}
+[data-theme="TauCeti"] [data-slot="popover-content"].theme-pop {
+  border-radius: 4px;
+}
+html:lang(zh) body {
+  letter-spacing: 0;
+}
+html:lang(zh) .title-bar .tab {
+  font-size: 14px;
+  letter-spacing: 0.025em;
+}
+html:lang(zh)
+  :is(.page-title, .ov-title, .space h2, .ov-h, .head-name, .dtitle) {
+  letter-spacing: 0;
+  font-weight: 600;
 }
 /* Menu-item highlight follows the theme accent instead of shadcn's grey. */
 [data-slot="dropdown-menu-item"]:focus,

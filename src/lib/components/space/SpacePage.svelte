@@ -13,6 +13,7 @@
     X,
   } from "@lucide/svelte";
   import SpaceMap from "./SpaceMap.svelte";
+  import { menuPlacement } from "$lib/utils/process-menu.js";
   import { revealMessage } from "$lib/utils/space-reveal.js";
   import OtherList from "./OtherList.svelte";
   import {
@@ -99,6 +100,16 @@
   });
   let error = $state("");
   let menu = $state<{ target: string; x: number; y: number } | null>(null);
+  let menuWidth = $state(0);
+  let menuHeight = $state(0);
+  const menuPosition = $derived(
+    menu &&
+      menuPlacement(
+        menu,
+        { width: menuWidth, height: menuHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      ),
+  );
   let timer: ReturnType<typeof setInterval> | null = null;
   let destroyed = false;
 
@@ -132,6 +143,7 @@
 
   async function load(target: string) {
     const bytes = await invoke<ArrayBuffer>("space_result", { root: target });
+    if (destroyed || target !== root) return;
     scan = bytes.byteLength
       ? (JSON.parse(new TextDecoder().decode(bytes)) as Scan)
       : null;
@@ -158,7 +170,7 @@
     }
   }
   function startPolling() {
-    if (!timer) timer = setInterval(() => void poll(), 400);
+    if (!destroyed && !timer) timer = setInterval(() => void poll(), 400);
   }
   function stopPolling() {
     if (timer) clearInterval(timer);
@@ -181,12 +193,14 @@
   }
   async function choose(target: string, scanIfNew: boolean) {
     root = target;
+    scan = null;
     path = [];
     history = emptyHistory();
     error = "";
     localStorage.setItem(LAST, target);
     await load(target);
-    if (!scan && scanIfNew && !scanning) await startScan();
+    if (!destroyed && root === target && !scan && scanIfNew && !scanning)
+      await startScan();
   }
   async function reveal(target: string) {
     menu = null;
@@ -204,7 +218,7 @@
       const first = drives.find((d) => d.root === saved) ?? drives[0];
       await poll();
       if (status?.root) startPolling();
-      if (first) await choose(first.root, false);
+      if (!destroyed && first) await choose(first.root, false);
     } catch (e) {
       error = String(e);
     }
@@ -239,6 +253,7 @@
       go(e.button === 3 ? -1 : 1);
     }
   }}
+  onresize={() => (menu = null)}
   onclick={() => (menu = null)}
 />
 
@@ -494,9 +509,16 @@
     </footer>
   {/if}
 
-  {#if menu}
+  {#if menu && menuPosition}
     {@const target = menu.target}
-    <div class="menu" role="menu" style={`left:${menu.x}px;top:${menu.y}px`}>
+    <div
+      class="menu context-menu"
+      role="menu"
+      bind:offsetWidth={menuWidth}
+      bind:offsetHeight={menuHeight}
+      style:left={`${menuPosition.left}px`}
+      style:top={`${menuPosition.top}px`}
+    >
       <button role="menuitem" onclick={() => void reveal(target)}
         >{$t("space.reveal")}</button
       >
@@ -504,6 +526,7 @@
         role="menuitem"
         class="close"
         aria-label={$t("space.closeMenu")}
+        onresize={() => (menu = null)}
         onclick={() => (menu = null)}><X class="size-3.5" /></button
       >
     </div>
@@ -517,7 +540,7 @@
     gap: 10px;
     height: 100%;
     min-height: 0;
-    padding: 22px 38px 12px;
+    padding: 21px 38px clamp(14px, 3vh, 27px);
   }
   /* The title never wraps; a long scan path truncates inside .status. */
   .head-row {
@@ -527,7 +550,7 @@
     justify-content: space-between;
     gap: 12px;
     height: 40px;
-    margin-bottom: 8px;
+    margin-bottom: 11px;
     flex: none;
   }
   .count {
@@ -705,8 +728,9 @@
     min-width: 0;
     overflow: hidden;
     flex: none;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+    height: clamp(38px, 6.2vh, 56px);
+    margin-top: 10px;
+    border-top: 1px solid var(--divider);
   }
   .nav {
     display: inline-flex;
@@ -728,7 +752,7 @@
   .crumbs button:not(:disabled):hover {
     background: var(--accent);
   }
-  .crumbs button:disabled {
+  .crumbs button:disabled:not(.nav) {
     font-weight: 600;
     opacity: 1;
   }
@@ -760,22 +784,24 @@
   }
   .folders {
     flex: none;
-    width: 300px;
-    margin-left: 22px;
-    padding-left: 22px;
-    border-left: 1px solid var(--border);
+    width: 344px;
+    margin-left: 24px;
+    padding-left: 24px;
+    padding-right: 14px;
+    border-left: 1px solid var(--divider);
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
   }
   .f-head {
     display: flex;
     justify-content: space-between;
     font-size: 15px;
     font-weight: 620;
-    padding: 2px 0 8px;
+    padding: 2px 8px 8px;
   }
   .f-head span:last-child {
     font-size: 12px;
@@ -885,6 +911,7 @@
     border: 1px solid color-mix(in oklab, var(--foreground) 18%, transparent);
   }
   .foot {
+    min-height: clamp(18px, 3.78vh, 34px);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -900,14 +927,7 @@
     z-index: 50;
     display: flex;
     align-items: center;
-    padding: 4px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--background) 86%, var(--foreground) 6%);
-    backdrop-filter: blur(28px) saturate(140%);
-    color: var(--popover-foreground);
-    box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
-    font-size: 12.5px;
+    white-space: nowrap;
   }
   .menu button {
     padding: 4px 10px;

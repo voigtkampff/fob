@@ -25,7 +25,6 @@
     series,
     systemVolume,
     topByMemory,
-    topBy,
     sensorSummary,
     formatSensor,
     fanText,
@@ -35,7 +34,6 @@
   import ProcessIcon from "$lib/components/process/ProcessIcon.svelte";
   import SensorSetup from "./SensorSetup.svelte";
   import { MINI, fixedRows } from "$lib/utils/mini-layout.js";
-  import { onMount } from "svelte";
   import { cpuGroups, groupPercent } from "$lib/utils/cpu-groups.js";
   import { t } from "$lib/i18n";
   import ChartCursor from "$lib/components/charts/ChartCursor.svelte";
@@ -93,6 +91,12 @@
       detailGen++;
       shownDetail = detail;
       exiting = false;
+    } else if (
+      shownDetail &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      shownDetail = null;
+      exiting = false;
     } else if (shownDetail) {
       const gen = ++detailGen;
       exiting = true;
@@ -108,7 +112,7 @@
     detail = null;
   }
   /** Trend window pills: the backend only keeps 2 minutes, so only 1/2 min. */
-  let windowMs = 120_000;
+  let windowMs = 60_000;
 
   function open(kind: DetailKind) {
     if (expandable) detail = kind;
@@ -136,16 +140,11 @@
   $: offerSetup =
     !hasBoard &&
     ["enable", "repair", "update", "missing-files"].includes(setup);
-  onMount(() => void refreshSensorSetup());
-  $: if (detail === "temp" || hasBoard || !hasBoard) void refreshSensorSetup();
+  $: if (!hasBoard || detail === "temp") void refreshSensorSetup();
   $: lists = {
-    cpu: topCpu ?? topBy(processes, (p) => p.cpu_usage),
-    gpu:
-      topGpu ??
-      topBy(processes, (p) =>
-        p.gpu_usage != null && p.gpu_usage > 0 ? p.gpu_usage : null,
-      ),
-    memory: topMemory ?? topBy(processes, (p) => p.memory_usage),
+    cpu: topCpu ?? [],
+    gpu: topGpu ?? [],
+    memory: topMemory ?? [],
   };
 
   const TEMP_MAX = 100;
@@ -179,11 +178,6 @@
   $: gpuTemp = summary.gpuTemp?.value ?? null;
   $: pickGpu = (s: ResourceSample) =>
     gpuId ? (s.gpus?.[gpuId] ?? null) : null;
-  $: netMax = windowPeak(
-    history,
-    (s) => Math.max(s.received ?? 0, s.sent ?? 0),
-    1024,
-  );
   $: netDownMax = windowPeak(history, (s) => s.received ?? 0, 1024);
   $: netUpMax = windowPeak(history, (s) => s.sent ?? 0, 1024);
   /** Even x-axis ticks: six labels from -window to -step, then "Now". */
@@ -272,7 +266,9 @@
                 <span class="duo-temp">{cpuTemp.toFixed(0)}°C</span>
               {/if}
             </span>
-            <span class="duo-big">{formatPercent(cpu, $t)}<small>%</small></span
+            <span class="duo-big"
+              >{formatPercent(cpu, $t)}{#if Number.isFinite(cpu)}<small>%</small
+                >{/if}</span
             >
             <Spark
               class="duo-spark"
@@ -293,7 +289,10 @@
               {/if}
             </span>
             <span class="duo-big"
-              >{formatPercent(gpu.percent, $t)}<small>%</small></span
+              >{formatPercent(
+                gpu.percent,
+                $t,
+              )}{#if Number.isFinite(gpu.percent)}<small>%</small>{/if}</span
             >
             <Spark
               class="duo-spark"
@@ -317,7 +316,12 @@
                 0,
               )}</span
             >
-            <strong class="mrow-pct">{formatPercent(memPct, $t)}%</strong>
+            <strong class="mrow-pct"
+              >{formatPercent(
+                memPct,
+                $t,
+              )}{#if Number.isFinite(memPct)}%{/if}</strong
+            >
             <span class="mrow-track" aria-hidden="true"
               ><span
                 class="mrow-fill mem"
@@ -337,7 +341,9 @@
                 ? $t("mini.freeAvail", { v: formatGB(volume.available, 0) })
                 : $t("common.na")}</span
             >
-            <strong class="mrow-pct">{formatPercent(usedPct, $t)}%</strong>
+            <strong class="mrow-pct"
+              >{#if usedPct != null}{formatPercent(usedPct, $t)}%{/if}</strong
+            >
             <span class="mrow-track" aria-hidden="true"
               ><span
                 class="mrow-fill store"
@@ -461,7 +467,9 @@
           ><i class="ov-dot" style="background:var(--fob-cpu)"></i>CPU</span
         >
         <span class="ov-krow">
-          <span class="ov-kvalue">{formatPercent(cpu, $t)}<small>%</small></span
+          <span class="ov-kvalue"
+            >{formatPercent(cpu, $t)}{#if Number.isFinite(cpu)}<small>%</small
+              >{/if}</span
           >
           <span class="ov-kside">
             <span class="ov-ksub ellipsis" title={identity.cpu_model ?? ""}
@@ -513,7 +521,9 @@
         >
         <span class="ov-krow">
           <span class="ov-kvalue"
-            >{formatPercent(memPct, $t)}<small>%</small></span
+            >{formatPercent(memPct, $t)}{#if Number.isFinite(memPct)}<small
+                >%</small
+              >{/if}</span
           >
           <span class="ov-kside">
             <span class="ov-ksub tabular-nums"
@@ -862,7 +872,7 @@
     align-items: stretch;
     gap: 14px;
     padding: 13px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--divider);
     flex: none;
   }
   .duo {
@@ -936,7 +946,7 @@
     flex-direction: column;
     gap: 12px;
     padding: 12px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--divider);
     flex: none;
   }
   .mrow {
@@ -1078,7 +1088,7 @@
     /* the fan strip doubles as the tap target for the temp drawer; the
        hairline below it separates the ranking, never above (design) */
     border: 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--divider);
     background: none;
     color: inherit;
     font: inherit;
@@ -1165,7 +1175,7 @@
     gap: 8px;
     height: 40px;
     padding: 0 14px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--divider);
     flex: none;
   }
   .mini-sub .back {
@@ -1244,8 +1254,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: clamp(10px, 2vh, 20px);
-    padding: clamp(12px, 2.45vh, 22px) 38px clamp(14px, 2.6vh, 26px);
+    gap: clamp(10px, 2.33vh, 21px);
+    padding: clamp(12px, 2.33vh, 21px) 38px clamp(14px, 2.6vh, 26px);
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
@@ -1285,14 +1295,15 @@
   }
   .ov-times {
     display: flex;
-    gap: 8px;
+    gap: 2px;
   }
   .ov-times button {
-    height: 34px;
+    height: 29px;
     padding: 0 13px;
-    border-radius: 8px;
+    border-radius: 7px;
     font-size: 13px;
-    font-weight: 560;
+    font-weight: 450;
+    letter-spacing: -0.01em;
     color: var(--muted-foreground);
   }
   .ov-times button:hover {
@@ -1300,7 +1311,7 @@
     background: color-mix(in oklab, var(--foreground) 6%, transparent);
   }
   .ov-times button.active {
-    background: var(--card);
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
     color: var(--foreground);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
   }
@@ -1315,6 +1326,7 @@
     align-items: flex-start;
     text-align: left;
     padding: 10px 20px;
+    min-height: 92px;
     border-radius: 12px;
     min-width: 0;
   }
@@ -1332,7 +1344,7 @@
     top: 6px;
     bottom: 6px;
     width: 1px;
-    background: var(--border);
+    background: var(--divider);
   }
   .ov-krow {
     display: flex;
@@ -1392,7 +1404,7 @@
   .ov-trendwrap {
     flex: 1 1 0;
     min-height: 112px;
-    max-height: 262px;
+    max-height: 256px;
     display: flex;
     flex-direction: column;
     padding-right: 42px;
@@ -1424,15 +1436,16 @@
   }
   .ov-ylab {
     position: absolute;
-    right: 0;
-    font-size: 10px;
-    color: var(--muted-foreground);
+    right: -42px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--subtext0);
     pointer-events: none;
   }
   .ov-xaxis {
     display: flex;
     justify-content: space-between;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--muted-foreground);
     margin-top: 6px;
   }
@@ -1440,17 +1453,17 @@
     display: grid;
     grid-template-columns: 1fr 1fr 1.95fr;
     flex: 0 1 auto;
-    max-height: 295px;
+    min-height: min(33.67vh, 303px);
     align-items: stretch;
-    border-top: 1px solid var(--border);
-    padding-top: clamp(10px, 2vh, 18px);
+    border-top: 1px solid var(--divider);
+    padding-top: clamp(12px, 3.2vh, 29px);
   }
   .ov-col {
     display: flex;
     flex-direction: column;
     gap: 0;
     min-width: 0;
-    padding: 0 24px 0 0;
+    padding: 0 28px 0 0;
   }
   /* The two left columns split their height 1:1 so the hairlines in both
      land on the same pixel line; the ranking column keeps its flow. */
@@ -1459,11 +1472,11 @@
     grid-template-rows: 1fr 1fr;
   }
   .ov-col + .ov-col {
-    border-left: 1px solid var(--border);
-    padding: 0 24px;
+    border-left: 1px solid var(--divider);
+    padding: 0 28px;
   }
   .ov-col.procs {
-    padding: 0 0 0 24px;
+    padding: 0 0 0 28px;
   }
   .ov-block {
     display: flex;
@@ -1477,7 +1490,7 @@
     height: 100%;
   }
   .ov-col > .ov-block + .ov-block {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--divider);
   }
   button.ov-block:hover {
     color: var(--foreground);
@@ -1485,10 +1498,10 @@
   .ov-h {
     display: flex;
     align-items: center;
-    gap: 7px;
-    font-size: 13px;
-    font-weight: 590;
-    color: var(--muted-foreground);
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 530;
+    color: var(--foreground);
     width: 100%;
   }
   .ov-mount {
@@ -1511,11 +1524,11 @@
     flex: none;
   }
   .ov-netvalue {
-    font-weight: 590;
+    font-weight: 490;
     flex: none;
     min-width: 72px;
-    font-size: 20px;
-    letter-spacing: -0.02em;
+    font-size: clamp(20px, 2vw, 26px);
+    letter-spacing: -0.045em;
   }
   .ov-netvalue small {
     font-size: 12px;
@@ -1553,9 +1566,14 @@
     width: 100%;
     min-width: 0;
   }
+  .ov-storagevalue.muted {
+    font-size: 14px;
+    font-weight: 450;
+    letter-spacing: normal;
+  }
   .ov-storagevalue {
-    font-size: 22px;
-    font-weight: 620;
+    font-size: 26px;
+    font-weight: 490;
     letter-spacing: -0.03em;
   }
   .ov-storagevalue small {
@@ -1607,16 +1625,19 @@
     gap: 8px;
     width: 100%;
     text-align: right;
-    font-size: 13px;
-    /* ~38px rows so five of them sit fully inside the overview. */
-    padding: clamp(5px, 1vh, 10px) 8px;
-    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 480;
+    min-height: clamp(34px, 5vh, 45px);
+    border-top: 1px solid var(--row-line);
     font-variant-numeric: tabular-nums;
   }
   button.ov-proc:hover {
     background: color-mix(in oklab, var(--foreground) 6%, transparent);
   }
   .ov-proc-head {
+    border-top: 0;
+    min-height: 33px;
+    margin-top: clamp(6px, 1.6vh, 14px);
     color: var(--muted-foreground);
     font-size: 12px;
     font-weight: 560;

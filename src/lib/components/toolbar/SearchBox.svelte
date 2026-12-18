@@ -26,21 +26,37 @@
   }
   onMount(() => {
     const key = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const find =
+        (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f";
+      const slash =
+        event.key === "/" && !event.altKey && !event.ctrlKey && !event.metaKey;
+      if (!find && !slash) return;
+      const target = event.target;
       if (
-        (event.metaKey || event.ctrlKey) &&
-        event.key.toLowerCase() === "f" &&
-        !document.querySelector('[role="dialog"],[role="alertdialog"]')
-      ) {
-        event.preventDefault();
-        input?.focus();
-      }
+        slash &&
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement)
+      )
+        return;
+      if (
+        document.querySelector(
+          '[role="dialog"],[role="alertdialog"],[role="menu"]',
+        )
+      )
+        return;
+      event.preventDefault();
+      input?.focus();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   });
 </script>
 
-<div class="flex min-w-56 max-w-md flex-1 items-center gap-1">
+<div class="flex min-w-56 w-[330px] items-center gap-1">
   <div class="relative min-w-0 flex-1">
     <Search
       class="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground"
@@ -49,7 +65,7 @@
       bind:value={searchTerm}
       aria-label={$t("search.aria")}
       placeholder={$t("search.placeholder")}
-      class="h-9 pl-9 pr-9"
+      class="h-[37px] border-[var(--divider)] bg-foreground/[0.02] pl-9 pr-9 text-[13.5px] dark:bg-foreground/[0.02] md:text-[13.5px]"
       onkeydown={(event) => {
         if (event.key === "Escape") {
           searchTerm = "";
@@ -65,6 +81,10 @@
           searchTerm = "";
           input?.focus();
         }}><X /></Button
+      >{:else}<kbd
+        aria-hidden="true"
+        class="pointer-events-none absolute right-3 top-2 rounded-[5px] border border-[var(--divider)] px-1.5 font-mono text-xs text-muted-foreground"
+        >/</kbd
       >{/if}
   </div>
   <Popover.Root bind:open

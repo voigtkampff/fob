@@ -100,7 +100,7 @@ test("short columns keep their content width; spare room goes to the name, then 
     user: columnWidth("user"),
   };
   const min = tableWidth(columns);
-  assert.equal(min, actionsWidth + 112 + 72 + 116 + 146 + 88);
+  assert.equal(min, actionsWidth + 112 + 72 + 116 + 170 + 88);
   // Narrow: everything at its own width, nothing empty, the region scrolls.
   assert.deepEqual(columnLayout(columns, false, min - 300), {
     widths: { name: 112, ...own },

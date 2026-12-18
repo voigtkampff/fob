@@ -176,9 +176,24 @@ export function gpuSummary(gpus) {
  * @returns {P[]}
  */
 export function topByMemory(processes, count = 5) {
-  return [...(processes ?? [])]
-    .sort((a, b) => b.memory_usage - a.memory_usage || a.pid - b.pid)
-    .slice(0, count);
+  /** @type {P[]} */
+  const top = [];
+  for (const process of processes ?? []) {
+    let index = top.length;
+    while (index > 0) {
+      const prev = top[index - 1];
+      if (
+        prev.memory_usage > process.memory_usage ||
+        (prev.memory_usage === process.memory_usage && prev.pid <= process.pid)
+      )
+        break;
+      index--;
+    }
+    if (index >= count) continue;
+    top.splice(index, 0, process);
+    if (top.length > count) top.pop();
+  }
+  return top;
 }
 
 /** Pull one metric out of the bounded history, keeping gaps as null.

@@ -69,7 +69,7 @@
           : String(value)}
     <Table.Cell
       data-col={column.id}
-      class={`${column.numeric ? "text-right font-mono text-xs" : ""} ${column.id === "name" ? "overflow-hidden pl-4" : ""} ${tree && column.id === "name" ? "tree-name" : ""}`}
+      class={`${column.numeric ? "text-right text-[13px]" : ""} ${column.id === "name" ? "overflow-hidden pl-4" : ""} ${tree && column.id === "name" ? "tree-name" : ""}`}
       ><div
         class={column.id === "name"
           ? ""
@@ -118,7 +118,7 @@
               startTime={process.start_time}
             /><Button
               variant="link"
-              class="h-auto min-w-0 shrink justify-start truncate p-0 text-left text-[13px] font-normal text-foreground"
+              class="h-auto min-w-0 shrink justify-start truncate p-0 text-left text-sm font-[490] text-foreground"
               title={process.name}
               onclick={() => onShowDetails(process)}
               ><span class="max-w-64 truncate">{process.name}</span></Button
@@ -170,7 +170,7 @@
         {:else if column.format}{partial ? "? " : ""}{display}
         {:else}<span
             class={["pid", "ppid", "session_id"].includes(column.id)
-              ? "font-mono text-xs text-muted-foreground"
+              ? "text-[13px] tabular-nums text-muted-foreground"
               : column.id === "user"
                 ? "text-muted-foreground"
                 : ""}>{value ?? "—"}</span
@@ -201,7 +201,7 @@
     width: 42px;
     height: 4px;
     border-radius: 8px;
-    background: color-mix(in oklab, var(--foreground) 12%, transparent);
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
     overflow: hidden;
     flex: none;
   }
@@ -214,7 +214,7 @@
     width: 48px;
     text-align: right;
     font-variant-numeric: tabular-nums;
-    font-weight: 560;
+    font-weight: 480;
     white-space: nowrap;
     flex: none;
   }
@@ -222,7 +222,10 @@
     width: 48px;
   }
   .cell-metric.mem .cell-num {
-    width: 72px;
+    /* Wide enough for 25205.6 MB / 99999.9 MB; fixed so every row's track
+       stays on the same vertical line. */
+    width: 92px;
+    flex: none;
   }
   .cell-num.hot {
     font-weight: 700;
