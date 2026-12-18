@@ -528,17 +528,33 @@ fn set_interactive(app: &AppHandle, w: &WebviewWindow, on: bool) {
     }
 }
 
-pub fn sync(app: &AppHandle, prefs: &Value) {
+pub fn sync(app: &AppHandle, automatic: bool) {
     // One at a time: an off that is still waiting for its window to go must
     // finish before an on looks for the window. Callers run sync on their
     // own threads, never on the event loop that carries the destroy out.
     let _turn = SYNC.lock();
-    let config = Config::from_prefs_with_override(prefs, app.state::<crate::state::ShowAll>().0);
+    let Some(effective) = crate::preferences::overlay_preferences(app) else {
+        return;
+    };
+    let show_all = app.state::<crate::state::ShowAll>().0;
+    let config = Config::from_prefs_with_override(&effective, show_all);
     if let Ok(mut s) = app.state::<Shared>().lock() {
+        if s.config.preset != config.preset {
+            s.moved = None;
+            s.own_move = Some(Instant::now());
+        }
         s.config = config.clone();
     }
-    crate::companion::set_overlay_checked(app, config.enabled);
     crate::game_metrics::set_wanted(config.game_enabled);
+    if automatic {
+        if config.enabled {
+            if let Some(w) = app.get_webview_window(LABEL) {
+                place(app, &w);
+            }
+        }
+        return;
+    }
+    crate::companion::set_overlay_checked(app, config.enabled);
     if !config.enabled {
         // Destroyed, not hidden: a WebView whose page died (a renderer or
         // GPU process lost mid-game) leaves a transparent window that shows
@@ -556,8 +572,12 @@ pub fn sync(app: &AppHandle, prefs: &Value) {
         }
         return;
     }
+    let existing = app.get_webview_window(LABEL);
     let Ok(w) = window(app) else { return };
     place(app, &w);
+    if existing.is_some() && !w.is_visible().unwrap_or(false) {
+        return;
+    }
     let _ = w.show();
     raise(&w);
     // Showing can reset the extended style on some systems; force a resend.
@@ -666,14 +686,19 @@ pub fn moved(app: &AppHandle) {
                 break;
             }
         }
-        if let Ok(mut s) = app.state::<Shared>().lock() {
+        let drag = app.state::<Shared>().lock().ok().and_then(|mut s| {
             s.saving = false;
+            s.moved
+                .take()
+                .map(|_| (s.config.preset.clone(), s.own_move))
+        });
+        if let Some((preset, own_move)) = drag {
+            finish_drag(&app, preset, own_move);
         }
-        finish_drag(&app);
     });
 }
 
-fn finish_drag(app: &AppHandle) {
+fn finish_drag(app: &AppHandle, active: String, own_move: Option<Instant>) {
     let Some(w) = app.get_webview_window(LABEL) else {
         return;
     };
@@ -700,16 +725,20 @@ fn finish_drag(app: &AppHandle) {
         align: Some(align),
         anchor_x: Some(anchor_offset(r, work, align)),
     };
-    save(app, &saved);
+    if !app
+        .state::<Shared>()
+        .lock()
+        .is_ok_and(|s| s.config.preset == active && s.own_move == own_move)
+    {
+        return;
+    }
+    if crate::preferences::is_saved_overlay_preset(app, &active) {
+        save(app, &saved);
+    }
     // Persist per preset so switching presets and back keeps the spot. The
     // patch carries only the active preset's dock + position: the native
     // merge now folds partial patches per field, so a concurrent settings
     // edit (height, metrics) can never be overwritten by this drag save.
-    let active = app
-        .state::<Shared>()
-        .lock()
-        .map(|s| s.config.preset.clone())
-        .unwrap_or_else(|_| "daily".to_string());
     let mut profile = serde_json::Map::new();
     profile.insert(
         "dock".into(),
@@ -720,14 +749,14 @@ fn finish_drag(app: &AppHandle) {
         serde_json::to_value(&saved).unwrap_or(Value::Null),
     );
     let mut presets = serde_json::Map::new();
-    presets.insert(active, Value::Object(profile));
+    presets.insert(active.clone(), Value::Object(profile));
     let patch = serde_json::json!({
         "behavior": {
             "overlayDock": serde_json::to_value(dock).unwrap_or(Value::Null),
             "overlayPresets": Value::Object(presets),
         }
     });
-    let _ = crate::preferences::apply_patch(app, &patch);
+    crate::preferences::save_overlay_drag(app, &active, patch);
 }
 
 pub fn toggle(app: &AppHandle) {
@@ -1173,7 +1202,8 @@ mod tests {
     fn turning_the_bar_off_destroys_its_window() {
         let src = include_str!("overlay.rs");
         let sync = &src[src.find("pub fn sync(").unwrap()..src.find("fn poll(").unwrap()];
-        let off = &sync[sync.find("if !config.enabled").unwrap()..sync.find("return;").unwrap()];
+        let off = sync.split_once("if !config.enabled").unwrap().1;
+        let off = off.split_once("return;").unwrap().0;
         assert!(off.contains("w.destroy()"), "{off}");
         assert!(!off.contains("w.hide()"), "{off}");
         // An on right after an off never gets the dying window back.

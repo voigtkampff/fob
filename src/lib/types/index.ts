@@ -205,6 +205,7 @@ export interface AppConfig {
     overlayFieldOrder?: Record<string, string[]>;
     /** Currently applied status-bar preset. */
     overlayPreset?: "daily" | "compact" | "gaming";
+    overlayAutoGaming?: boolean;
     /** Per-preset saved customisations. */
     overlayPresets?: Record<string, OverlayPresetProfile>;
     overlayDensity?: "normal" | "compact";

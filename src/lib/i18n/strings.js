@@ -786,6 +786,9 @@ export const en = {
   "settings.overlayHeightPx": "{v} px",
   "settings.overlayPreset.compact": "Compact",
   "settings.overlayPreset.gaming": "Gaming",
+  "settings.overlayAutoGaming": "Automatically switch to the Gaming preset",
+  "settings.overlayAutoGamingNote":
+    "Switches to the Gaming preset when a Steam game is running and restores the previous preset after the game exits",
   "settings.overlayMetricsNote":
     "Ticked items show left to right, drag to reorder; the chart button adds a two-minute chart",
   "settings.overlayDrag": "Drag to reorder",
@@ -1662,6 +1665,9 @@ export const zh = {
   "settings.overlayHeightPx": "{v} px",
   "settings.overlayPreset.compact": "精简",
   "settings.overlayPreset.gaming": "游戏",
+  "settings.overlayAutoGaming": "自动切换游戏预设",
+  "settings.overlayAutoGamingNote":
+    "检测到 Steam 游戏运行时自动切换至游戏预设，游戏退出后恢复之前的预设。",
   "settings.overlayMetricsNote":
     "勾选的项目从左到右显示，拖动可调整顺序；图表按钮可显示最近两分钟的小图表",
   "settings.overlayDrag": "拖动可调整顺序",

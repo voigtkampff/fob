@@ -7,7 +7,13 @@ import { changedLeaves, mergePreferences } from "$lib/utils/settings-patch.js";
 
 export const committedSettings = writable<AppConfig>(DEFAULT_CONFIG);
 
-type Snapshot = { config: AppConfig; revision: number; ready: boolean };
+type Snapshot = {
+  config: AppConfig;
+  revision: number;
+  ready: boolean;
+  overlay_behavior?: AppConfig["behavior"] | null;
+};
+type OverlayChange = { preset?: string; overlayEditFor?: string };
 export const settingsStatus = writable({
   ready: false,
   saving: false,
@@ -29,15 +35,18 @@ function legacyConfig(): AppConfig {
 function createSettingsStore() {
   const store = writable<AppConfig>(DEFAULT_CONFIG);
   let base = DEFAULT_CONFIG;
+  let overlayBehavior: Snapshot["overlay_behavior"];
   let revision = -1;
   let initializing: Promise<void> | undefined;
   let listening = false;
   let queue = Promise.resolve();
   let nextId = 0;
-  let failedPatch: object | undefined;
+  let failed: { patch: object; overlay?: OverlayChange } | undefined;
   const pending = new Map<number, object>();
   function render() {
-    let config = base;
+    let config = overlayBehavior
+      ? { ...base, behavior: overlayBehavior }
+      : base;
     pending.forEach((patch) => {
       config = mergePreferences(config, patch);
     });
@@ -51,15 +60,50 @@ function createSettingsStore() {
       return;
     }
     base = snapshot.config;
+    overlayBehavior = snapshot.overlay_behavior;
     committedSettings.set(base);
     revision = snapshot.revision;
     status({ ready: snapshot.ready });
     try {
-      localStorage.setItem("neohtop_config", JSON.stringify(base));
+      const saved = JSON.stringify(base);
+      if (localStorage.getItem("neohtop_config") !== saved) {
+        localStorage.setItem("neohtop_config", saved);
+      }
     } catch {
       /* Native file remains authoritative. */
     }
     render();
+  }
+  function enqueue(patch: object, overlay?: OverlayChange) {
+    failed = undefined;
+    if (!Object.keys(patch).length && !overlay?.preset) return;
+    const id = ++nextId;
+    pending.set(id, patch);
+    render();
+    status({ error: "" });
+    queue = queue.then(async () => {
+      try {
+        if (isTauri()) {
+          const snapshot = await invoke<Snapshot>("update_preferences", {
+            patch,
+            ...overlay,
+          });
+          pending.delete(id);
+          accept(snapshot);
+        } else {
+          base = mergePreferences(base, patch);
+          committedSettings.set(base);
+          pending.delete(id);
+          localStorage.setItem("neohtop_config", JSON.stringify(base));
+          render();
+        }
+      } catch (error) {
+        failed = { patch, overlay };
+        pending.delete(id);
+        render();
+        status({ error: String(error) });
+      }
+    });
   }
   return {
     subscribe: store.subscribe,
@@ -91,45 +135,15 @@ function createSettingsStore() {
       return initializing;
     },
     retry(migrate = false): Promise<void> {
-      if (failedPatch) {
-        const next = mergePreferences(get(store), failedPatch);
-        failedPatch = undefined;
-        this.updateConfig(next);
+      if (failed) {
+        enqueue(failed.patch, failed.overlay);
         return queue;
       }
       initializing = undefined;
       return this.init(migrate);
     },
-    updateConfig(next: Partial<AppConfig>) {
-      failedPatch = undefined;
-      const patch = changedLeaves(get(store), next);
-      if (!Object.keys(patch).length) return;
-      const id = ++nextId;
-      pending.set(id, patch);
-      render();
-      status({ error: "" });
-      queue = queue.then(async () => {
-        try {
-          if (isTauri()) {
-            const snapshot = await invoke<Snapshot>("update_preferences", {
-              patch,
-            });
-            pending.delete(id);
-            accept(snapshot);
-          } else {
-            base = mergePreferences(base, patch);
-            committedSettings.set(base);
-            pending.delete(id);
-            localStorage.setItem("neohtop_config", JSON.stringify(base));
-            render();
-          }
-        } catch (error) {
-          failedPatch = patch;
-          pending.delete(id);
-          render();
-          status({ error: String(error) });
-        }
-      });
+    updateConfig(next: Partial<AppConfig>, overlay?: OverlayChange) {
+      enqueue(changedLeaves(get(store), next), overlay);
     },
   };
 }

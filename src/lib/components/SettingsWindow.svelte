@@ -129,35 +129,44 @@
     overlay.blocks,
   );
   function saveOverlay(patch: Record<string, unknown>) {
-    settingsStore.updateConfig({
-      behavior: saveOverlayPreset(
-        $settingsStore.behavior,
-        overlay.preset,
-        patch,
-      ) as typeof $settingsStore.behavior,
-    });
+    settingsStore.updateConfig(
+      {
+        behavior: saveOverlayPreset(
+          $settingsStore.behavior,
+          overlay.preset,
+          patch,
+        ) as typeof $settingsStore.behavior,
+      },
+      { overlayEditFor: overlay.preset },
+    );
   }
 
   /** Apply a preset: saved profile if customised, factory otherwise. */
   function applyPreset(id: string) {
-    settingsStore.updateConfig({
-      behavior: applyOverlayPreset(
-        $settingsStore.behavior,
-        id,
-      ) as typeof $settingsStore.behavior,
-    });
+    settingsStore.updateConfig(
+      {
+        behavior: applyOverlayPreset(
+          $settingsStore.behavior,
+          id,
+        ) as typeof $settingsStore.behavior,
+      },
+      { preset: id },
+    );
   }
 
   /** Restore the active preset to factory defaults (only that preset). */
   function resetPreset() {
     const id = overlay.preset;
-    settingsStore.updateConfig({
-      behavior: {
-        ...(saveOverlayPreset($settingsStore.behavior, id, {
-          ...overlayPresetPatch(id, overlayPresetProfile(id)),
-        }) as typeof $settingsStore.behavior),
+    settingsStore.updateConfig(
+      {
+        behavior: {
+          ...(saveOverlayPreset($settingsStore.behavior, id, {
+            ...overlayPresetPatch(id, overlayPresetProfile(id)),
+          }) as typeof $settingsStore.behavior),
+        },
       },
-    });
+      { overlayEditFor: id },
+    );
   }
   /** Height slider fill for the range track. */
   $: heightFill = `${((overlay.height - 28) / (56 - 28)) * 100}%`;
@@ -482,6 +491,27 @@
                   >{$t("settings.overlayLock")}</Label
                 >
               </span>
+            </div>
+            <div class="flex items-start gap-2.5 px-3.5 py-1">
+              <Checkbox
+                id="overlay-auto-gaming"
+                class="mt-0.5"
+                aria-describedby="overlay-auto-gaming-note"
+                checked={$settingsStore.behavior.overlayAutoGaming === true}
+                onCheckedChange={(value) =>
+                  saveOverlay({ overlayAutoGaming: value })}
+              />
+              <div>
+                <Label for="overlay-auto-gaming"
+                  >{$t("settings.overlayAutoGaming")}</Label
+                >
+                <p
+                  id="overlay-auto-gaming-note"
+                  class="mt-0.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                  {$t("settings.overlayAutoGamingNote")}
+                </p>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs text-muted-foreground"

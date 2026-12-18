@@ -72,15 +72,27 @@ pub struct Snapshot {
     config: Value,
     revision: u64,
     ready: bool,
+    overlay_behavior: Option<Value>,
 }
-pub struct Preferences(pub Mutex<Snapshot>);
+#[derive(Default)]
+struct Steam {
+    session: crate::steam_games::Session,
+    stop: Option<std::sync::mpsc::Sender<()>>,
+    epoch: u64,
+}
+
+pub struct Preferences(Mutex<Snapshot>, Mutex<Steam>);
 impl Default for Preferences {
     fn default() -> Self {
-        Self(Mutex::new(Snapshot {
-            config: defaults(),
-            revision: 0,
-            ready: false,
-        }))
+        Self(
+            Mutex::new(Snapshot {
+                config: defaults(),
+                revision: 0,
+                ready: false,
+                overlay_behavior: None,
+            }),
+            Mutex::new(Steam::default()),
+        )
     }
 }
 pub(crate) fn merge(config: &mut Value, patch: &Value) {
@@ -168,7 +180,9 @@ pub(crate) fn merge(config: &mut Value, patch: &Value) {
                     .is_some_and(|n| [10, 15, 25, 50, 100, 250, 500].contains(&n)),
                 "refreshRate" => value.as_u64().is_some_and(|n| (1000..=30000).contains(&n)),
                 "menuBarEnabled" | "keepRunning" | "startInTray" | "miniPinned"
-                | "overlayEnabled" | "overlayLocked" | "launchAtLogin" => value.is_boolean(),
+                | "overlayEnabled" | "overlayLocked" | "launchAtLogin" | "overlayAutoGaming" => {
+                    value.is_boolean()
+                }
                 // Fob status bar (overlay.rs, src/lib/utils/overlay.js).
                 "overlayOpacity" => value.as_u64().is_some_and(|n| n <= 100),
                 // Glass strength (0..100): main window theme.ts -> --surface-alpha;
@@ -438,6 +452,133 @@ fn load(path: &Path, legacy: Option<&Value>) -> Result<Option<Value>, String> {
     }
     Ok(Some(config))
 }
+
+const PRESET_FIELDS: [(&str, &str); 10] = [
+    ("overlayMetrics", "metrics"),
+    ("overlayBlocks", "blocks"),
+    ("overlayOrder", "order"),
+    ("overlayFieldOrder", "fieldOrder"),
+    ("overlayChartMetrics", "charts"),
+    ("overlayDensity", "density"),
+    ("overlayHeight", "height"),
+    ("overlayOpacity", "opacity"),
+    ("overlayDock", "dock"),
+    ("overlayTheme", "theme"),
+];
+
+fn preset_patch(config: &Value, id: &str) -> Value {
+    let profile = &config["behavior"]["overlayPresets"][id];
+    let mut patch = serde_json::json!({ "behavior": { "overlayPreset": id } });
+    for (key, field) in PRESET_FIELDS {
+        patch["behavior"][key] = profile[field].clone();
+    }
+    patch
+}
+
+fn publish(app: &AppHandle, state: &mut Snapshot, steam: &Steam) -> Result<(), String> {
+    state.overlay_behavior = gaming_override(&state.config, steam.session.gaming());
+    state.revision += 1;
+    app.emit("preferences-change", state.clone())
+        .map_err(|e| e.to_string())
+}
+
+fn gaming_override(config: &Value, gaming: bool) -> Option<Value> {
+    if !gaming || config["behavior"]["overlayPreset"] == "gaming" {
+        return None;
+    }
+    let mut effective = config.clone();
+    merge(&mut effective, &preset_patch(config, "gaming"));
+    Some(effective["behavior"].take())
+}
+
+fn merge_overlay_edit(config: &mut Value, mut patch: Value, edit_for: Option<&str>) {
+    if edit_for.is_some_and(|id| config["behavior"]["overlayPreset"] != id) {
+        if let Some(behavior) = patch["behavior"].as_object_mut() {
+            for (key, _) in PRESET_FIELDS {
+                behavior.remove(key);
+            }
+        }
+    }
+    merge(config, &patch);
+}
+
+fn auto_enabled(config: &Value) -> bool {
+    cfg!(windows) && config["behavior"]["overlayAutoGaming"] == true
+}
+
+fn sync_steam(app: &AppHandle, state: &Snapshot, steam: &mut Steam) -> Result<(), String> {
+    if !auto_enabled(&state.config) {
+        steam.stop.take();
+        steam.session.stop();
+        return Ok(());
+    }
+    if steam.stop.is_some() {
+        return Ok(());
+    }
+    let (stop, wake) = std::sync::mpsc::channel();
+    steam.epoch += 1;
+    let epoch = steam.epoch;
+    let app = app.clone();
+    std::thread::Builder::new()
+        .name("fob-steam-games".into())
+        .spawn(move || {
+            let mut detector = crate::steam_games::Detector::default();
+            loop {
+                if !matches!(wake.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
+                    break;
+                }
+                let presence = detector.sample();
+                let changed = {
+                    let service = app.state::<Preferences>();
+                    let Ok(mut current) = service.0.lock() else {
+                        break;
+                    };
+                    let Ok(mut steam) = service.1.lock() else {
+                        break;
+                    };
+                    if steam.stop.is_none() || steam.epoch != epoch {
+                        break;
+                    }
+                    if steam.session.observe(presence, std::time::Instant::now()) {
+                        let _ = publish(&app, &mut current, &steam);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if changed {
+                    crate::overlay::sync(&app, true);
+                }
+                if !matches!(
+                    wake.recv_timeout(std::time::Duration::from_millis(500)),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                ) {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    steam.stop = Some(stop);
+    Ok(())
+}
+
+pub fn overlay_preferences(app: &AppHandle) -> Option<Value> {
+    let service = app.state::<Preferences>();
+    let state = service.0.lock().ok()?;
+    let mut effective = state.config.clone();
+    if let Some(behavior) = &state.overlay_behavior {
+        effective["behavior"] = behavior.clone();
+    }
+    Some(effective)
+}
+
+pub fn is_saved_overlay_preset(app: &AppHandle, preset: &str) -> bool {
+    app.state::<Preferences>()
+        .0
+        .lock()
+        .is_ok_and(|state| state.config["behavior"]["overlayPreset"] == preset)
+}
+
 #[tauri::command]
 pub async fn read_preferences(
     app: AppHandle,
@@ -457,16 +598,16 @@ pub async fn read_preferences(
             if let Some(config) = load(&path, if migrate { legacy.as_ref() } else { None })? {
                 state.config = config;
                 state.ready = true;
-                state.revision += 1;
-                app.emit("preferences-change", state.clone())
-                    .map_err(|e| e.to_string())?;
+                let mut steam = service.1.lock().map_err(|e| e.to_string())?;
+                publish(&app, &mut state, &steam)?;
+                sync_steam(&app, &state, &mut steam)?;
                 let (app, config) = (app.clone(), state.config.clone());
                 let login = config["behavior"]["launchAtLogin"]
                     .as_bool()
                     .unwrap_or(false);
                 std::thread::spawn(move || {
                     crate::autostart::sync(login);
-                    crate::overlay::sync(&app, &config);
+                    crate::overlay::sync(&app, false);
                 });
             }
         }
@@ -476,14 +617,30 @@ pub async fn read_preferences(
     .map_err(|e| e.to_string())?
 }
 pub fn apply_patch(app: &AppHandle, patch: &Value) -> Result<Snapshot, String> {
+    apply_change(app, patch.clone(), None, None)
+}
+
+fn apply_change(
+    app: &AppHandle,
+    mut patch: Value,
+    preset: Option<&str>,
+    edit_for: Option<&str>,
+) -> Result<Snapshot, String> {
     let service = app.state::<Preferences>();
     let mut state = service.0.lock().map_err(|e| e.to_string())?;
     if !state.ready {
         return Err("Settings are still starting. Try again shortly.".into());
     }
+    if let Some(id) = preset {
+        if !matches!(id, "daily" | "compact" | "gaming") {
+            return Err("Unknown status bar preset".into());
+        }
+        patch = preset_patch(&state.config, id);
+    }
     let mut next = state.config.clone();
-    merge(&mut next, patch);
-    if next != state.config {
+    merge_overlay_edit(&mut next, patch, edit_for);
+    let changed = next != state.config;
+    if changed {
         let path = app
             .path()
             .app_config_dir()
@@ -491,24 +648,40 @@ pub fn apply_patch(app: &AppHandle, patch: &Value) -> Result<Snapshot, String> {
             .join("settings.json");
         persist(&path, &next)?;
         state.config = next;
-        state.revision += 1;
-        app.emit("preferences-change", state.clone())
-            .map_err(|e| e.to_string())?;
-        let (app, config) = (app.clone(), state.config.clone());
-        std::thread::spawn(move || crate::overlay::sync(&app, &config));
+    }
+    if changed || preset.is_some() {
+        let mut steam = service.1.lock().map_err(|e| e.to_string())?;
+        if preset.is_some() && auto_enabled(&state.config) {
+            steam.session.manual();
+        }
+        sync_steam(app, &state, &mut steam)?;
+        publish(app, &mut state, &steam)?;
+        let app = app.clone();
+        std::thread::spawn(move || crate::overlay::sync(&app, false));
     }
     Ok(state.clone())
 }
 #[tauri::command]
-pub async fn update_preferences(app: AppHandle, mut patch: Value) -> Result<Snapshot, String> {
+pub async fn update_preferences(
+    app: AppHandle,
+    mut patch: Value,
+    preset: Option<String>,
+    overlay_edit_for: Option<String>,
+) -> Result<Snapshot, String> {
     if let Some(behavior) = patch["behavior"].as_object_mut() {
         behavior.remove("miniHotkey");
         behavior.remove("overlayHotkey");
         behavior.remove("mainHotkey");
     }
-    tauri::async_runtime::spawn_blocking(move || apply_patch(&app, &patch))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        apply_change(&app, patch, preset.as_deref(), overlay_edit_for.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+pub fn save_overlay_drag(app: &AppHandle, preset: &str, patch: Value) {
+    let _ = apply_change(app, patch, None, Some(preset));
 }
 
 #[derive(Debug, PartialEq)]
@@ -564,6 +737,65 @@ pub fn startup(app: &AppHandle) -> Startup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gaming_override_preserves_saved_preset_and_survives_intentional_profile_edits() {
+        let mut saved = defaults();
+        let compact = preset_patch(&saved, "compact");
+        merge(&mut saved, &compact);
+        merge(
+            &mut saved,
+            &serde_json::json!({"behavior": {
+                "overlayAutoGaming": true,
+                "overlayEnabled": false,
+                "overlayPresets": {"gaming": {
+                    "position": {"monitor": "fixture", "dx": 100, "dy": 200},
+                    "dock": "free", "height": 48, "opacity": 70, "theme": "testTheme",
+                    "order": ["gpu", "game", "cpu"], "charts": ["gpu"]
+                }}
+            }}),
+        );
+        let baseline = saved.clone();
+        let effective = gaming_override(&saved, true).unwrap();
+        let gaming = &saved["behavior"]["overlayPresets"]["gaming"];
+        for (key, field) in PRESET_FIELDS {
+            assert_eq!(effective[key], gaming[field], "{key}");
+        }
+        assert_eq!(effective["overlayPreset"], "gaming");
+        assert_eq!(effective["overlayEnabled"], false);
+        assert_eq!(
+            effective["overlayPresets"]["gaming"]["position"],
+            gaming["position"]
+        );
+        assert_eq!(saved, baseline);
+        assert!(gaming_override(&saved, false).is_none());
+
+        merge_overlay_edit(
+            &mut saved,
+            serde_json::json!({"behavior": {
+                "overlayHeight": 52, "overlayDock": "bottom",
+                "overlayPresets": {"gaming": {"height": 52, "dock": "bottom"}}
+            }}),
+            Some("gaming"),
+        );
+        assert_eq!(
+            saved["behavior"]["overlayHeight"],
+            baseline["behavior"]["overlayHeight"]
+        );
+        assert_eq!(
+            saved["behavior"]["overlayDock"],
+            baseline["behavior"]["overlayDock"]
+        );
+        assert_eq!(
+            saved["behavior"]["overlayPresets"]["compact"],
+            baseline["behavior"]["overlayPresets"]["compact"]
+        );
+        assert_eq!(gaming_override(&saved, true).unwrap()["overlayHeight"], 52);
+        let gaming = preset_patch(&saved, "gaming");
+        merge(&mut saved, &gaming);
+        assert_eq!(saved["behavior"]["overlayHeight"], 52);
+        assert!(gaming_override(&saved, true).is_none());
+    }
     /// The source without its `#[cfg(test)]` items. rustfmt puts the end of
     /// a top-level item at column 0, which is where each one stops.
     fn production_code(src: &str) -> String {
