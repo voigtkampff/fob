@@ -97,6 +97,7 @@ const dynamic = {
     "stopped",
   ],
   lang: ["auto", "en", "zh"],
+  "settings.overlayPreset": ["daily", "compact", "gaming"],
   "dh.bus": ["virtual", "spaces", "other", "unknown"],
   "dh.health": ["healthy", "warning", "unhealthy", "unknown"],
   "dh.nvme": ["not_asked", "unsupported", "denied", "bad_reply"],
@@ -138,7 +139,6 @@ const dynamic = {
     "gameInputLatency",
   ],
   "overlay.throttle": ["badge", "package", "thermal"],
-  "settings.overlayDock": ["top", "bottom", "free"],
   "voltage.tip": ["vcore", "cpuCore", "p", "e"],
   "gpu.engine": [
     "3d",

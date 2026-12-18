@@ -2,7 +2,10 @@
 // A map keyed by column id is one value: a key the user removed (a column
 // width reset to automatic) has to go away, which a leaf patch cannot say.
 // The native side replaces it whole too (preferences.rs `merge`).
-const WHOLE = new Set(["columnWidths"]);
+// `position` is one geometry object (or null) and `overlayFieldOrder` must
+// travel whole as well (the native validator wants all three families), so
+// neither may be split into leaves.
+const WHOLE = new Set(["columnWidths", "position", "overlayFieldOrder"]);
 /** @param {string} key @param {any} value */
 const branch = (key, value) =>
   !!value &&

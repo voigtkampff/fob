@@ -1217,7 +1217,9 @@ pub async fn open_main_window(
     process: Option<ProcessTarget>,
     page: Option<String>,
 ) -> Result<(), String> {
-    if let Some(page) = page.filter(|p| p == "space") {
+    // The mini window can jump straight to either deep page; without this
+    // the filter drops "processes" and the main window keeps its old tab.
+    if let Some(page) = page.filter(|p| p == "space" || p == "processes") {
         open_main(&app)?;
         return app
             .emit_to("main", "open-page", page)

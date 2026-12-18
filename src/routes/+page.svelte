@@ -16,10 +16,23 @@
   import MenuBarOverview from "$lib/components/MenuBarOverview.svelte";
   import OverlayBar from "$lib/components/OverlayBar.svelte";
   import Dashboard from "$lib/components/dashboard/Dashboard.svelte";
+  import CardDetail from "$lib/components/dashboard/CardDetail.svelte";
+  import SystemDetail from "$lib/components/dashboard/SystemDetail.svelte";
+  import DiskHealth from "$lib/components/dashboard/DiskHealth.svelte";
+  import AuroraDrawer from "$lib/components/dashboard/AuroraDrawer.svelte";
+  import {
+    drawerOpen,
+    drawerBack,
+    drawerForward,
+    drawerClose,
+    type DetailKind,
+    type DrawerNav,
+  } from "$lib/components/dashboard/detail";
+  import ProcessDetailBody from "../lib/components/process/ProcessDetailBody.svelte";
+  import { topBy } from "$lib/utils/dashboard.js";
   import SpacePage from "$lib/components/space/SpacePage.svelte";
-  import type { DetailKind } from "$lib/components/dashboard/detail";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-  import { onMount, onDestroy, tick } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import {
     debounce,
     filterProcesses,
@@ -32,17 +45,12 @@
     PaginationControls,
     TitleBar,
     ProcessTable,
-    ProcessDetailsModal,
     KillProcessModal,
   } from "$lib/components/index";
   import { themeStore, settingsStore, processStore } from "$lib/stores/index";
+  import { bindGlass } from "$lib/stores/theme";
   import { column_definitions } from "$lib/definitions/columns";
-  import {
-    DASHBOARD_CARDS,
-    PROCESS_CARDS,
-    moveNextTo,
-    normalizeOrder,
-  } from "$lib/utils/layout-order.js";
+  import { moveNextTo, normalizeOrder } from "$lib/utils/layout-order.js";
   import { manualWidths } from "$lib/utils/table-layout.js";
   import type { Process, ProcessIdentity } from "$lib/types";
   import {
@@ -61,8 +69,6 @@
     isLoading,
     currentPage,
     pinnedProcesses,
-    selectedProcess,
-    showInfoModal,
     showConfirmModal,
     processToKill,
     isKilling,
@@ -88,13 +94,37 @@
   // Fob 0.7.12: Fob starts on the Processes tab, and open_main (tray,
   // hotkey, double-click) brings it back there ("open-page").
   let tab: "dashboard" | "processes" | "space" = "processes";
-  let detail: DetailKind | null = null;
-  /** The storage panel's health link: the Disk detail, focused on health. */
-  async function openDiskHealth() {
+  /** Aurora drawer navigation history (stack + cursor, see detail.ts). */
+  let nav: DrawerNav = { stack: [], index: -1 };
+  $: detail = nav.stack[nav.index] ?? null;
+  function openDetail(kind: DetailKind) {
+    if (kind !== detail) nav = drawerOpen(nav, kind);
+  }
+  function closeDetail() {
+    nav = drawerClose(nav);
+    if ($processStore.showInfoModal) processStore.closeProcessDetails();
+  }
+  /** The storage panel's health link opens the dedicated drawer. */
+  function openDiskHealth() {
     tab = "dashboard";
-    detail = "disk";
-    await tick();
-    document.getElementById("disk-health-title")?.focus();
+    openDetail("diskHealth");
+  }
+
+  /** Live glass strength: the ThemeGallery slider writes mainBlur; the
+   * store subscription maps it to --surface-alpha and tells the window when
+   * the native blur (Acrylic) still makes sense (never at 0, never on
+   * TauCeti). */
+  // The companion window owns its own --surface-alpha (the miniBlur
+  // slider); bindGlass would keep overwriting it from mainBlur.
+  if (!auxiliary || view === "settings" || view === "about")
+    onDestroy(bindGlass());
+  function openProcessFromOverview(p: { pid: number }) {
+    const full = $processStore.processes.find((x) => x.pid === p.pid);
+    if (full) showProcessDetails(full);
+  }
+  function showProcessDetails(process: Process) {
+    processStore.showProcessDetails(process);
+    openDetail("process");
   }
 
   function setProcessView(view: "flat" | "tree") {
@@ -140,14 +170,6 @@
     $settingsStore.behavior.columnOrder,
     COLUMN_IDS,
   );
-  $: dashboardCards = normalizeOrder(
-    $settingsStore.behavior.dashboardCards,
-    DASHBOARD_CARDS,
-  );
-  $: processCards = normalizeOrder(
-    $settingsStore.behavior.processCards,
-    PROCESS_CARDS,
-  );
   $: columns = [
     nameColumn,
     ...columnOrder.map((id) => movableColumns.find((col) => col.id === id)!),
@@ -169,45 +191,43 @@
     searchTerm.trim().length > 0 ||
     Object.values(filters).some((filter) => filter.enabled);
 
-  // Throttled filtering to reduce CPU usage
-  const debouncedFilter = debounce(
-    (procs: Process[], term: string, activeFilters: typeof filters) => {
-      cachedFilteredProcesses = filterProcesses(procs, term, activeFilters);
-    },
-    100,
-  );
-
+  let filterTimer: ReturnType<typeof setTimeout>;
+  let query = "";
+  $: showingTable = !auxiliary && tab === "processes";
   const debouncedPortRefresh = debounce(() => {
     processStore.getProcesses();
   }, 150);
 
-  // Recalculate when the process snapshot, search, or filters change
   $: {
-    if (searchTerm || Object.values(filters).some((f) => f.enabled)) {
-      debouncedFilter(processes, searchTerm, filters);
+    clearTimeout(filterTimer);
+    if (searchTerm && showingTable) {
+      filterTimer = setTimeout(() => (query = searchTerm), 100);
     } else {
-      cachedFilteredProcesses = processes;
+      query = searchTerm;
     }
   }
+  $: cachedFilteredProcesses = !showingTable
+    ? []
+    : searchActive
+      ? filterProcesses(processes, query, filters)
+      : processes;
 
   // Collect sockets as soon as the query becomes a port search, not on the next tick
-  $: if (mounted && !isFrozen && !auxiliary && searchHasPortQuery(searchTerm)) {
+  $: if (
+    mounted &&
+    !isFrozen &&
+    showingTable &&
+    searchHasPortQuery(searchTerm)
+  ) {
     debouncedPortRefresh();
   }
 
-  // Cache sorted results to avoid re-sorting unchanged data
-  $: if (cachedFilteredProcesses && (sortConfig || pinnedProcesses.size > 0)) {
-    cachedSortedProcesses = sortProcesses(
-      cachedFilteredProcesses,
-      sortConfig,
-      pinnedProcesses,
-    );
-  } else {
-    cachedSortedProcesses = cachedFilteredProcesses;
-  }
-
+  $: cachedSortedProcesses =
+    showingTable && processView === "flat"
+      ? sortProcesses(cachedFilteredProcesses, sortConfig, pinnedProcesses)
+      : [];
   $: tree =
-    processView === "tree"
+    showingTable && processView === "tree"
       ? buildProcessTree(
           sortProcesses(processes, sortConfig, pinnedProcesses),
           expandedProcesses,
@@ -222,7 +242,8 @@
     processView === "tree"
       ? treePage.totalPages
       : Math.max(1, Math.ceil(cachedFilteredProcesses.length / itemsPerPage));
-  $: if (currentPage > totalPages) processStore.setCurrentPage(totalPages);
+  $: if (showingTable && currentPage > totalPages)
+    processStore.setCurrentPage(totalPages);
   $: paginatedProcesses = cachedSortedProcesses.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage,
@@ -271,7 +292,7 @@
 
   onMount(() => {
     if (auxiliary) {
-      if (!companion) themeStore.init();
+      if (!companion && !overlay) themeStore.init();
       // Language (and other settings) for the mini and About windows; the
       // settings window initialises its own store.
       if (view !== "settings" && !overlay) void settingsStore.init();
@@ -317,7 +338,7 @@
       );
       const stopPage = await listen<string>("open-page", ({ payload }) => {
         if (payload === "space" || payload === "processes") {
-          detail = null;
+          closeDetail();
           tab = payload;
         }
       });
@@ -331,7 +352,7 @@
               p.start_time === payload.start_time &&
               p.environment_id === payload.environment_id,
           );
-          if (process) processStore.showProcessDetails(process);
+          if (process) showProcessDetails(process);
           else
             processStore.update((state) => ({
               ...state,
@@ -354,6 +375,7 @@
 
   onDestroy(() => {
     disposed = true;
+    clearTimeout(filterTimer);
     if (intervalId) clearInterval(intervalId);
     listeners.forEach((stop) => stop());
   });
@@ -361,7 +383,13 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && detail) detail = null;
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      detail &&
+      !showConfirmModal
+    )
+      closeDetail();
     // Ctrl+, opens settings (there is no native menu bar to carry it).
     if (event.key === "," && (event.ctrlKey || event.metaKey) && !auxiliary) {
       event.preventDefault();
@@ -386,80 +414,52 @@
   </div>
 {:else}
   <div class="app-container">
-    <TitleBar {isFrozen} onPause={processStore.setIsFrozen} />
-    <nav class="tabs" aria-label={$t("tabs.views")}>
-      <button
-        class:active={tab === "dashboard"}
-        aria-pressed={tab === "dashboard"}
-        onclick={() => (tab = "dashboard")}>{$t("tabs.dashboard")}</button
-      >
-      <button
-        class:active={tab === "processes"}
-        aria-pressed={tab === "processes"}
-        onclick={() => (tab = "processes")}>{$t("tabs.processes")}</button
-      >
-      <button
-        class:active={tab === "space"}
-        aria-pressed={tab === "space"}
-        onclick={() => (tab = "space")}>{$t("space.title")}</button
-      >
-    </nav>
+    <div class="grain" aria-hidden="true"></div>
+    <TitleBar
+      {isFrozen}
+      onPause={processStore.setIsFrozen}
+      {tab}
+      onTab={(next) => (tab = next)}
+    />
     {#if tab === "space"}
-      <main class="space-main"><SpacePage /></main>
+      <main class="space-main tab-in"><SpacePage /></main>
     {:else if tab === "dashboard"}
-      <main>
+      <main class="tab-in">
         {#if error}<div class="alert" role="alert">{error}</div>{/if}
         {#if systemStats}
           <Dashboard
-            expandable
-            order={dashboardCards}
-            onReorder={(order) => saveOrder("dashboardCards", order)}
-            bind:detail
             extra={$processStore.extra}
             {systemStats}
             {gpus}
             history={resourceHistory}
             {processes}
-            onSpace={() => {
-              detail = null;
-              tab = "space";
-            }}
+            onOpen={openDetail}
+            onOpenProcess={openProcessFromOverview}
+            onViewAll={() => (tab = "processes")}
           />
         {/if}
       </main>
     {:else}
-      <main>
-        {#if systemStats}
-          <StatsBar
-            order={processCards}
-            onReorder={(order) => saveOrder("processCards", order)}
-            {systemStats}
-            {gpus}
-            capturedAt={$processStore.capturedAt}
-            history={resourceHistory}
-            {isFrozen}
-            unavailable={!!error}
-            sensors={$processStore.extra?.sensors?.sensors ?? []}
-            throttle={$processStore.extra?.sensors?.throttle ?? null}
-            started={$processStore.extra?.started ?? null}
-            sources={$processStore.extra?.sensors?.sources ?? []}
-            onOpenSpace={() => (tab = "space")}
-            onOpenDiskHealth={openDiskHealth}
-          />
-        {/if}
-
+      <main class="tab-in proc-page">
         <ToolBar
           bind:searchTerm={$processStore.searchTerm}
           totalProcesses={processes.length}
           matchingProcesses={cachedFilteredProcesses.length}
           viewMode={processView}
-          expandedCount={expandedProcesses.size}
           onViewChange={setProcessView}
-          onCollapseAll={() => (expandedProcesses = new Set())}
           onClearFilters={clearSearchAndFilters}
           bind:filters
           {columns}
         />
+
+        {#if systemStats}
+          <StatsBar
+            {systemStats}
+            {gpus}
+            history={resourceHistory}
+            onOpenDetail={openDetail}
+          />
+        {/if}
 
         {#if error || portError || $settingsStatus.error || $monitoringPreferencesError}
           <div class="alert" role="alert">
@@ -480,6 +480,8 @@
           viewMode={processView}
           treeRows={treePage.rows}
           {searchActive}
+          expandedCount={expandedProcesses.size}
+          onCollapseAll={() => (expandedProcesses = new Set())}
           onToggleExpand={toggleExpansion}
           onToggleSort={processStore.toggleSort}
           onMoveColumn={(id, target, after) =>
@@ -508,7 +510,7 @@
               ),
             )}
           onTogglePin={processStore.togglePin}
-          onShowDetails={processStore.showProcessDetails}
+          onShowDetails={showProcessDetails}
           onKillProcess={processStore.confirmKillProcess}
         />
         <PaginationControls
@@ -522,22 +524,105 @@
             ? $t(tree.rootCount === 1 ? "page.family" : "page.families", {
                 n: tree.rootCount.toLocaleString(),
               })
-            : $t("page.processes", {
+            : $t("page.range", {
+                a: (currentPage - 1) * itemsPerPage + 1,
+                b: Math.min(
+                  currentPage * itemsPerPage,
+                  cachedFilteredProcesses.length,
+                ),
                 n: cachedFilteredProcesses.length.toLocaleString(),
               })}
         />
       </main>
     {/if}
+    <AuroraDrawer
+      kind={detail}
+      canBack={nav.index > 0}
+      canForward={nav.index < nav.stack.length - 1}
+      {isFrozen}
+      statusText={isFrozen
+        ? $t("mini.paused")
+        : `${$t("mini.live")} · ${Math.round(
+            ($settingsStore?.behavior?.refreshRate ?? 1000) / 1000,
+          )}s`}
+      pidText={detail === "process" && $processStore.selectedProcess
+        ? `PID ${$processStore.selectedProcess.pid}`
+        : ""}
+      onBack={() => (nav = drawerBack(nav))}
+      onForward={() => (nav = drawerForward(nav))}
+      onClose={closeDetail}
+      onNavigate={openDetail}
+      onPause={processStore.setIsFrozen}
+    >
+      {#snippet children(kind: DetailKind)}
+        {#if kind === "system" && systemStats}
+          <SystemDetail
+            stats={systemStats}
+            {gpus}
+            started={$processStore.extra?.started ?? null}
+            capturedAt={$processStore.capturedAt}
+          />
+        {:else if kind === "diskHealth"}
+          <DiskHealth onBackStorage={() => openDetail("storage")} />
+        {:else if kind === "process"}
+          {#if $processStore.selectedProcess}
+            <ProcessDetailBody
+              process={$processStore.selectedProcess}
+              {processes}
+              onShowDetails={showProcessDetails}
+              onKillProcess={processStore.confirmKillProcess}
+            />
+          {:else}
+            <p class="drawer-note">{$t("pd.goneNote")}</p>
+          {/if}
+        {:else if systemStats}
+          <CardDetail
+            {kind}
+            {systemStats}
+            {gpus}
+            history={resourceHistory}
+            sensors={$processStore.extra?.sensors?.sensors ?? []}
+            throttle={$processStore.extra?.sensors?.throttle ?? null}
+            sources={$processStore.extra?.sensors?.sources ?? []}
+            commit={$processStore.extra?.commit ?? null}
+            netApps={$processStore.extra?.net_apps ?? null}
+            lists={{
+              cpu:
+                kind === "cpu" ? topBy(processes, (p) => p.cpu_usage, 5) : [],
+              gpu:
+                kind === "gpu"
+                  ? topBy(
+                      processes,
+                      (p) =>
+                        p.gpu_usage != null && p.gpu_usage > 0
+                          ? p.gpu_usage
+                          : null,
+                      5,
+                    )
+                  : [],
+              memory:
+                kind === "memory"
+                  ? topBy(processes, (p) => p.memory_usage, 5)
+                  : [],
+            }}
+            embedded
+            onOpenDiskHealth={() => openDetail("diskHealth")}
+            onOpenProcess={(pid) => openProcessFromOverview({ pid })}
+            onShowAll={() => {
+              closeDetail();
+              tab = "processes";
+            }}
+            onBack={closeDetail}
+            onSpace={() => {
+              closeDetail();
+              tab = "space";
+            }}
+          />
+        {/if}
+      {/snippet}
+    </AuroraDrawer>
   </div>
 {/if}
-
-<ProcessDetailsModal
-  show={showInfoModal}
-  process={selectedProcess}
-  {processes}
-  onClose={processStore.closeProcessDetails}
-  onShowDetails={processStore.showProcessDetails}
-/>
 
 <KillProcessModal
   show={showConfirmModal}
@@ -548,24 +633,35 @@
 />
 
 <style>
-  .tabs {
-    display: flex;
-    gap: 4px;
-    padding: 8px 20px 0;
-    flex-shrink: 0;
+  /* Main window enter: 12px rise + .986→1 scale, 230ms. */
+  .app-container {
+    animation: window-in 230ms var(--ease-aurora);
   }
-  .tabs button {
+  @keyframes window-in {
+    from {
+      transform: translateY(12px) scale(0.986);
+      opacity: 0.4;
+    }
+    to {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+  }
+  /* Tab switch: 15px slide-in, 180ms; keyed remount only, so sample
+     refreshes never replay it. */
+  .tab-in {
+    animation: tab-in 180ms var(--ease-aurora);
+  }
+  @keyframes tab-in {
+    from {
+      opacity: 0;
+      transform: translateX(15px);
+    }
+  }
+  .drawer-note {
+    padding-top: 20px;
     font-size: 13px;
-    padding: 6px 12px;
-    border-radius: 8px;
     color: var(--muted-foreground);
-  }
-  .tabs button:hover {
-    color: var(--foreground);
-  }
-  .tabs button.active {
-    background: var(--secondary);
-    color: var(--foreground);
   }
   main {
     flex: 1;
@@ -575,10 +671,16 @@
     min-width: 0;
     overflow: hidden;
   }
+  /* Processes page: the same 38px side margins as the overview and space
+     pages; every block inside keeps its edges flush with them. */
+  .proc-page {
+    padding: 0 38px;
+  }
   .app-container {
     height: 100vh;
     display: flex;
     flex-direction: column;
+    position: relative;
   }
   .alert {
     margin: 8px 16px;

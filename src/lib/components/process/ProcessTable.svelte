@@ -22,6 +22,7 @@
   import { processRow } from "$lib/utils/process-tree.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
+  import { tick } from "svelte";
   import { Search } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   export let onClearFilters: () => void = () => {};
@@ -34,6 +35,8 @@
   export let viewMode: "flat" | "tree" = "flat";
   export let treeRows: ProcessTreeRow[] = [];
   export let searchActive = false;
+  export let expandedCount = 0;
+  export let onCollapseAll: () => void = () => {};
   export let onToggleExpand: (key: string) => void = () => {};
 
   export let onToggleSort: (field: keyof Process) => void;
@@ -50,6 +53,7 @@
   export let onResizeColumn: (id: string, width: number) => void = () => {};
   export let onResetColumn: (id: string) => void = () => {};
 
+  let regionEl: HTMLDivElement | undefined;
   let regionWidth = 0;
   let resizing: { id: string; width: number } | null = null;
   let menu: {
@@ -132,6 +136,21 @@
     viewMode === "tree"
       ? treeRows
       : processes.map((process) => processRow(process));
+  /* Each sticky column turns opaque only while it actually covers scrolled
+     content: left when the name column has content sliding under it, right
+     when the actions column does. Re-checked on scroll, width, rows or view
+     changes (app.css paints --sticky-bg + the soft cover shadow). */
+  function syncHscroll() {
+    const el = regionEl;
+    if (!el) return;
+    if (el.scrollLeft > 1) el.dataset.hscrollLeft = "true";
+    else delete el.dataset.hscrollLeft;
+    if (el.scrollWidth - el.clientWidth - el.scrollLeft > 1)
+      el.dataset.hscrollRight = "true";
+    else delete el.dataset.hscrollRight;
+  }
+  $: hscrollKey = `${regionWidth}:${rows.length}:${tree}:${viewMode}`;
+  $: void hscrollKey, tick().then(syncHscroll);
 </script>
 
 <section
@@ -144,7 +163,9 @@
     role="region"
     aria-label={$t("proc.tableAria")}
     tabindex="0"
+    bind:this={regionEl}
     bind:clientWidth={regionWidth}
+    onscroll={syncHscroll}
     onkeydown={(event) => {
       if (
         event.target === event.currentTarget &&
@@ -170,6 +191,9 @@
         {onResetColumn}
         onPreviewColumn={(next) => (move = next)}
         treeView={tree}
+        {expandedCount}
+        {searchActive}
+        {onCollapseAll}
       /><Table.Body
         >{#each rows as row (row.key)}<ProcessRow
             process={row.process}
@@ -177,6 +201,7 @@
             tree={viewMode === "tree" ? row : null}
             expansionLocked={searchActive}
             {onToggleExpand}
+            memoryTotal={systemStats?.memory_total ?? 0}
             isPinned={pinnedProcesses.has(row.process.command)}
             isHighUsage={((row.summary
               ? row.summary.values.cpu_usage
@@ -186,8 +211,8 @@
                 : row.process.memory_usage) ?? 0) /
                 (systemStats?.memory_total || 0) >
                 0.1}
-            {onTogglePin}
             {onShowDetails}
+            {onTogglePin}
             {onKillProcess}
             onRowMenu={openMenu}
           />{:else}<Table.Row

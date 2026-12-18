@@ -100,15 +100,15 @@ test("short columns keep their content width; spare room goes to the name, then 
     user: columnWidth("user"),
   };
   const min = tableWidth(columns);
-  assert.equal(min, actionsWidth + 180 + 72 + 80 + 96 + 130);
+  assert.equal(min, actionsWidth + 112 + 72 + 116 + 170 + 88);
   // Narrow: everything at its own width, nothing empty, the region scrolls.
   assert.deepEqual(columnLayout(columns, false, min - 300), {
-    widths: { name: 180, ...own },
+    widths: { name: 112, ...own },
     filler: 0,
   });
   // A little room: the name column takes it.
   const some = columnLayout(columns, false, min + 50);
-  assert.deepEqual(some, { widths: { name: 230, ...own }, filler: 0 });
+  assert.deepEqual(some, { widths: { name: 162, ...own }, filler: 0 });
   // Wide: the name column stops at 460, the rest stays empty before actions.
   for (const region of [1280, 1920, 3840]) {
     const wide = columnLayout(columns, false, region);
@@ -121,13 +121,13 @@ test("long text columns grow in turn and tree view widens its own columns", () =
   const columns = cols(["name", "pid", "command", "user"]);
   const at = (region) => columnLayout(columns, false, region).widths;
   const min = tableWidth(columns);
-  assert.equal(at(min + 100).name, 280);
+  assert.equal(at(min + 100).name, 212);
   assert.equal(at(min + 100).command, 200);
   assert.equal(at(min + 400).name, 460);
-  assert.equal(at(min + 400).command, 320);
+  assert.equal(at(min + 400).command, 252);
   assert.equal(at(4000).command, 520);
   const tree = columnLayout(cols(["name", "cpu_usage"]), true, 0).widths;
-  assert.deepEqual(tree, { name: 280, cpu_usage: 105 });
+  assert.deepEqual(tree, { name: 280, cpu_usage: 116 });
   assert.equal(columnLayout(cols(["name"]), true, 4000).widths.name, 560);
 });
 

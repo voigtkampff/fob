@@ -1,11 +1,33 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
+@import "./lib/styles/aurora-themes.css";
 @custom-variant dark (&:is(.dark *));
+
+/* Bundled offline fonts (licenses in static/fonts/LICENSES). */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/manrope.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial,
+  --font-sans: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui,
     sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-mono: "JetBrains Mono", Consolas, "Liberation Mono", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -35,59 +57,93 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
+/* First-paint values: the Aurora palette and the semantic roles
+   themeTokens(themes.Aurora.colors, { name: "Aurora" }) computes, so the
+   default theme shows with no flash before stores/theme.ts runs. */
 :root {
-  --base: #1e1e2e;
-  --mantle: #181825;
-  --crust: #11111b;
-  --text: #cdd6f4;
-  --subtext0: #a6adc8;
-  --subtext1: #bac2de;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --surface2: #585b70;
-  --overlay0: #6c7086;
-  --overlay1: #7f849c;
-  --blue: #89b4fa;
-  --lavender: #b4befe;
-  --sapphire: #74c7ec;
-  --sky: #89dceb;
-  --red: #f38ba8;
-  --maroon: #eba0ac;
-  --peach: #fab387;
-  --yellow: #f9e2af;
-  --green: #a6e3a1;
-  --teal: #94e2d5;
-  --background: #1e1e2e;
-  --foreground: #cdd6f4;
-  --card: #181825;
-  --card-foreground: #cdd6f4;
-  --popover: #1f202d;
-  --popover-foreground: #cdd6f4;
-  --primary: #94bbfa;
+  --base: #171a2b;
+  --mantle: #242944;
+  --crust: #111320;
+  --text: #f8f9ff;
+  --subtext0: #aab0ca;
+  --subtext1: #cdd1e2;
+  --surface0: #343747;
+  --surface1: #4d505e;
+  --surface2: #6d6f7c;
+  --overlay0: #888a95;
+  --overlay1: #acadb7;
+  --blue: #7cb6ff;
+  --lavender: #bc9aff;
+  --sapphire: #f5a5c7;
+  --sky: #7cb6ff;
+  --red: #ff6779;
+  --maroon: #f591ac;
+  --peach: #ffc796;
+  --yellow: #ffda77;
+  --green: #61efb6;
+  --teal: #63e0cd;
+  --background: #171a2b;
+  --foreground: #f8f9ff;
+  --card: #242944;
+  --card-foreground: #f8f9ff;
+  --popover: #2c314b;
+  --popover-foreground: #f8f9ff;
+  --primary: #9ec9ff;
   --primary-foreground: #11111b;
-  --secondary: #313244;
-  --secondary-foreground: #cdd6f4;
-  --muted: #2a2a3b;
-  --muted-foreground: #abb2cb;
-  --accent: #383c53;
-  --accent-foreground: #cdd6f4;
-  --destructive: #f9c7d5;
+  --secondary: #383b4b;
+  --secondary-foreground: #f8f9ff;
+  --muted: #323649;
+  --muted-foreground: #babfd4;
+  --accent: #3d4559;
+  --accent-foreground: #f8f9ff;
+  --destructive: #ffdbdf;
   --destructive-foreground: #11111b;
-  --border: #505160;
-  --input: #6a6c7b;
-  --ring: #bdd5fc;
-  --chart-1: #89b4fa;
-  --chart-2: #a6e3a1;
-  --chart-3: #fab387;
-  --chart-4: #b4befe;
-  --chart-5: #94e2d5;
-  --status-running: #a6e3a1;
-  --status-stopped: #f38ba8;
-  --status-idle: #a6adc8;
-  --scrollbar-thumb: #878998;
-  --scrollbar-thumb-hover: #a6a8b3;
+  --border: #575966;
+  --input: #7a7c86;
+  --ring: #c7e0ff;
+  --chart-1: #7cb6ff;
+  --chart-2: #61efb6;
+  --chart-3: #ffc796;
+  --chart-4: #bc9aff;
+  --chart-5: #63e0cd;
+  --status-running: #61efb6;
+  --status-stopped: #ff6779;
+  --status-idle: #aab0ca;
+  --scrollbar-thumb: #90929b;
+  --scrollbar-thumb-hover: #b2b3ba;
   --radius: 0.625rem;
 }
+/* Frameless rounded glass surface + grain + maximized flush edges. The
+   radius matches the Windows 11 DWM corner (8px, TauCeti 4px via
+   --surface-radius) so CSS and the native clip line up pixel-for-pixel;
+   the outer shadow is the window's own native shadow. */
+.app-container {
+  border-radius: var(--surface-radius, 8px);
+  background: var(--surface, var(--background));
+  box-shadow: var(--surface-shadow, none);
+  overflow: hidden;
+}
+html.maximized .app-container {
+  border-radius: 0;
+  box-shadow: none;
+}
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--foreground) 3%, transparent) 0.8px,
+      transparent 1px
+    )
+    0 0/4px 4px;
+  opacity: 0.35;
+}
+:root[data-theme="TauCeti"] .grain {
+  opacity: 0.16;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -95,10 +151,29 @@
     scrollbar-color: var(--scrollbar-thumb) var(--card);
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply text-foreground font-sans antialiased;
     margin: 0;
     overflow: hidden;
     user-select: none;
+    font-size: 14px;
+    line-height: 1.25;
+    letter-spacing: -0.023em;
+    /* The window is frameless and transparent: .app-container paints the
+       rounded glass surface, the native DWM backdrop blurs the desktop. */
+    background: transparent;
+  }
+  /* Popovers and dropdowns sit on frosted glass (6A): translucent fill
+     plus a 28px blur. TauCeti stays fully opaque. */
+  .bg-popover {
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    backdrop-filter: blur(28px) saturate(140%);
+  }
+  [data-theme="TauCeti"] {
+    --popover: #191d28;
+  }
+  [data-theme="TauCeti"] .bg-popover {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   button,
   input,
@@ -174,58 +249,178 @@
   width: max-content;
   min-width: 100%;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
+/* Light, rounded header band (design: 41px, no hard bottom line). The
+   tint reads over the glass; the blur only matters when rows stick under
+   it while scrolling. */
 .process-table-region [data-slot="table-head"] {
-  height: 40px;
+  height: 41px;
   padding-block: 0;
-  background: var(--card);
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    transparent
+  );
+  backdrop-filter: blur(14px);
   position: sticky;
   top: 0;
   z-index: 2;
-  box-shadow: inset 0 -1px var(--border);
+}
+html.light .process-table-region [data-slot="table-head"] {
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+    transparent
+  );
+}
+:root[data-theme="TauCeti"] .process-table-region [data-slot="table-head"] {
+  backdrop-filter: none;
+}
+.process-table-region [data-slot="table-head"]:first-child {
+  border-radius: var(--surface-radius, 9px) 0 0 var(--surface-radius, 9px);
+}
+.process-table-region [data-slot="table-body"] [data-slot="table-row"] {
+  /* 52px design rows; scoped styles on <Table.Row> never reach the <tr>. */
+  height: 52px;
 }
 .process-table-region [data-slot="table-cell"] {
-  padding-block: 8px;
+  padding-block: 0;
+  vertical-align: middle;
   white-space: nowrap;
+}
+.process-table-region [data-slot="table-body"] [data-slot="table-row"] {
+  border-color: var(--row-line);
+}
+.process-table-region [data-slot="table-header"] tr {
+  border: none;
+}
+.process-table-region [data-slot="table-body"] tr:hover {
+  background: color-mix(in srgb, var(--fob-selected) 7%, transparent);
+}
+/* Default state (table fits): the sticky column is fully transparent and
+   the heading carries the exact same tint as every other th — no solid
+   block, no divider line. */
+.process-table-region .actions-cell,
+.process-table-region .tree-name {
+  background: transparent;
 }
 .process-table-region .actions-cell {
   position: sticky;
   right: 0;
-  z-index: 1;
-  background: var(--card);
-  box-shadow: inset 1px 0 var(--border);
+  z-index: 2;
 }
 .process-table-region [data-slot="table-head"].actions-heading {
   right: 0;
-  z-index: 4;
+  z-index: 5;
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    transparent
+  );
+  border-radius: 0 var(--surface-radius, 9px) var(--surface-radius, 9px) 0;
+}
+html.light .process-table-region [data-slot="table-head"].actions-heading {
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+    transparent
+  );
+}
+/* While a sticky column actually covers scrolled content it turns opaque in
+   the theme's own surface colour (--sticky-bg: zero perceived delta against
+   the glass, unlike --background on light themes) and wears a soft shadow on
+   the edge it covers from. Hover/pinned mixes stay on --sticky-bg so the
+   column keeps one colour family with the rest of its row. */
+.process-table-region[data-hscroll-left="true"] .tree-name {
+  background: var(--sticky-bg);
+  backdrop-filter: blur(14px);
+  box-shadow: 8px 0 16px -6px color-mix(in srgb, var(--sticky-shadow)
+        calc(var(--surface-alpha, 0.76) * 100%), transparent);
+}
+.process-table-region[data-hscroll-right="true"] .actions-cell {
+  background: var(--sticky-bg);
+  backdrop-filter: blur(14px);
   box-shadow:
-    inset 1px 0 var(--border),
-    inset 0 -1px var(--border);
+    inset 1px 0
+      color-mix(
+        in srgb,
+        var(--border) calc(var(--surface-alpha, 0.76) * 85%),
+        transparent
+      ),
+    -10px 0 18px -6px
+      color-mix(
+        in srgb,
+        var(--sticky-shadow) calc(var(--surface-alpha, 0.76) * 100%),
+        transparent
+      );
 }
-.process-table-region [data-slot="table-row"]:hover .actions-cell {
-  background: color-mix(in srgb, var(--card), var(--muted) 50%);
+.process-table-region[data-hscroll-right="true"]
+  [data-slot="table-head"].actions-heading {
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    var(--sticky-bg)
+  );
+  backdrop-filter: blur(14px);
+  box-shadow:
+    inset 1px 0
+      color-mix(
+        in srgb,
+        var(--border) calc(var(--surface-alpha, 0.76) * 85%),
+        transparent
+      ),
+    -10px 0 18px -6px
+      color-mix(
+        in srgb,
+        var(--sticky-shadow) calc(var(--surface-alpha, 0.76) * 100%),
+        transparent
+      );
 }
-.process-table-region [data-slot="table-row"][data-pinned="true"],
-.process-table-region
+html.light
+  .process-table-region[data-hscroll-right="true"]
+  [data-slot="table-head"].actions-heading {
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+    var(--sticky-bg)
+  );
+}
+:root[data-theme="TauCeti"]
+  .process-table-region[data-hscroll-left="true"]
+  .tree-name,
+:root[data-theme="TauCeti"]
+  .process-table-region[data-hscroll-right="true"]
+  .actions-cell,
+:root[data-theme="TauCeti"]
+  .process-table-region[data-hscroll-right="true"]
+  [data-slot="table-head"].actions-heading {
+  backdrop-filter: none;
+}
+.process-table-region[data-hscroll-left="true"]
+  [data-slot="table-row"]:hover
+  .tree-name,
+.process-table-region[data-hscroll-right="true"]
+  [data-slot="table-row"]:hover
+  .actions-cell {
+  background: color-mix(in srgb, var(--fob-selected) 7%, var(--sticky-bg));
+}
+.process-table-region[data-hscroll-left="true"]
+  [data-slot="table-row"][data-pinned="true"]
+  .tree-name,
+.process-table-region[data-hscroll-right="true"]
   [data-slot="table-row"][data-pinned="true"]
   .actions-cell {
-  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  background: color-mix(in srgb, var(--primary) 6%, var(--sticky-bg));
 }
 .process-table-region .tree-name {
   position: sticky;
   left: 0;
-  background: var(--card);
   z-index: 1;
 }
 .process-table-region [data-slot="table-head"].tree-name {
   z-index: 4;
-}
-.process-table-region [data-slot="table-row"]:hover .tree-name {
-  background: color-mix(in srgb, var(--card), var(--muted) 50%);
-}
-.process-table-region [data-slot="table-row"][data-pinned="true"] .tree-name {
-  background: color-mix(in srgb, var(--primary) 6%, var(--card));
 }
 /* A column's right edge can be dragged to set its width (TableHeader). The
    handle is invisible; a thin mark shows only while it is hovered or
@@ -327,24 +522,6 @@ html[data-reordering] * {
   cursor: grabbing !important;
   user-select: none;
 }
-[data-theme="glassy"] body {
-  background: transparent;
-}
-[data-theme="glassy"] .app-container {
-  background: color-mix(in srgb, var(--background) 85%, transparent);
-}
-[data-theme="glassy"] .resource-grid > [data-slot="card"],
-[data-theme="glassy"] .toolbar,
-[data-theme="glassy"] .view-controls,
-[data-theme="glassy"] [data-slot="table-cell"],
-[data-theme="glassy"] .title-bar {
-  background: color-mix(in srgb, var(--card) 78%, transparent);
-  backdrop-filter: blur(12px);
-}
-[data-theme="glassy"] [data-slot="table-head"],
-[data-theme="glassy"] .actions-cell {
-  background: color-mix(in srgb, var(--card) 95%, transparent);
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -424,4 +601,96 @@ html[data-companion] [data-slot="alert-dialog-content"] {
 }
 html[data-companion] body {
   overflow: hidden;
+}
+
+/* Theme popover surface: 155ms scale-in (global: the class lands on a
+   shadcn component root that scoped CSS cannot see). */
+.theme-pop {
+  animation: theme-pop var(--motion-theme-menu) var(--ease-aurora);
+}
+@keyframes theme-pop {
+  from {
+    transform: translateY(-7px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.context-menu,
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"] {
+  border-radius: var(--menu-radius);
+  border: 1px solid var(--divider);
+  background: var(--menu-fill);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 44px rgb(0 0 0 / 0.32);
+  backdrop-filter: none;
+}
+.context-menu,
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"] {
+  padding: 10px;
+  font-size: 14px;
+  max-height: min(
+    100dvh - 16px,
+    var(--bits-dropdown-menu-content-available-height, 100dvh)
+  );
+  overflow-y: auto;
+}
+.context-menu button,
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"] {
+  min-height: 35px;
+  gap: 12px;
+  border-radius: min(8px, var(--menu-radius));
+}
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"] {
+  background: color-mix(in srgb, var(--background) 86%, var(--foreground) 6%);
+  backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--background) 45%, transparent);
+}
+html.light [data-slot="dialog-content"],
+html.light [data-slot="alert-dialog-content"] {
+  background: color-mix(in srgb, var(--background) 92%, white 8%);
+}
+[data-theme="TauCeti"] [data-slot="dialog-content"],
+[data-theme="TauCeti"] [data-slot="alert-dialog-content"] {
+  background: var(--menu-fill);
+  backdrop-filter: none;
+  border-radius: 4px;
+}
+[data-slot="popover-content"].theme-pop {
+  border-radius: 16px;
+}
+[data-theme="TauCeti"] [data-slot="popover-content"].theme-pop {
+  border-radius: 4px;
+}
+html:lang(zh) body {
+  letter-spacing: 0;
+}
+html:lang(zh) .title-bar .tab {
+  font-size: 14px;
+  letter-spacing: 0.025em;
+}
+html:lang(zh)
+  :is(.page-title, .ov-title, .space h2, .ov-h, .head-name, .dtitle) {
+  letter-spacing: 0;
+  font-weight: 600;
+}
+/* Menu-item highlight follows the theme accent instead of shadcn's grey. */
+[data-slot="dropdown-menu-item"]:focus,
+[data-slot="dropdown-menu-item"]:hover:not(:disabled),
+[data-slot="dropdown-menu-checkbox-item"]:focus {
+  background: color-mix(in srgb, var(--fob-selected) 14%, transparent);
+}
+[data-theme="TauCeti"] [data-slot="toggle-group-item"][data-state="on"] {
+  background: var(--fob-selected);
+  border-color: var(--fob-selected);
+  color: #101217;
 }

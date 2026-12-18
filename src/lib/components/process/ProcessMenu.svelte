@@ -87,7 +87,10 @@
       list[list.length - 1]?.focus();
     } else if (event.key === "Tab") {
       const next = at + (event.shiftKey ? -1 : 1);
-      if (next < 0 || next >= list.length) return;
+      if (next < 0 || next >= list.length) {
+        onClose();
+        return;
+      }
       event.preventDefault();
       list[next]?.focus();
     } else if (event.key === "Escape") {
@@ -121,7 +124,7 @@
 <div
   bind:this={el}
   use:portal
-  class="menu"
+  class="menu context-menu"
   role="menu"
   aria-label={$t("proc.menuAria")}
   tabindex="-1"
@@ -158,21 +161,13 @@
     z-index: 50;
     display: flex;
     flex-direction: column;
-    min-width: 168px;
-    padding: 4px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--popover);
-    color: var(--popover-foreground);
-    box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
-    font-size: 12.5px;
+    min-width: 182px;
   }
   .item {
     display: flex;
     align-items: center;
-    gap: 8px;
     padding: 5px 10px;
-    border-radius: 4px;
+    flex: none;
     text-align: left;
     white-space: nowrap;
   }
@@ -180,7 +175,7 @@
      item takes focus, which Chromium would not paint as focus-visible. */
   .item:hover:not(:disabled),
   .item:focus {
-    background: var(--accent);
+    background: color-mix(in srgb, var(--fob-selected) 14%, transparent);
   }
   .label {
     display: flex;

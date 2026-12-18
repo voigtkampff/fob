@@ -397,8 +397,8 @@ try {
     );
     await page.shot("en-disk-detail.png");
     native("window-shot", window.hwnd, join(out, "en-disk-detail-window.png"));
-    for (const theme of ["catppuccin", "githubLight", "glassy"]) {
-      if (theme !== "catppuccin") {
+    for (const theme of ["Aurora", "Frost"]) {
+      if (theme !== "Aurora") {
         await page.evaluate(
           `localStorage.setItem("theme", ${JSON.stringify(theme)}); location.reload(); true`,
         );
@@ -450,7 +450,7 @@ try {
       "zh: Disk detail lists at least one physical disk",
       second.run.health?.disks.length >= 1,
     );
-    await hoverRows("zh", second.run, "catppuccin");
+    await hoverRows("zh", second.run, "Aurora");
     check(
       "zh: the title bar menu opens",
       (await page.click('button[aria-label="Fob 菜单"]')) &&

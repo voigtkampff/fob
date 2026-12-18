@@ -18,9 +18,7 @@
   export let totalProcesses = 0;
   export let matchingProcesses = 0;
   export let viewMode: "flat" | "tree" = "flat";
-  export let expandedCount = 0;
   export let onViewChange: (view: "flat" | "tree") => void;
-  export let onCollapseAll: () => void;
   export let onClearFilters: () => void;
   export let filters: {
     cpu: { operator: string; value: number; enabled: boolean };
@@ -60,16 +58,14 @@
   ];
 </script>
 
-<div class="toolbar shrink-0 border-y border-border bg-card px-4 py-3">
+<div class="toolbar shrink-0">
   <div class="flex items-center gap-3">
-    <h2 class="mr-1 shrink-0 text-sm font-semibold">
+    <h2 class="page-title">
       {$t("toolbar.processes")}
-      <span class="ml-1 font-normal text-muted-foreground"
-        >{totalProcesses.toLocaleString()}</span
-      >
+      <span class="count-badge">{totalProcesses.toLocaleString()}</span>
     </h2>
     <SearchBox bind:searchTerm /><FilterToggle bind:filters />
-    <div class="ml-auto flex shrink-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       <ToggleGroup.Root
         type="single"
         value={viewMode}
@@ -89,7 +85,7 @@
       </ToggleGroup.Root><ColumnToggle {columns} />
     </div>
   </div>
-  {#if searchActive || viewMode === "tree"}
+  {#if searchActive}
     <div
       class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
     >
@@ -109,17 +105,37 @@
           onclick={onClearFilters}
           ><X class="size-3" />{$t("toolbar.clearAll")}</Button
         >{/if}
-      {#if viewMode === "tree"}<span title={$t("toolbar.familyTitle")}
-          >{searchActive
-            ? $t("toolbar.familySearch")
-            : $t("toolbar.families")}</span
-        ><Button
-          variant="ghost"
-          size="sm"
-          class="ml-auto h-6 text-xs"
-          disabled={searchActive || expandedCount === 0}
-          onclick={onCollapseAll}>{$t("toolbar.collapseAll")}</Button
-        >{/if}
     </div>
   {/if}
 </div>
+
+<style>
+  .toolbar {
+    padding: 21px 0;
+  }
+  .toolbar > div:first-child {
+    height: 40px;
+  }
+  .page-title {
+    font-size: 25px;
+    font-weight: 540;
+    letter-spacing: -0.045em;
+    line-height: 1.2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+  }
+  :global(html[lang^="zh"]) .page-title {
+    font-size: 23px;
+  }
+  .count-badge {
+    padding: 4px 8px;
+    border-radius: min(7px, var(--radius));
+    background: var(--row-line);
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 460;
+    letter-spacing: -0.01em;
+  }
+</style>

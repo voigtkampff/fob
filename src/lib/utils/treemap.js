@@ -118,6 +118,82 @@ export function blocks(
 }
 
 /**
+ * Readability-guarded squarify: lays out a folder's kids, then folds the
+ * smallest offending block into the “other” rest block until every drawn
+ * block clears minW/minH/maxAspect — never at the cost of the two largest
+ * kids, and never losing bytes (the rest block keeps the folded mass, so
+ * clicking it still drills into everything).
+ * @param {SpaceNode} folder
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @param {{ minW?: number, minH?: number, maxAspect?: number,
+ *   maxItems?: number, keep?: number }} [opts]
+ * @returns {{ item: { node: SpaceNode | null, size: number, count: number,
+ *   merged?: SpaceNode[] }, x: number, y: number, w: number, h: number }[]}
+ */
+export function readableLayout(folder, rect, opts = {}) {
+  const {
+    minW = 84,
+    minH = 58,
+    maxAspect = 5.5,
+    maxItems = 18,
+    keep = 2,
+  } = opts;
+  /** @type {SpaceNode[]} */
+  let pool = [...(folder.c ?? [])]
+    .filter((k) => k.s > 0)
+    .sort((a, b) => b.s - a.s);
+  let restSize = folder.o ?? 0;
+  let restCount = folder.oc ?? 0;
+  /** @type {SpaceNode[]} */
+  const merged = [];
+  while (pool.length > maxItems) {
+    const tail = pool.pop();
+    if (!tail) break;
+    restSize += tail.s;
+    restCount += 1;
+    merged.push(tail);
+  }
+  /** @typedef {{ item: { node: SpaceNode | null, size: number },
+   * x: number, y: number, w: number, h: number }} Laid */
+  /** @param {Laid} r */
+  const offending = (r) =>
+    r.item.node != null &&
+    (r.w < minW ||
+      r.h < minH ||
+      Math.max(r.w, r.h) / Math.min(Math.max(r.w, 0.001), r.h) > maxAspect);
+  /** @type {Laid[]} */
+  let laid = [];
+  const iters = pool.length + 2;
+  for (let guard = 0; guard <= iters; guard++) {
+    /** @type {{ node: SpaceNode | null, size: number }[]} */
+    const candidates = pool.map((p) => ({ node: p, size: p.s }));
+    if (restSize > 0) candidates.push({ node: null, size: restSize });
+    laid = squarify(candidates, (b) => b.size, rect, {
+      last: (b) => b.node == null,
+    });
+    const bad = laid.filter(offending);
+    if (!bad.length || pool.length <= keep) break;
+    bad.sort((a, b) => a.item.size - b.item.size);
+    const victim = bad[0].item.node;
+    if (!victim) break;
+    pool = pool.filter((p) => p !== victim);
+    restSize += victim.s;
+    restCount += 1;
+    merged.push(victim);
+  }
+  return laid.map((r) => ({
+    item:
+      r.item.node == null
+        ? { node: null, size: r.item.size, count: restCount, merged }
+        : { node: r.item.node, size: r.item.size, count: 1 },
+    x: r.x,
+    y: r.y,
+    w: r.w,
+    h: r.h,
+  }));
+}
+
+/**
  * @param {SpaceNode} root @param {string[]} path */
 export function folderAt(root, path) {
   let node = root;

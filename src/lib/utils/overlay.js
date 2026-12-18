@@ -1,4 +1,5 @@
 import { normalizeOrder, previewOrder } from "./layout-order.js";
+import { formatRate } from "./dashboard.js";
 
 export const METRICS = /** @type {const} */ ([
   "cpu",
@@ -174,6 +175,174 @@ export function overlayFieldOrder(saved = undefined) {
   return order;
 }
 
+export const OVERLAY_PRESET_IDS = /** @type {const} */ ([
+  "daily",
+  "compact",
+  "gaming",
+]);
+
+/** Factory profile of each status-bar preset. Users' customisations are
+ * saved per preset in `overlayPresets`; this is what “reset” restores. */
+export const OVERLAY_PRESET_PROFILES = {
+  daily: {
+    metrics: ["cpu", "cpuTemp", "gpu", "gpuTemp", "ram", "net"],
+    blocks: ["cpu", "gpu", "ram", "net"],
+    order: ["cpu", "gpu", "ram", "net"],
+    fieldOrder: {
+      cpu: [...FIELD_SLOTS.cpu],
+      gpu: [...FIELD_SLOTS.gpu],
+      game: [...FIELD_SLOTS.game],
+    },
+    charts: ["cpu", "gpu"],
+    density: "normal",
+    height: 44,
+    opacity: DEFAULT_OPACITY,
+    dock: "top",
+    position: null,
+    theme: "",
+  },
+  compact: {
+    metrics: ["cpu", "gpu", "ram"],
+    blocks: ["cpu", "gpu", "ram"],
+    order: ["cpu", "gpu", "ram"],
+    fieldOrder: {
+      cpu: [...FIELD_SLOTS.cpu],
+      gpu: [...FIELD_SLOTS.gpu],
+      game: [...FIELD_SLOTS.game],
+    },
+    charts: [],
+    density: "compact",
+    height: 32,
+    opacity: DEFAULT_OPACITY,
+    dock: "top",
+    position: null,
+    theme: "",
+  },
+  gaming: {
+    metrics: [
+      "gameFps",
+      "gameLow1",
+      "gameFrameTime",
+      "gameInputLatency",
+      "gpu",
+      "gpuTemp",
+      "cpu",
+    ],
+    blocks: ["game", "gpu", "cpu"],
+    order: ["game", "gpu", "cpu"],
+    fieldOrder: {
+      cpu: [...FIELD_SLOTS.cpu],
+      gpu: [...FIELD_SLOTS.gpu],
+      game: [...FIELD_SLOTS.game],
+    },
+    charts: [],
+    density: "normal",
+    height: 42,
+    opacity: DEFAULT_OPACITY,
+    dock: "top",
+    position: null,
+    theme: "",
+  },
+};
+
+/** @param {string} id @returns {Record<string, any>} */
+export function overlayPresetProfile(id) {
+  const base =
+    OVERLAY_PRESET_PROFILES[
+      /** @type {keyof typeof OVERLAY_PRESET_PROFILES} */ (id)
+    ] ?? OVERLAY_PRESET_PROFILES.daily;
+  return JSON.parse(JSON.stringify(base));
+}
+
+/** Fields a preset owns; editing any of them auto-saves the live bar into
+ * the active preset's stored profile. */
+const PRESET_MANAGED = [
+  "overlayMetrics",
+  "overlayBlocks",
+  "overlayOrder",
+  "overlayFieldOrder",
+  "overlayChartMetrics",
+  "overlayDensity",
+  "overlayHeight",
+  "overlayOpacity",
+  "overlayDock",
+  "overlayPosition",
+  "overlayTheme",
+];
+
+/**
+ * Merge a live-bar patch into a behaviour object, auto-saving
+ * preset-managed fields into the given preset's stored profile so a round
+ * trip through other presets keeps the customisation.
+ * @param {Record<string, any>} behavior @param {string} presetId @param {Record<string, any>} patch
+ */
+export function saveOverlayPreset(behavior, presetId, patch) {
+  // overlayPosition is a control flag, never a top-level behaviour key:
+  // the drag save lands in overlayPresets[presetId].position instead.
+  const { overlayPosition: positionFlag, ...patchRest } = patch;
+  const next = { ...behavior, ...patchRest };
+  if (PRESET_MANAGED.some((key) => key in patch)) {
+    const position =
+      "overlayPosition" in patch
+        ? (positionFlag ?? null)
+        : (behavior.overlayPresets?.[presetId]?.position ?? null);
+    next.overlayPresets = {
+      ...(behavior.overlayPresets ?? {}),
+      [presetId]: {
+        metrics: next.overlayMetrics ?? [],
+        blocks: next.overlayBlocks ?? [],
+        order: next.overlayOrder ?? [],
+        fieldOrder: next.overlayFieldOrder ?? {},
+        charts: next.overlayChartMetrics ?? [],
+        density: next.overlayDensity ?? "normal",
+        height: next.overlayHeight ?? 44,
+        opacity: overlayOpacity(next.overlayOpacity),
+        dock: DOCKS.includes(/** @type {any} */ (next.overlayDock))
+          ? next.overlayDock
+          : "top",
+        position,
+        theme: typeof next.overlayTheme === "string" ? next.overlayTheme : "",
+      },
+    };
+  }
+  return next;
+}
+
+/** Apply a preset: its saved profile when customised, factory otherwise.
+ * The previous preset's profile stays untouched.
+ * @param {Record<string, any>} behavior @param {string} presetId */
+export function applyOverlayPreset(behavior, presetId) {
+  const profile =
+    behavior.overlayPresets?.[presetId] ?? overlayPresetProfile(presetId);
+  const patch = overlayPresetPatch(presetId, profile);
+  // overlayPosition only steers the save path; preferences.rs would drop it
+  // as an unknown top-level key anyway.
+  const { overlayPosition: _position, ...live } = patch;
+  return {
+    ...behavior,
+    ...live,
+    overlayPreset: presetId,
+  };
+}
+
+/** @param {string} id @param {Record<string, any> | undefined} profile */
+export function overlayPresetPatch(id, profile) {
+  const p = profile ?? overlayPresetProfile(id);
+  return {
+    overlayMetrics: [...p.metrics],
+    overlayBlocks: [...p.blocks],
+    overlayOrder: [...p.order],
+    overlayFieldOrder: JSON.parse(JSON.stringify(p.fieldOrder)),
+    overlayChartMetrics: [...p.charts],
+    overlayDensity: p.density,
+    overlayHeight: p.height,
+    overlayOpacity: overlayOpacity(p.opacity),
+    overlayDock: DOCKS.includes(/** @type {any} */ (p.dock)) ? p.dock : "top",
+    overlayPosition: p.position ?? null,
+    overlayTheme: typeof p.theme === "string" ? p.theme : "",
+  };
+}
+
 /**
  * @param {Record<string, unknown>} behavior
  */
@@ -201,7 +370,19 @@ export function overlaySettings(behavior) {
     locked: b.overlayLocked === true,
     charts: chartMetrics(b),
     theme: typeof b.overlayTheme === "string" ? b.overlayTheme : "",
+    density: b.overlayDensity === "compact" ? "compact" : "normal",
+    height: overlayHeight(b.overlayHeight),
+    preset: OVERLAY_PRESET_IDS.includes(/** @type {any} */ (b.overlayPreset))
+      ? /** @type {any} */ (b.overlayPreset)
+      : "daily",
   };
+}
+
+/** Status-bar height in px, clamped to the window's 28..56 range.
+ * @param {unknown} value */
+export function overlayHeight(value) {
+  const n = typeof value === "number" && Number.isFinite(value) ? value : 44;
+  return Math.min(56, Math.max(28, Math.round(n)));
 }
 
 /** @param {unknown} saved @param {MetricId[]} metrics */
@@ -313,9 +494,7 @@ export function toggleBlockVisibility(blocks, id, on) {
 /**
  * @param {Record<string, { name: string, label: string }>} themes */
 export function overlayThemeOptions(themes) {
-  return Object.values(themes)
-    .filter((t) => t.name !== "glassy")
-    .map((t) => ({ value: t.name, label: t.label }));
+  return Object.values(themes).map((t) => ({ value: t.name, label: t.label }));
 }
 
 /**
@@ -326,7 +505,9 @@ export function overlayThemeOptions(themes) {
  * @param {Record<string, T>} themes
  * @returns {T | M} */
 export function overlayTheme(saved, main, themes) {
-  if (typeof saved !== "string" || !saved || saved === "glassy") return main;
+  // Saved names of removed themes are not in the record, so they follow the
+  // main window's theme instead of erroring or blanking the bar.
+  if (typeof saved !== "string" || !saved) return main;
   return Object.hasOwn(themes, saved) ? themes[saved] : main;
 }
 
@@ -423,6 +604,19 @@ export function shortRate(v) {
   }
   return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)}${units[i]}`;
 }
+
+/** Full rate with its unit (“84.2 MB/s”): the status bar never cramps the
+ * network readout into a bare letter like the old 15M. */
+/**
+ * Full rate readout for the status bar (84.2 MB/s), never a bare
+ * magnitude like the old 15M.
+ * @param {number | null | undefined} v
+ * @returns {string}
+ */
+export function rateFull(v) {
+  const r = formatRate(v);
+  return r.unit ? `${r.value} ${r.unit}` : r.value;
+}
 const pct = (/** @type {number | null | undefined} */ v) =>
   v == null || !Number.isFinite(v) ? "—" : `${Math.round(v)}%`;
 const temp = (/** @type {number | null | undefined} */ v) =>
@@ -508,7 +702,7 @@ export function cells(
     ram: () => gb(x.ramUsed),
     vram: () => gb(x.vramUsed),
     disk: () => `R ${shortRate(x.diskRead)}	W ${shortRate(x.diskWrite)}`,
-    net: () => `↓${shortRate(x.netRx)}	↑${shortRate(x.netTx)}`,
+    net: () => `↓${rateFull(x.netRx)}	↑${rateFull(x.netTx)}`,
     power: () => watts(x.gpuPower),
     gameFps: () => gameNum(g?.fps, (v) => `${Math.round(v)}`),
     gameLow1: () => gameNum(g?.low1Fps, (v) => `${Math.round(v)}`),

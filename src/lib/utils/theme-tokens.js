@@ -101,8 +101,6 @@ function action(seed, surfaces) {
  * @returns {Record<string,string>}
  */
 export function themeTokens(colors, { name = "" } = {}) {
-  const high = name === "highContrast",
-    glassy = name === "glassy";
   const dark = themeIsDark(colors),
     background = composite(colors.base, "#ffffff");
   const card = composite(colors.mantle, background);
@@ -116,22 +114,8 @@ export function themeTokens(colors, { name = "" } = {}) {
   const muted = composite(secondary, card, 0.7);
   const accent = composite(colors.blue, secondary, 0.08);
   const planes = [...anchors, secondary, muted, accent];
-  // The glass backdrop remains visible through a tinted application layer. Include
-  // both extreme backdrop colors when resolving text, strokes and focus roles.
-  if (glassy)
-    planes.push(
-      composite(background, "#ffffff", 0.85),
-      composite(background, "#000000", 0.85),
-    );
-  const fieldCanvases = glassy
-    ? [
-        ...anchors,
-        ...["#ffffff", "#000000"].map((c) =>
-          composite(card, composite(background, c, 0.85), 0.78),
-        ),
-      ]
-    : anchors;
-  const input = readable(colors.surface1, fieldCanvases, high ? 4.5 : 3);
+  const fieldCanvases = anchors;
+  const input = readable(colors.surface1, fieldCanvases, 3);
   const fields = dark
     ? fieldCanvases.flatMap((s) => [
         composite(input, s, 0.3),
@@ -147,8 +131,7 @@ export function themeTokens(colors, { name = "" } = {}) {
     colors.text,
     (c) =>
       [...painted, ...fields].every((s) => contrast(c, s) >= 4.55) &&
-      contrast(c, composite(c, secondary, 0.06)) >= 4.55 &&
-      (!high || planes.every((s) => contrast(c, s) >= 7)),
+      contrast(c, composite(c, secondary, 0.06)) >= 4.55,
   );
   const mutedForeground = fit(
     colors.subtext0,
@@ -157,10 +140,7 @@ export function themeTokens(colors, { name = "" } = {}) {
         ...painted,
         ...(dark ? fieldCanvases.map((s) => composite(input, s, 0.3)) : []),
       ].every((s) => contrast(c, s) >= 4.55) &&
-      planes.every(
-        (s) => contrast(c, composite(foreground, s, 0.05)) >= 4.55,
-      ) &&
-      (!high || planes.every((s) => contrast(c, s) >= 7)),
+      planes.every((s) => contrast(c, composite(foreground, s, 0.05)) >= 4.55),
   );
   const destructive = readable(colors.red, painted, 4.5, [0, 0.1, 0.2]);
   const ring = fit(colors.blue, (c) =>
@@ -184,7 +164,7 @@ export function themeTokens(colors, { name = "" } = {}) {
     destructive,
     "destructive-foreground":
       actionInk(destructive, planes) ?? readable(colors.text, [destructive]),
-    border: readable(colors.surface0, planes, high ? 3 : 1.3),
+    border: readable(colors.surface0, planes, 1.3),
     input,
     ring,
     "chart-1": readable(colors.blue, planes, 3, [0, 0.1]),
@@ -197,11 +177,7 @@ export function themeTokens(colors, { name = "" } = {}) {
     "status-idle": readable(colors.subtext0, planes, 3),
     "scrollbar-thumb": readable(colors.surface2, planes, 3),
     "scrollbar-thumb-hover": readable(colors.surface2, planes, 4.5),
-    radius: ["terminal", "amber", "ibmPC"].includes(name)
-      ? "0.25rem"
-      : high
-        ? "0.375rem"
-        : "0.625rem",
+    radius: name === "TauCeti" ? "0.25rem" : "0.625rem",
   };
   return tokens;
 }

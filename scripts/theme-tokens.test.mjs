@@ -80,10 +80,6 @@ for (const [name, theme] of Object.entries(themes))
         assert.match(color, /^#[\da-f]{6}$/i, `${key} must be opaque`);
     const anchors = [t.background, t.card, t.popover],
       planes = [...anchors, t.secondary, t.muted, t.accent];
-    if (name === "glassy")
-      planes.push(
-        ...["#ffffff", "#000000"].map((c) => composite(t.background, c, 0.85)),
-      );
     const painted = [
       ...planes,
       ...anchors.map((bg) => composite(t.primary, bg, 0.06)),
@@ -122,7 +118,7 @@ for (const [name, theme] of Object.entries(themes))
         3,
         "actual half-opacity focus ring",
       );
-      atLeast(t.border, bg, name === "highContrast" ? 3 : 1.3, "shared edges");
+      atLeast(t.border, bg, 1.3, "shared edges");
       for (const n of [1, 2, 3, 4, 5]) {
         atLeast(t[`chart-${n}`], bg, 3, "chart stroke");
         atLeast(
@@ -145,20 +141,10 @@ for (const [name, theme] of Object.entries(themes))
         4.5,
         "secondary-button hover text",
       );
-      if (name === "highContrast")
-        atLeast(t.foreground, bg, 7, "high-contrast main text");
     }
-    const fields =
-      name === "glassy"
-        ? [
-            ...anchors,
-            ...["#ffffff", "#000000"].map((c) =>
-              composite(t.card, composite(t.background, c, 0.85), 0.78),
-            ),
-          ]
-        : anchors;
+    const fields = anchors;
     for (const bg of fields) {
-      atLeast(t.input, bg, name === "highContrast" ? 4.5 : 3, "field outline");
+      atLeast(t.input, bg, 3, "field outline");
       if (themeIsDark(theme.colors)) {
         atLeast(
           t.foreground,
@@ -188,28 +174,12 @@ for (const [name, theme] of Object.entries(themes))
       "destructive fill label",
     );
   });
-test("all 24 saved identifiers and intended modes remain", () => {
-  assert.equal(Object.keys(themes).length, 24);
+test("all 6 saved identifiers and intended modes remain", () => {
+  assert.equal(Object.keys(themes).length, 6);
   for (const [name, t] of Object.entries(themes)) assert.equal(t.name, name);
-  for (const name of [
-    "githubLight",
-    "solarizedLight",
-    "oneLight",
-    "ayuLight",
-    "bubblegum",
-    "cottonCandy",
-    "candyfloss",
-  ])
+  for (const name of ["Frost", "Sand"])
     assert.equal(themeIsDark(themes[name].colors), false, name);
-  for (const name of [
-    "catppuccin",
-    "dracula",
-    "terminal",
-    "amber",
-    "ibmPC",
-    "highContrast",
-    "glassy",
-  ])
+  for (const name of ["Aurora", "Lagoon", "Ember", "TauCeti"])
     assert.equal(themeIsDark(themes[name].colors), true, name);
 });
 test("contrast math accounts for alpha and known luminance vectors", () => {
@@ -223,9 +193,9 @@ test("contrast math accounts for alpha and known luminance vectors", () => {
   assert.equal(luminance("#fff"), 1);
   assert.throws(() => contrast("invalid", "#fff"), TypeError);
 });
-test("Ayu Light panels and every popup are opaque, stable surfaces", () => {
-  const t = themeTokens(themes.ayuLight.colors, { name: "ayuLight" });
-  assert.equal(t.card, "#f0f1f2");
+test("Frost panels and every popup are opaque, stable surfaces", () => {
+  const t = themeTokens(themes.Frost.colors, { name: "Frost" });
+  assert.equal(t.card, composite(themes.Frost.colors.mantle, t.background));
   for (const theme of Object.values(themes)) {
     const p = themeTokens(theme.colors, { name: theme.name });
     assert.equal(
@@ -240,23 +210,19 @@ test("bootstrap CSS matches the default palette semantic roles", () => {
     css.indexOf(":root {"),
     css.indexOf("\n}", css.indexOf(":root {")),
   );
-  const tokens = themeTokens(themes.catppuccin.colors, { name: "catppuccin" });
+  const tokens = themeTokens(themes.Aurora.colors, { name: "Aurora" });
   for (const [name, value] of Object.entries(tokens))
     assert.ok(root.includes(`--${name}: ${value};`), name);
   for (const n of [1, 2, 3, 4, 5])
     assert.ok(css.includes(`--color-chart-${n}: var(--chart-${n});`));
 });
-test("retro corner tokens and high contrast remain distinct from ordinary themes", () => {
-  for (const name of ["terminal", "amber", "ibmPC"])
-    assert.equal(themeTokens(themes[name].colors, { name }).radius, "0.25rem");
+test("TauCeti keeps squarer corners than the rest of the series", () => {
   assert.equal(
-    themeTokens(themes.highContrast.colors, { name: "highContrast" }).radius,
-    "0.375rem",
+    themeTokens(themes.TauCeti.colors, { name: "TauCeti" }).radius,
+    "0.25rem",
   );
-  assert.equal(
-    themeTokens(themes.catppuccin.colors, { name: "catppuccin" }).radius,
-    "0.625rem",
-  );
+  for (const name of ["Aurora", "Lagoon", "Ember", "Frost", "Sand"])
+    assert.equal(themeTokens(themes[name].colors, { name }).radius, "0.625rem");
 });
 test("release notice does not offer a downgrade as an update", () => {
   assert.equal(isNewerVersion("macos-nightly-1.1.0", "1.2.0"), false);
@@ -268,9 +234,9 @@ test("release notice does not offer a downgrade as an update", () => {
 });
 
 test("theme search folds accents, case and keyboard whitespace", () => {
-  assert.equal(matchesTheme("Rosé Pine", "rose"), true);
-  assert.equal(matchesTheme("Rosé Pine", "  ROSE   pine "), true);
-  assert.equal(matchesTheme("GitHub Light", "github light"), true);
-  assert.equal(matchesTheme("Catppuccin", "   "), true);
-  assert.equal(matchesTheme("Solarized Dark", "Light"), false);
+  assert.equal(matchesTheme("TauCeti", "tau"), true);
+  assert.equal(matchesTheme("Aurora", "  AURORA   "), true);
+  assert.equal(matchesTheme("Lagoon", "lagoon"), true);
+  assert.equal(matchesTheme("Ember", "   "), true);
+  assert.equal(matchesTheme("Frost", "Sand"), false);
 });

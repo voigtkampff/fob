@@ -36,6 +36,34 @@ export function formatGB(bytes, digits = 1) {
   return `${(bytes / GB).toFixed(digits)} GB`;
 }
 
+/** Storage over this total (10 000 GB) reads as TB: five-digit GB figures
+ * would overflow the detail page's big readings. */
+export const STORAGE_TB_THRESHOLD = 10_000 * GB;
+
+/**
+ * Split a byte count into number + unit, switching to TB past the threshold
+ * (or whenever the caller pins the unit, e.g. a volume list keyed off the
+ * disk total).
+ * @param {number} bytes
+ * @param {number} [digits]
+ * @param {boolean} [useTB]
+ * @returns {[string, string]}
+ */
+export function splitStorage(bytes, digits = 1, useTB) {
+  const tb = useTB ?? bytes > STORAGE_TB_THRESHOLD;
+  return [(bytes / (tb ? GB * 1024 : GB)).toFixed(digits), tb ? "TB" : "GB"];
+}
+
+/**
+ * @param {number} bytes
+ * @param {number} [digits]
+ * @param {boolean} [useTB]
+ */
+export function formatStorage(bytes, digits = 1, useTB) {
+  const [value, unit] = splitStorage(bytes, digits, useTB);
+  return `${value} ${unit}`;
+}
+
 /**
  * @param {number | null | undefined} value
  * @param {Translate} [t]
@@ -148,9 +176,24 @@ export function gpuSummary(gpus) {
  * @returns {P[]}
  */
 export function topByMemory(processes, count = 5) {
-  return [...(processes ?? [])]
-    .sort((a, b) => b.memory_usage - a.memory_usage || a.pid - b.pid)
-    .slice(0, count);
+  /** @type {P[]} */
+  const top = [];
+  for (const process of processes ?? []) {
+    let index = top.length;
+    while (index > 0) {
+      const prev = top[index - 1];
+      if (
+        prev.memory_usage > process.memory_usage ||
+        (prev.memory_usage === process.memory_usage && prev.pid <= process.pid)
+      )
+        break;
+      index--;
+    }
+    if (index >= count) continue;
+    top.splice(index, 0, process);
+    if (top.length > count) top.pop();
+  }
+  return top;
 }
 
 /** Pull one metric out of the bounded history, keeping gaps as null.
@@ -175,6 +218,27 @@ export function chartMax(lines, floor = 1024) {
 /** Every small chart shows the same fixed time window (matches the main window charts). */
 export const SPARK_WINDOW_MS = 120_000;
 
+/**
+ * Peak of the values inside the displayed window only, so one stale spike
+ * minutes ago cannot flatten the visible mini curves.
+ * @param {any[] | null | undefined} history
+ * @param {(s: any) => number | null | undefined} pick
+ * @param {number} [floor]
+ */
+export function windowPeak(history, pick, floor = 0) {
+  const list = history ?? [];
+  if (!list.length) return floor;
+  const right = list[list.length - 1].timestamp;
+  const left = right - SPARK_WINDOW_MS;
+  let m = floor;
+  for (const s of list) {
+    if (s.timestamp < left || s.timestamp > right) continue;
+    const v = pick(s);
+    if (typeof v === "number" && Number.isFinite(v)) m = Math.max(m, v);
+  }
+  return m;
+}
+
 /** SVG path for a sparkline on a fixed time axis: the newest sample sits at the
  * right edge, `windowMs` earlier is the left edge, so a short history is a short
  * line at the right that grows leftwards. Null values and samples older than the
@@ -194,6 +258,7 @@ export function sparklinePath(
   const left = right - windowMs;
   let path = "";
   let pen = false;
+  let prev = null;
   for (const sample of list) {
     const v = pick(sample);
     if (
@@ -203,11 +268,19 @@ export function sparklinePath(
       sample.timestamp > right
     ) {
       pen = false;
+      prev = null;
       continue;
     }
     const x = ((sample.timestamp - left) / windowMs) * width;
     const y = height - (Math.min(Math.max(v, 0), max) / max) * height;
-    path += `${pen ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+    if (pen && prev) {
+      // Horizontal-tangent cubic so adjacent samples meet without a kink.
+      const mid = ((prev.x + x) / 2).toFixed(1);
+      path += `C${mid},${prev.y} ${mid},${y.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`;
+    } else {
+      path += `M${x.toFixed(1)},${y.toFixed(1)}`;
+    }
+    prev = { x: +x.toFixed(1), y: +y.toFixed(1) };
     pen = true;
   }
   return path;

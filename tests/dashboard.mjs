@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {
   formatRate,
   formatGB,
+  formatStorage,
+  splitStorage,
   formatPercent,
   formatUptimeShort,
   formatDuration,
@@ -35,6 +37,7 @@ import {
   mergeNetApps,
   sortedNetRows,
 } from "../src/lib/utils/dashboard.js";
+import { sparkAreaPath } from "../src/lib/utils/chart-style.js";
 import { readFileSync } from "node:fs";
 import { RESOURCE_WINDOW_MS } from "../src/lib/utils/resource-history.js";
 
@@ -45,6 +48,13 @@ assert.deepEqual(formatRate(512), { value: "512", unit: "B/s" });
 assert.deepEqual(formatRate(437 * 1024), { value: "437", unit: "KB/s" });
 assert.deepEqual(formatRate(4.9 * 1024 * 1024), { value: "4.9", unit: "MB/s" });
 assert.equal(formatGB(24.96 * 1024 ** 3, 2), "24.96 GB");
+// Storage over 10 000 GB reads as TB (detail page); at or below stays GB.
+assert.equal(formatStorage(10_000 * 1024 ** 3, 0), "10000 GB");
+assert.equal(formatStorage(10_001 * 1024 ** 3, 2), "9.77 TB");
+assert.equal(formatStorage(14.6 * 1024 ** 4, 1), "14.6 TB");
+assert.equal(formatStorage(500 * 1024 ** 3, 1, true), "0.5 TB");
+assert.equal(formatStorage(14.6 * 1024 ** 4, 1, false), "14950.4 GB");
+assert.deepEqual(splitStorage(8.42 * 1024 ** 4, 2, true), ["8.42", "TB"]);
 assert.equal(formatPercent(null), "n/a");
 assert.equal(formatPercent(51.6), "52");
 
@@ -119,6 +129,16 @@ assert.deepEqual(
   [1, 2, 3],
 );
 assert.equal(procs[0].pid, 3, "input is not mutated");
+const snapshot = Array.from({ length: 1000 }, (_, i) => ({
+  pid: 1000 - i,
+  memory_usage: (i * 47) % 101,
+}));
+const ranked = [...snapshot].sort(
+  (a, b) => b.memory_usage - a.memory_usage || a.pid - b.pid,
+);
+for (const size of [0, 1, 4, 5, 10]) {
+  assert.deepEqual(topByMemory(snapshot, size), ranked.slice(0, size));
+}
 
 assert.deepEqual(series([{ cpu: 1 }, { cpu: null }, { cpu: NaN }, {}], "cpu"), [
   1,
@@ -142,7 +162,7 @@ assert.equal(
     height: 10,
     max: 100,
   }),
-  "M0.0,10.0L50.0,5.0L100.0,0.0",
+  "M0.0,10.0C25.0,10 25.0,5.0 50.0,5.0C75.0,5 75.0,0.0 100.0,0.0",
 );
 // a short history is drawn at its real time position: right edge, growing left
 assert.equal(
@@ -151,7 +171,7 @@ assert.equal(
     height: 10,
     max: 10,
   }),
-  "M114.0,0.0L120.0,0.0",
+  "M114.0,0.0C117.0,0 117.0,0.0 120.0,0.0",
 );
 // nulls break the line; a long gap keeps its width instead of collapsing to one slot
 assert.equal(
@@ -165,7 +185,12 @@ assert.equal(
       windowMs: 93_000,
     },
   ),
-  "M0.0,0.0M90.0,0.0L93.0,0.0",
+  "M0.0,0.0M90.0,0.0C91.5,0 91.5,0.0 93.0,0.0",
+);
+// the area path closes every bezier run down to the baseline
+assert.equal(
+  sparkAreaPath("M0.0,10.0C25.0,10 25.0,5.0 50.0,5.0", 20),
+  "M0.0,10.0C25.0,10 25.0,5.0 50.0,5.0L50.0,20L0.0,20Z",
 );
 // samples older than the window are dropped; values above max are clamped
 assert.equal(
@@ -557,8 +582,11 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     `cards view ${cards} px > window ${MINI_HEIGHT} px`,
   );
   assert.ok(MINI_HEIGHT - cards <= 8, "no large empty band under the cards");
-  assert.equal(miniProcsHeight(), 2 + 8 + MINI.procHead + 5 * MINI.procRow);
-  assert.match(miniStyle(), /--mini-procs:169px/);
+  assert.equal(
+    miniProcsHeight(),
+    MINI.procsPad + MINI.procHead + MINI.procRows * MINI.procRow,
+  );
+  assert.match(miniStyle(), /--mini-procs:174px/);
   // Exactly MINI.procRows process rows whatever the data (0..12 processes).
   for (let n = 0; n <= 12; n++) {
     const rows = fixedRows(
@@ -670,13 +698,15 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
     "M0,10L5,4L5,36L0,36ZM8,2L9,3L9,36L8,36Z",
     "each run of the line closes to the baseline",
   );
-  assert.equal(SERIES_COLOR.received, "var(--chart-1)");
-  assert.equal(SERIES_COLOR.gpu_memory, "var(--chart-3)");
+  assert.equal(
+    SERIES_COLOR.received,
+    "var(--fob-cpu, var(--chart-1))",
+    "series colors read the Aurora role variables first",
+  );
+  assert.equal(SERIES_COLOR.gpu_memory, undefined);
+  assert.ok(!DASHED.has("gpu_memory"));
   assert.ok(
-    DASHED.has("sent") &&
-      DASHED.has("disk_write") &&
-      DASHED.has("gpu_memory") &&
-      !DASHED.has("received"),
+    DASHED.has("sent") && DASHED.has("disk_write") && !DASHED.has("received"),
   );
   for (const p of [
     "lib/components/stats/ResourceTrend.svelte",
@@ -693,67 +723,33 @@ console.log("PASS: per-app network rows group, stick for 30 s and sort");
       `${p}: no chart colour of its own`,
     );
   }
-  // Dedicated GPU memory rides along with the GPU curve wherever the GPU
-  // history is drawn, so each of those components reads gpu_memories. The
-  // curve plots the percent; the hover and keyboard readouts show used bytes.
-  for (const p of [
-    "lib/components/stats/ResourceTrend.svelte",
-    "lib/components/dashboard/Dashboard.svelte",
-    "lib/components/dashboard/CardDetail.svelte",
-  ]) {
-    const s = src(p);
-    assert.ok(s.includes("gpu_memories"), `${p} overlays the VRAM curve`);
-    assert.ok(s.includes("formatBytes"), `${p} reads VRAM in bytes`);
-  }
-  assert.ok(
-    src("lib/components/stats/ResourceTrend.svelte").includes(
-      "gpu_memory_used",
-    ),
-    "ResourceTrend flattens the used bytes for the readout",
-  );
-  const cursor = src("lib/components/charts/ChartCursor.svelte");
-  assert.ok(
-    cursor.includes("format?:") &&
-      cursor.includes("line.format(v, hit.sample)"),
-    "ChartCursor lets a line format its own readout",
-  );
-  assert.ok(
-    !src("lib/components/OverlayBar.svelte").includes("secondary") &&
-      !src("lib/utils/overlay.js").includes("secondary"),
-    "the status bar GPU curve stays a single line",
-  );
-  const { zh } = await import("../src/lib/i18n/strings.js");
-  assert.equal(zh["stats.gpuMemory"], "显存");
   assert.ok(
     !/@media[^{]*\{\s*\.resource-grid/.test(src("app.css")),
     "the Processes cards keep one spacing at every window width",
   );
-  // CPU and GPU detail headers are one block: model, specs line, then the
-  // reading in the same size and weight, left aligned. Two renders, one
-  // snippet, so the two panels cannot drift apart again.
+  // The rebuilt drawers share one ranking block (ProcRank) across CPU, GPU
+  // and memory, and one hero readings row layout, so the panels cannot
+  // drift apart again.
   const cardDetail = src("lib/components/dashboard/CardDetail.svelte");
-  assert.equal(
-    cardDetail.split("{@render detailHead(").length - 1,
-    2,
-    "the CPU and GPU details render the same header",
-  );
-  assert.ok(cardDetail.includes("{#snippet detailHead("), "one header snippet");
-  assert.ok(!cardDetail.includes("head-row"), "no header floating right");
   assert.ok(
-    !/\.identity/.test(cardDetail),
-    "no second header layout of its own",
+    cardDetail.split("<ProcRank").length - 1 >= 2,
+    "CPU and GPU details share the ranking block",
   );
   assert.match(
     cardDetail,
-    /\.head-block \.big \{[^}]*line-height:/,
-    "the reading's line height belongs to the shared header",
+    /\.readings \{[^}]*display: flex/,
+    "the readings row is one shared layout",
   );
-  // The voltage hint is the app's own native `title` (the yellow system box),
+  assert.match(
+    cardDetail,
+    /\.bigv \{[^}]*font-variant-numeric: tabular-nums/,
+    "the readings keep one tabular size and weight",
+  ); // The voltage hint is the app's own native `title` (the yellow system box),
   // not a bubble: one title on the row label itself, and no tooltip markup in
   // either place, so a trigger on the card or list container cannot come back.
   assert.match(
     cardDetail,
-    /<span class="name" title=\{\$t\(`voltage\.tip\.\$\{row\.key\}`\)\}/,
+    /<span class="muted" title=\{\$t\(`voltage\.tip\.\$\{row\.key\}`\)\}/,
     "the card's voltage label carries the native hint",
   );
   assert.equal(

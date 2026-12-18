@@ -369,4 +369,5 @@ test("the app summary row stays a process row with full actions", () => {
     "the actions column is not replaced by an empty cell on summary rows",
   );
   assert.match(processRowSrc, /<ActionButtons/);
+  assert.doesNotMatch(processRowSrc, /class="row-menu"/);
 });

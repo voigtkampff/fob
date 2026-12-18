@@ -48,6 +48,12 @@ fn main() {
             if let Some(mini) = app.get_webview_window("overview") {
                 ui::setup_mini_glass(&mini);
             }
+            if let Some(settings) = app.get_webview_window("settings") {
+                let _ = ui::window::setup_settings_effects(&settings);
+            }
+            if let Some(about) = app.get_webview_window("about") {
+                let _ = ui::window::setup_about_effects(&about);
+            }
             companion::native_frame(app.handle());
             window_icon::apply_all(app.handle());
             sampling::sample_in_background(app.handle().clone());
@@ -113,6 +119,7 @@ fn main() {
             overlay::overlay_fit,
             overlay::overlay_interactive,
             overlay::overlay_reading,
+            overlay::overlay_align,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

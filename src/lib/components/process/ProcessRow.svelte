@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Process, Column, ProcessTreeRow } from "$lib/types";
-  import { ProcessIcon, ActionButtons } from "$lib/components";
+  import { ProcessIcon } from "$lib/components";
+  import ActionButtons from "./ActionButtons.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
@@ -16,8 +17,8 @@
   export let tree: ProcessTreeRow | null = null;
   export let expansionLocked = false;
   export let onToggleExpand: (key: string) => void = () => {};
-  export let onTogglePin: (command: string) => void;
   export let onShowDetails: (process: Process) => void;
+  export let onTogglePin: (command: string) => void;
   export let onKillProcess: (process: Process) => void;
   export let onRowMenu: (menu: {
     process: Process;
@@ -25,6 +26,8 @@
     y: number;
     row: HTMLElement;
   }) => void = () => {};
+  /** Physical memory total, for the memory bar normalization. */
+  export let memoryTotal = 0;
 
   function openMenu(x: number, y: number, target: EventTarget | null) {
     const row = procRowOf(target) as HTMLElement | null;
@@ -37,6 +40,7 @@
   data-pinned={isPinned}
   data-high-usage={isHighUsage}
   data-process-row={process.pid}
+  class="proc-row"
   data-app-row={tree?.summary ? process.pid : undefined}
   tabindex={0}
   oncontextmenu={(event) => {
@@ -65,7 +69,7 @@
           : String(value)}
     <Table.Cell
       data-col={column.id}
-      class={`${column.numeric ? "text-right font-mono text-xs" : ""} ${column.id === "name" ? "overflow-hidden pl-4" : ""} ${tree && column.id === "name" ? "tree-name" : ""}`}
+      class={`${column.numeric ? "text-right text-[13px]" : ""} ${column.id === "name" ? "overflow-hidden pl-4" : ""} ${tree && column.id === "name" ? "tree-name" : ""}`}
       ><div
         class={column.id === "name"
           ? ""
@@ -114,7 +118,7 @@
               startTime={process.start_time}
             /><Button
               variant="link"
-              class="h-auto min-w-0 shrink justify-start truncate p-0 text-left text-[13px] font-normal text-foreground"
+              class="h-auto min-w-0 shrink justify-start truncate p-0 text-left text-sm font-[490] text-foreground"
               title={process.name}
               onclick={() => onShowDetails(process)}
               ><span class="max-w-64 truncate">{process.name}</span></Button
@@ -128,11 +132,30 @@
               />{/if}
           </div>
         {:else if value == null}<span class="text-muted-foreground">—</span>
-        {:else if column.id === "cpu_usage"}<span
-            class={Number(value) > 50
-              ? "rounded bg-destructive/10 px-1.5 py-1 text-destructive"
-              : ""}>{display}</span
-          >
+        {:else if column.id === "cpu_usage" || column.id === "gpu_usage"}
+          {@const tone =
+            column.id === "cpu_usage" ? "var(--fob-cpu)" : "var(--fob-gpu)"}
+          <span class="cell-metric">
+            <span class="cell-track"
+              ><span
+                style={`width:${Math.min(100, Math.max(0, Number(value)))}%;background:${tone}`}
+              ></span></span
+            ><span
+              class="cell-num"
+              class:hot={Number(value) > 50}
+              style={`color:${tone}`}>{display}</span
+            >
+          </span>
+        {:else if column.id === "memory_usage" && memoryTotal > 0}
+          <span class="cell-metric mem">
+            <span class="cell-track"
+              ><span
+                style={`width:${Math.min(100, (Number(value) / memoryTotal) * 100).toFixed(1)}%;background:var(--fob-memory)`}
+              ></span></span
+            ><span class="cell-num" style="color:var(--fob-memory)"
+              >{display}</span
+            >
+          </span>
         {:else if column.id === "status"}<span
             class="flex items-center gap-1.5 text-xs text-muted-foreground"
             ><span
@@ -147,7 +170,7 @@
         {:else if column.format}{partial ? "? " : ""}{display}
         {:else}<span
             class={["pid", "ppid", "session_id"].includes(column.id)
-              ? "font-mono text-xs text-muted-foreground"
+              ? "text-[13px] tabular-nums text-muted-foreground"
               : column.id === "user"
                 ? "text-muted-foreground"
                 : ""}>{value ?? "—"}</span
@@ -162,3 +185,49 @@
     {onKillProcess}
   /></Table.Row
 >
+
+<style>
+  /* Row height lives in app.css (the <tr> is a child component's element).
+     The metric cells keep fixed track + number widths so long and short
+     values stay in the same column rhythm. */
+  .cell-metric {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-left: auto;
+  }
+  .cell-track {
+    width: 42px;
+    height: 4px;
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+    overflow: hidden;
+    flex: none;
+  }
+  .cell-track span {
+    display: block;
+    height: 100%;
+    border-radius: 8px;
+  }
+  .cell-num {
+    width: 48px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 480;
+    white-space: nowrap;
+    flex: none;
+  }
+  .cell-metric.mem .cell-track {
+    width: 48px;
+  }
+  .cell-metric.mem .cell-num {
+    /* Wide enough for 25205.6 MB / 99999.9 MB; fixed so every row's track
+       stays on the same vertical line. */
+    width: 92px;
+    flex: none;
+  }
+  .cell-num.hot {
+    font-weight: 700;
+  }
+</style>

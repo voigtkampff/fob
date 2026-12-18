@@ -5,12 +5,11 @@ use window_vibrancy::apply_acrylic;
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
 
-/// The main window's system backdrop. Only the Glassy theme lets it show
-/// through the page (app.css); every other theme paints an opaque page over
-/// it, so Acrylic's live blur of whatever is behind the window would be GPU
-/// work nobody sees, done by DWM while the window is active (Acrylic turns
-/// solid when it is not). Those themes get Mica, which samples the wallpaper
-/// once, for the title bar and the moment before the page paints.
+/// The main window's system backdrop. The Aurora series (Aurora/Lagoon/Ember/
+/// Frost/Sand) asks for glass: Acrylic with a fully transparent tint so the
+/// page's own alpha gradients let the live desktop blur through, while CSS
+/// paints the exact glass colour and radial bloom. TauCeti passes glass:
+/// false and gets Mica, an opaque wallpaper sample under its sharp dark page.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum MainBackdrop {
@@ -32,7 +31,46 @@ impl MainBackdrop {
 #[cfg(target_os = "windows")]
 pub fn setup_window_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
     apply_main_backdrop(window, MainBackdrop::Mica).ok_or("no window backdrop")?;
+    round_corners(window, false);
+    if let Ok(hwnd) = window.hwnd() {
+        // The frameless window has no caption; keep the system backdrop in
+        // its active look the same way the mini window does.
+        keep_frame_active(hwnd.0 as isize);
+    }
     Ok(())
+}
+
+/// Windows 11 rounds the frameless main window and its native shadow follows
+/// the corners; Windows 10 ignores the attribute and keeps square corners.
+/// The Aurora series gets the full 8px round, TauCeti the 4px small round so
+/// the DWM clip, the native shadow and the CSS 1px inner border stay aligned.
+#[cfg(target_os = "windows")]
+fn round_corners(window: &WebviewWindow, small: bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE};
+    if let Ok(hwnd) = window.hwnd() {
+        let preference = corner_preference(small);
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(hwnd.0 as _),
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &preference as *const _ as *const std::ffi::c_void,
+                std::mem::size_of_val(&preference) as u32,
+            );
+        }
+    }
+}
+
+/// Corner preference the window asks for: mirrors DWMWCP_ROUNDSMALL (3) for
+/// TauCeti and DWMWCP_ROUND (2) for the Aurora series. Pure so the mapping
+/// is covered by a unit test on every platform.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn corner_preference(small: bool) -> u32 {
+    if small {
+        3
+    } else {
+        2
+    }
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -85,7 +123,9 @@ struct Native<'a>(&'a WebviewWindow);
 impl Materials for Native<'_> {
     fn apply(&mut self, material: MainBackdrop) -> bool {
         match material {
-            MainBackdrop::Acrylic => apply_acrylic(self.0, Some((0, 0, 25, 125))).is_ok(),
+            // Fully transparent tint: the page's own alpha gradients are the
+            // only glass colour, no extra DWM undercoat.
+            MainBackdrop::Acrylic => apply_acrylic(self.0, Some((0, 0, 0, 0))).is_ok(),
             MainBackdrop::Mica => window_vibrancy::apply_mica(self.0, None).is_ok(),
         }
     }
@@ -111,24 +151,114 @@ pub fn apply_main_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option
         .set(want, &mut Native(window))
 }
 
+/// The frameless settings window tracks the main window's material but keeps
+/// its own state so neither window clears the other's backdrop.
+#[cfg(target_os = "windows")]
+static SETTINGS_BACKDROP: std::sync::Mutex<BackdropState> = std::sync::Mutex::new(BackdropState {
+    requested: None,
+    applied: None,
+});
+
+#[cfg(target_os = "windows")]
+pub fn apply_settings_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option<MainBackdrop> {
+    SETTINGS_BACKDROP
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .set(want, &mut Native(window))
+}
+
+/// The frameless about window tracks the main window's material but keeps
+/// its own state so neither window clears the other's backdrop.
+#[cfg(target_os = "windows")]
+static ABOUT_BACKDROP: std::sync::Mutex<BackdropState> = std::sync::Mutex::new(BackdropState {
+    requested: None,
+    applied: None,
+});
+
+#[cfg(target_os = "windows")]
+pub fn apply_about_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option<MainBackdrop> {
+    ABOUT_BACKDROP
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .set(want, &mut Native(window))
+}
+
+/// Startup glass for the frameless about window: same material and corner
+/// treatment as the main window until the first theme/blur sync corrects it.
+#[cfg(target_os = "windows")]
+pub fn setup_about_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
+    apply_about_backdrop(window, MainBackdrop::Mica).ok_or("no about backdrop")?;
+    round_corners(window, false);
+    if let Ok(hwnd) = window.hwnd() {
+        keep_frame_active(hwnd.0 as isize);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn setup_about_effects(_window: &WebviewWindow) -> Result<(), ()> {
+    Ok(())
+}
+
+/// Startup glass for the frameless settings window: same material and corner
+/// treatment as the main window until the first theme/blur sync corrects it.
+#[cfg(target_os = "windows")]
+pub fn setup_settings_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
+    apply_settings_backdrop(window, MainBackdrop::Mica).ok_or("no settings backdrop")?;
+    round_corners(window, false);
+    if let Ok(hwnd) = window.hwnd() {
+        keep_frame_active(hwnd.0 as isize);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn setup_settings_effects(_window: &WebviewWindow) -> Result<(), ()> {
+    Ok(())
+}
+
 #[tauri::command]
-pub async fn set_main_backdrop(app: tauri::AppHandle, glass: bool) -> Result<(), String> {
+pub async fn set_main_backdrop(
+    app: tauri::AppHandle,
+    glass: bool,
+    small: bool,
+) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use tauri::Manager;
         let handle = app.clone();
         app.run_on_main_thread(move || {
+            let want = MainBackdrop::for_page(glass);
             if let Some(window) = handle.get_webview_window("main") {
-                if apply_main_backdrop(&window, MainBackdrop::for_page(glass)).is_none() {
+                if apply_main_backdrop(&window, want).is_none() {
                     eprintln!("main backdrop: none applied");
                 }
+                round_corners(&window, small);
+            }
+            // The settings and about windows are frameless glass too: one
+            // theme switch repaints all of them, and the mini window follows
+            // the corner style.
+            if let Some(window) = handle.get_webview_window("settings") {
+                if apply_settings_backdrop(&window, want).is_none() {
+                    eprintln!("settings backdrop: none applied");
+                }
+                round_corners(&window, small);
+            }
+            if let Some(window) = handle.get_webview_window("about") {
+                if apply_about_backdrop(&window, want).is_none() {
+                    eprintln!("about backdrop: none applied");
+                }
+                round_corners(&window, small);
+            }
+            if let Some(window) = handle.get_webview_window("overview") {
+                round_corners(&window, small);
             }
         })
         .map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, glass);
+        let _ = (app, glass, small);
         Ok(())
     }
 }
@@ -225,16 +355,22 @@ fn acrylic_supported(build: Option<u32>) -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn only_the_glassy_page_gets_the_live_blur() {
+    fn the_aurora_page_never_requests_the_live_blur() {
         use super::MainBackdrop;
         assert_eq!(MainBackdrop::for_page(true), MainBackdrop::Acrylic);
         assert_eq!(MainBackdrop::for_page(false), MainBackdrop::Mica);
         let css = include_str!("../../../src/app.css").replace('\r', "");
-        assert!(css.contains("[data-theme=\"glassy\"] body {\n  background: transparent;"));
+        assert!(!css.contains("data-theme=\"glassy\""));
+        // The glass flag now also drops to false at mainBlur 0 (opaque
+        // surface, no native blur), and TauCeti never asks for glass.
         let theme = include_str!("../../../src/lib/stores/theme.ts");
-        assert!(
-            theme.contains("invoke(\"set_main_backdrop\", { glass: theme.name === \"glassy\" })")
-        );
+        assert!(theme.contains("themeName !== \"TauCeti\" && mainBlur > 0"));
+    }
+    #[test]
+    fn corner_preference_matches_the_dwm_constants() {
+        // DWMWCP_ROUND = 2 (Aurora 8px), DWMWCP_ROUNDSMALL = 3 (TauCeti 4px).
+        assert_eq!(super::corner_preference(false), 2);
+        assert_eq!(super::corner_preference(true), 3);
     }
     struct Fake {
         mica: bool,

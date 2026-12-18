@@ -70,6 +70,8 @@ export type CpuTopology =
 export interface SystemStats {
   details: ResourceDetailsData;
   cpu_usage: number[];
+  /** Effective machine-wide clock in MHz (PDH), null until the second sample. */
+  cpu_clock?: number | null;
   cpu_topology?: CpuTopology;
   memory_total: number;
   memory_used: number;
@@ -86,11 +88,6 @@ export interface SystemStats {
   disk_write_bytes?: number | null;
 }
 
-export interface GpuMemorySample {
-  used: number;
-  percent: number;
-}
-
 export interface ResourceSample {
   timestamp: number;
   interval: number;
@@ -99,10 +96,7 @@ export interface ResourceSample {
   received: number | null;
   sent: number | null;
   gpus: Record<string, number | null>;
-  gpu_memories?: Record<string, GpuMemorySample | null>;
   gpu?: number | null;
-  gpu_memory?: number | null;
-  gpu_memory_used?: number | null;
   cpu_temp?: number | null;
   gpu_temp?: number | null;
   disk_read?: number | null;
@@ -163,6 +157,17 @@ export interface Theme {
   };
 }
 
+/** One saved status-bar preset profile (see overlay.js OVERLAY_PRESET_PROFILES). */
+export interface OverlayPresetProfile {
+  metrics: string[];
+  blocks: string[];
+  order: string[];
+  fieldOrder: Record<string, string[]>;
+  charts: string[];
+  density: "normal" | "compact";
+  height: number;
+}
+
 export interface AppConfig {
   appearance: {
     columnVisibility: Record<string, boolean>;
@@ -185,6 +190,9 @@ export interface AppConfig {
     language: "auto" | "en" | "zh";
     miniHotkey?: string;
     miniOpacity?: number;
+    /** Main-window glass strength 0..100 (ThemeGallery slider). */
+    mainBlur?: number;
+    miniBlur?: number;
     overlayEnabled?: boolean;
     overlayMetrics?: string[];
     overlayDock?: "top" | "bottom" | "free";
@@ -192,6 +200,16 @@ export interface AppConfig {
     overlayLocked?: boolean;
     overlayCharts?: boolean;
     overlayChartMetrics?: string[];
+    overlayBlocks?: string[];
+    overlayOrder?: string[];
+    overlayFieldOrder?: Record<string, string[]>;
+    /** Currently applied status-bar preset. */
+    overlayPreset?: "daily" | "compact" | "gaming";
+    /** Per-preset saved customisations. */
+    overlayPresets?: Record<string, OverlayPresetProfile>;
+    overlayDensity?: "normal" | "compact";
+    /** Status-bar visual height in px (28..56). */
+    overlayHeight?: number;
     overlayTheme?: string;
     overlayHotkey?: string;
     mainHotkey?: string;

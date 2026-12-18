@@ -4,12 +4,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
   import * as NativeSelect from "$lib/components/ui/native-select/index.js";
-  import {
-    ChevronLeft,
-    ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
-  } from "@lucide/svelte";
+  import { ChevronLeft, ChevronRight } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   export let itemsPerPage: number;
   export let currentPage: number;
@@ -19,6 +14,14 @@
   $: options = ITEMS_PER_PAGE_OPTIONS.includes(itemsPerPage)
     ? ITEMS_PER_PAGE_OPTIONS
     : [itemsPerPage, ...ITEMS_PER_PAGE_OPTIONS];
+  /** A five-page window around the current page, clamped to the range. */
+  $: pageNums = Array.from(
+    {
+      length: Math.min(5, Math.max(1, totalPages)),
+    },
+    (_, i) =>
+      Math.min(Math.max(1, currentPage - 2), Math.max(1, totalPages - 4)) + i,
+  );
   function save() {
     currentPage = 1;
     settingsStore.updateConfig({
@@ -27,15 +30,12 @@
   }
 </script>
 
-<footer
-  class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3"
-  aria-label={$t("page.aria")}
->
-  <span class="text-xs text-muted-foreground"
+<footer class="pager shrink-0" aria-label={$t("page.aria")}>
+  <span class="range"
     >{resultLabel ||
       $t("page.processes", { n: totalResults.toLocaleString() })}</span
   >
-  <div class="flex items-center gap-3">
+  <div class="right">
     <Label class="gap-2 text-xs font-normal text-muted-foreground"
       >{$t("page.rows")}<NativeSelect.Root
         bind:value={itemsPerPage}
@@ -46,35 +46,79 @@
         >{#each options as value}<option {value}>{value}</option
           >{/each}</NativeSelect.Root
       ></Label
-    ><span class="text-xs text-muted-foreground"
-      >{$t("page.nOfM", { n: currentPage, m: Math.max(1, totalPages) })}</span
     >
-    <div class="flex gap-1">
+    <div class="pgs">
       <Button
-        variant="outline"
-        size="icon-sm"
-        aria-label={$t("page.first")}
-        disabled={currentPage <= 1}
-        onclick={() => (currentPage = 1)}><ChevronsLeft /></Button
-      ><Button
-        variant="outline"
+        variant="ghost"
         size="icon-sm"
         aria-label={$t("page.prev")}
         disabled={currentPage <= 1}
         onclick={() => currentPage--}><ChevronLeft /></Button
-      ><Button
-        variant="outline"
+      >
+      {#each pageNums as p (p)}
+        <button
+          class="pg"
+          class:pg-active={p === currentPage}
+          aria-current={p === currentPage ? "page" : undefined}
+          onclick={() => (currentPage = p)}>{p}</button
+        >
+      {/each}
+      <Button
+        variant="ghost"
         size="icon-sm"
         aria-label={$t("page.next")}
         disabled={currentPage >= totalPages}
         onclick={() => currentPage++}><ChevronRight /></Button
-      ><Button
-        variant="outline"
-        size="icon-sm"
-        aria-label={$t("page.last")}
-        disabled={currentPage >= totalPages}
-        onclick={() => (currentPage = totalPages)}><ChevronsRight /></Button
       >
     </div>
   </div>
 </footer>
+
+<style>
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: clamp(48px, 7.67vh, 69px);
+    padding: 0;
+  }
+  .range {
+    font-size: 13px;
+    color: var(--muted-foreground);
+  }
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .pgs {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+  .pg {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    height: 29px;
+    border-radius: min(8px, var(--radius));
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 460;
+    font-variant-numeric: tabular-nums;
+  }
+  .pg:hover {
+    background: var(--accent);
+  }
+  .pg-active {
+    background: color-mix(in srgb, var(--fob-selected) 15%, transparent);
+    color: var(--foreground);
+  }
+  :global([data-theme="TauCeti"]) .pg-active {
+    background: var(--fob-selected);
+    color: #101217;
+  }
+</style>

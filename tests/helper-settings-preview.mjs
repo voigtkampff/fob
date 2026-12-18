@@ -109,7 +109,16 @@ try {
       ).replaceAll("\\", "/")}`,
     )
   ).text();
-  assert.match(component, /flex h-screen flex-col bg-background/);
+  assert.match(component, /settings-window/);
+  const layout = new Map();
+  parsed.walkRules((rule) => {
+    if (!/^\.settings-window\.svelte-[\w-]+$/.test(rule.selector)) return;
+    rule.walkDecls((decl) => layout.set(decl.prop, decl.value));
+  });
+  assert.equal(layout.get("display"), "flex");
+  assert.equal(layout.get("flex-direction"), "column");
+  assert.equal(layout.get("height"), "100vh");
+  assert.match(layout.get("background"), /var\(--surface,/);
   const host = await (await get("/helper-settings.html?size=min")).text();
   assert.match(host, /helper-settings-frame\.js/);
   assert.doesNotMatch(host, /fixture-production/);

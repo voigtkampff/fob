@@ -199,27 +199,19 @@ function compareValue(
   }
 }
 
-const isPinned = new Map<string, boolean>();
-
 export function sortProcesses(
   processes: Process[],
   sortConfig: SortConfig,
   pinnedProcesses: Set<string>,
 ): Process[] {
-  isPinned.clear();
-
+  const direction = sortConfig.direction === "asc" ? 1 : -1;
   return [...processes].sort((a, b) => {
-    let aPin = pinnedProcesses.has(a.command);
-    isPinned.set(a.command, aPin);
-
-    let bPin = pinnedProcesses.has(b.command);
-    isPinned.set(b.command, bPin);
-
-    if (aPin !== bPin) {
-      return aPin ? -1 : 1;
+    if (pinnedProcesses.size) {
+      const aPin = pinnedProcesses.has(a.command);
+      const bPin = pinnedProcesses.has(b.command);
+      if (aPin !== bPin) return aPin ? -1 : 1;
     }
 
-    const direction = sortConfig.direction === "asc" ? 1 : -1;
     const aValue = a[sortConfig.field];
     const bValue = b[sortConfig.field];
 

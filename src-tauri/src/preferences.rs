@@ -83,7 +83,7 @@ impl Default for Preferences {
         }))
     }
 }
-fn merge(config: &mut Value, patch: &Value) {
+pub(crate) fn merge(config: &mut Value, patch: &Value) {
     for group in ["appearance", "behavior"] {
         let Some(values) = patch[group].as_object() else {
             continue;
@@ -115,16 +115,69 @@ fn merge(config: &mut Value, patch: &Value) {
                 }
                 continue;
             }
+            // Status-bar presets merge per preset id and per field: a partial
+            // patch (one height edit from one window) must not wipe the other
+            // fields — position, dock, opacity — or the other presets. An
+            // explicit `"position": null` still writes null (reset).
+            if group == "behavior" && key == "overlayPresets" {
+                let Some(incoming) = value.as_object() else {
+                    continue;
+                };
+                let known = ["daily", "compact", "gaming"];
+                if !incoming
+                    .iter()
+                    .all(|(id, profile)| known.contains(&id.as_str()) && profile.is_object())
+                {
+                    continue;
+                }
+                let mut map = config["behavior"]["overlayPresets"]
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                for (id, profile) in incoming {
+                    let mut target = map
+                        .get(id)
+                        .cloned()
+                        .filter(|v| v.is_object())
+                        .unwrap_or_else(|| Value::Object(Default::default()));
+                    let target_obj = target.as_object_mut().unwrap();
+                    for (field, field_val) in profile.as_object().unwrap() {
+                        if field == "fieldOrder" {
+                            if let (Some(old), Some(new)) = (
+                                target_obj.get("fieldOrder").and_then(Value::as_object),
+                                field_val.as_object(),
+                            ) {
+                                let mut merged = old.clone();
+                                for (family, order) in new {
+                                    merged.insert(family.clone(), order.clone());
+                                }
+                                target_obj.insert("fieldOrder".into(), Value::Object(merged));
+                                continue;
+                            }
+                        }
+                        target_obj.insert(field.clone(), field_val.clone());
+                    }
+                    map.insert(id.clone(), target);
+                }
+                config["behavior"]["overlayPresets"] = Value::Object(map);
+                continue;
+            }
             let valid = match key.as_str() {
                 "itemsPerPage" => value
                     .as_u64()
-                    .is_some_and(|n| [15, 25, 50, 100, 250, 500].contains(&n)),
+                    .is_some_and(|n| [10, 15, 25, 50, 100, 250, 500].contains(&n)),
                 "refreshRate" => value.as_u64().is_some_and(|n| (1000..=30000).contains(&n)),
                 "menuBarEnabled" | "keepRunning" | "startInTray" | "miniPinned"
                 | "overlayEnabled" | "overlayLocked" | "launchAtLogin" => value.is_boolean(),
                 // Fob status bar (overlay.rs, src/lib/utils/overlay.js).
                 "overlayOpacity" => value.as_u64().is_some_and(|n| n <= 100),
+                // Glass strength (0..100): main window theme.ts -> --surface-alpha;
+                // mini window MenuBarOverview reads its own miniBlur.
+                "mainBlur" | "miniBlur" => value.as_u64().is_some_and(|n| (0..=100).contains(&n)),
                 "overlayCharts" => value.is_boolean(),
+                "overlayPreset" => matches!(value.as_str(), Some("daily" | "compact" | "gaming")),
+                "overlayDensity" => matches!(value.as_str(), Some("normal" | "compact")),
+                "overlayHeight" => value.as_u64().is_some_and(|n| (28..=56).contains(&n)),
                 "overlayTheme" => value.as_str().is_some_and(|name| {
                     name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric())
                 }),
@@ -608,6 +661,133 @@ mod tests {
     }
     use serde_json::json;
     #[test]
+    fn mainblur_is_a_percentage_and_invalid_values_are_rejected() {
+        let defaults = defaults();
+        assert_eq!(defaults["behavior"]["mainBlur"], 50);
+        let mut config = defaults.clone();
+        merge(&mut config, &json!({"behavior":{"mainBlur":0}}));
+        assert_eq!(config["behavior"]["mainBlur"], 0);
+        merge(&mut config, &json!({"behavior":{"mainBlur":100}}));
+        assert_eq!(config["behavior"]["mainBlur"], 100);
+        merge(&mut config, &json!({"behavior":{"mainBlur":101}}));
+        assert_eq!(
+            config["behavior"]["mainBlur"], 100,
+            "out of range is dropped"
+        );
+        merge(&mut config, &json!({"behavior":{"mainBlur":"50"}}));
+        assert_eq!(config["behavior"]["mainBlur"], 100, "strings are dropped");
+    }
+    #[test]
+    fn miniblur_is_a_percentage_and_invalid_values_are_rejected() {
+        let defaults = defaults();
+        assert_eq!(defaults["behavior"]["miniBlur"], 50);
+        let mut config = defaults.clone();
+        merge(&mut config, &json!({"behavior":{"miniBlur":0}}));
+        assert_eq!(config["behavior"]["miniBlur"], 0);
+        merge(&mut config, &json!({"behavior":{"miniBlur":100}}));
+        assert_eq!(config["behavior"]["miniBlur"], 100);
+        merge(&mut config, &json!({"behavior":{"miniBlur":80}}));
+        assert_eq!(config["behavior"]["miniBlur"], 80);
+        for bad in [json!(101), json!(-1), json!("80"), json!(80.5)] {
+            let before = config.clone();
+            merge(&mut config, &json!({"behavior":{"miniBlur":bad}}));
+            assert_eq!(config, before, "{bad} is dropped");
+        }
+    }
+    #[test]
+    fn partial_overlay_preset_patch_preserves_position_and_other_presets() {
+        let mut config = defaults();
+        let position = json!({
+            "monitor": r"\\.\DISPLAY1",
+            "dx": 120,
+            "dy": 40,
+            "align": "right",
+            "anchor_x": 300,
+        });
+        merge(
+            &mut config,
+            &json!({ "behavior": { "overlayPresets": {
+                "daily": { "position": position, "dock": "bottom", "opacity": 70 },
+                "gaming": { "height": 50 },
+            } } }),
+        );
+        // Repeated partial patches, exactly what the settings page sends when
+        // one leaf (a height, a metric tick) changes.
+        for patch in [
+            json!({ "behavior": { "overlayHeight": 48, "overlayPresets": { "daily": { "height": 48 } } } }),
+            json!({ "behavior": { "overlayMetrics": ["cpu"], "overlayPresets": { "daily": { "metrics": ["cpu"] } } } }),
+            json!({ "behavior": { "overlayPresets": { "daily": { "density": "compact" } } } }),
+        ] {
+            merge(&mut config, &patch);
+            assert_eq!(
+                config["behavior"]["overlayPresets"]["daily"]["position"],
+                position
+            );
+            assert_eq!(
+                config["behavior"]["overlayPresets"]["daily"]["dock"],
+                "bottom"
+            );
+            assert_eq!(config["behavior"]["overlayPresets"]["daily"]["opacity"], 70);
+            assert_eq!(config["behavior"]["overlayPresets"]["gaming"]["height"], 50);
+        }
+        // An explicit reset still writes null.
+        merge(
+            &mut config,
+            &json!({ "behavior": { "overlayPresets": { "daily": { "position": null } } } }),
+        );
+        assert_eq!(
+            config["behavior"]["overlayPresets"]["daily"]["position"],
+            Value::Null
+        );
+        assert_eq!(config["behavior"]["overlayPresets"]["gaming"]["height"], 50);
+    }
+    #[test]
+    fn overlay_preset_density_and_height_are_validated() {
+        let defaults = defaults();
+        assert_eq!(defaults["behavior"]["overlayPreset"], "daily");
+        assert_eq!(defaults["behavior"]["overlayDensity"], "normal");
+        assert_eq!(defaults["behavior"]["overlayHeight"], 44);
+        let mut config = defaults.clone();
+        merge(&mut config, &json!({"behavior":{"overlayPreset":"gaming"}}));
+        assert_eq!(config["behavior"]["overlayPreset"], "gaming");
+        merge(&mut config, &json!({"behavior":{"overlayPreset":"nope"}}));
+        assert_eq!(
+            config["behavior"]["overlayPreset"], "gaming",
+            "unknown preset is dropped"
+        );
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayDensity":"compact"}}),
+        );
+        assert_eq!(config["behavior"]["overlayDensity"], "compact");
+        merge(&mut config, &json!({"behavior":{"overlayHeight":28}}));
+        merge(&mut config, &json!({"behavior":{"overlayHeight":56}}));
+        assert_eq!(config["behavior"]["overlayHeight"], 56);
+        merge(&mut config, &json!({"behavior":{"overlayHeight":57}}));
+        assert_eq!(
+            config["behavior"]["overlayHeight"], 56,
+            "height above the range is dropped"
+        );
+        merge(&mut config, &json!({"behavior":{"overlayHeight":27}}));
+        assert_eq!(
+            config["behavior"]["overlayHeight"], 56,
+            "height below the range is dropped"
+        );
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayPresets":{"daily":{"height":48}}}}),
+        );
+        assert_eq!(config["behavior"]["overlayPresets"]["daily"]["height"], 48);
+        merge(
+            &mut config,
+            &json!({"behavior":{"overlayPresets":{"nope":{}}}}),
+        );
+        assert_eq!(
+            config["behavior"]["overlayPresets"]["daily"]["height"], 48,
+            "unknown preset key is dropped"
+        );
+    }
+    #[test]
     fn legacy_partial_configs_keep_defaults_and_reject_invalid_values() {
         let mut config = defaults();
         merge(
@@ -615,7 +795,7 @@ mod tests {
             &json!({"behavior":{"refreshRate":5000,"keepRunning":true,"itemsPerPage":0,"processView":"bad"},"appearance":{"columnVisibility":{"name":false,"pid":false,"unknown":true}}}),
         );
         assert_eq!(config["behavior"]["refreshRate"], 5000);
-        assert_eq!(config["behavior"]["itemsPerPage"], 15);
+        assert_eq!(config["behavior"]["itemsPerPage"], 10);
         assert_eq!(config["behavior"]["processView"], "flat");
         assert_eq!(config["appearance"]["columnVisibility"]["name"], true);
         assert_eq!(config["appearance"]["columnVisibility"]["pid"], false);

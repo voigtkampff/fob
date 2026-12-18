@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { platform } from "@tauri-apps/plugin-os";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { settingsStore } from "$lib/stores/settings";
-  import { themeStore } from "$lib/stores/theme";
+  import { themeStore, paletteTokens } from "$lib/stores/theme";
   import {
+    BLOCKS,
     overlaySettings,
     cells,
     chartFor,
@@ -14,20 +16,32 @@
     inkShift,
     type Reading,
   } from "$lib/utils/overlay.js";
-  import { sparklinePath } from "$lib/utils/dashboard.js";
   import { themes } from "$lib/definitions/themes";
-  import { themeTokens } from "$lib/utils/theme-tokens.js";
-  import { t } from "$lib/i18n";
+  import { Thermometer, Gamepad2 } from "@lucide/svelte";
+  import { locale, t } from "$lib/i18n";
 
   let reading: Reading | null = $state(null);
   let throttle: "package" | "thermal" | null = $state(null);
   let throttleTimer: ReturnType<typeof setTimeout> | undefined;
   let interactive = $state(false);
+  // Alignment zone of the placement Rust made; the bar justifies its row
+  // the same way so content never drifts from the anchored edge.
+  let align = $state<"left" | "center" | "right">("center");
   let row: HTMLDivElement | undefined = $state();
   let lastWidth = 0;
+  let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
   // Bumped after each resize: WebKitGTK (Linux) repaints only the changed
   // text of a resized transparent window; a fresh row is painted whole.
+  // Windows never remounts the row — doing so would replay the entrance
+  // animation on every poll and read as a flicker.
   let paint = $state(0);
+  function fit(width: number) {
+    void invoke("overlay_fit", { width, height: config.height })
+      .then(() => {
+        if (platform() === "linux") setTimeout(() => paint++, 150);
+      })
+      .catch(() => {});
+  }
   const config = $derived(overlaySettings($settingsStore.behavior));
   const shown = $derived(
     cells(
@@ -43,20 +57,88 @@
     overlayTheme($settingsStore.behavior.overlayTheme, $themeStore, themes),
   );
   const colors = $derived(
-    Object.entries(
-      overlayColors(themeTokens(theme.colors, { name: theme.name })),
-    )
+    Object.entries(overlayColors(paletteTokens(theme)))
       .map(([k, v]) => `${k}:${v}`)
       .join(";"),
   );
   const history = $derived((reading as Reading | null)?.history ?? []);
   const CJK = /[\u3000-\u9fff]/;
+  /** metric id → block id, for grouping dots and dividers by block. */
+  const BLOCK_OF_ID: Record<string, string> = {};
+  for (const block of BLOCKS) {
+    for (const id of block.fields) BLOCK_OF_ID[id] = block.id;
+  }
+  /** Cells annotated with the block they belong to and whether they open it. */
+  const meta = $derived(
+    (() => {
+      let prev: string | null = null;
+      return shown.map((cell) => {
+        const block = cell.block ?? BLOCK_OF_ID[cell.id] ?? cell.id;
+        const start = block !== prev;
+        prev = block;
+        return { cell, block, start };
+      });
+    })(),
+  );
   const ARROW: Record<string, string> = {
     "↓": "M4 0.5V8.5M1 5.5L4 8.5L7 5.5",
     "↑": "M4 9.5V1.5M1 4.5L4 1.5L7 4.5",
   };
   const CW = 32;
   const CH = 9;
+  /** Semantic dots for the headline metrics. */
+  const DOTS: Record<string, string> = {
+    cpu: "var(--fob-cpu)",
+    gpu: "var(--fob-gpu)",
+    ram: "var(--fob-memory)",
+  };
+  /** Smooth (quadratic midpoint) stroke + area path for the mini charts. */
+  function chartPaths(
+    history: Reading["history"] | null | undefined,
+    pick: (
+      s: NonNullable<Reading["history"]>[number],
+    ) => number | null | undefined,
+    max: number,
+  ) {
+    const list = history ?? [];
+    if (!list.length || max <= 0) return { line: "", area: "", end: null };
+    type Pt = [number, number];
+    const runs: Pt[][] = [];
+    let run: Pt[] | null = null;
+    list.forEach((sample, i) => {
+      const v = pick(sample);
+      const x = (i / Math.max(1, list.length - 1)) * CW;
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        run = null;
+        return;
+      }
+      if (!run) {
+        run = [];
+        runs.push(run);
+      }
+      run.push([x, CH - (Math.min(max, Math.max(0, v)) / max) * CH]);
+    });
+    const smooth = (pts: Pt[]) => {
+      let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        const mid = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
+        d += `C${mid},${pts[i - 1][1].toFixed(1)} ${mid},${pts[i][1].toFixed(1)} ${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+      }
+      return d;
+    };
+    const good = runs.filter((r) => r.length > 1);
+    const line = good.map(smooth).join("");
+    const area = good
+      .map(
+        (pts) =>
+          `${smooth(pts)}L${pts[pts.length - 1][0].toFixed(1)},${CH}L${pts[0][0].toFixed(1)},${CH}Z`,
+      )
+      .join("");
+    const lastRun = runs[runs.length - 1];
+    const end =
+      lastRun && lastRun.length > 1 ? lastRun[lastRun.length - 1] : null;
+    return { line, area, end };
+  }
   const stops: UnlistenFn[] = [];
   let timer: ReturnType<typeof setInterval> | undefined;
   let destroyed = false;
@@ -80,17 +162,36 @@
     void shown;
     void tick().then(() => {
       const width = Math.ceil(row?.getBoundingClientRect().width ?? 0);
-      if (width && Math.abs(width - lastWidth) >= 4) {
-        lastWidth = width;
-        void invoke("overlay_fit", { width })
-          .then(() => setTimeout(() => paint++, 150))
-          .catch(() => {});
+      if (!width) return;
+      // Growth refits at once; shrinking is debounced so a value changing
+      // width back and forth cannot thrash the window geometry.
+      const grow = width > lastWidth + 2;
+      const shrink = width < lastWidth - 16;
+      if (!grow && !shrink) return;
+      lastWidth = width;
+      clearTimeout(shrinkTimer);
+      if (shrink) {
+        shrinkTimer = setTimeout(() => fit(width), 220);
+        return;
       }
+      fit(width);
     });
   });
+  /* Density and height changes resize the window at once — they are not
+     width changes, so the debounced refit above never sees them. */
+  const fitKey = $derived(`${config.height}:${config.density}`);
+  $effect(() => {
+    void fitKey;
+    const width =
+      Math.ceil(row?.getBoundingClientRect().width ?? 0) || lastWidth;
+    if (width) fit(width);
+  });
   let bar: HTMLDivElement | undefined = $state();
+  let inkContext: CanvasRenderingContext2D | null = null;
   function centreInk() {
-    const ctx = document.createElement("canvas").getContext("2d");
+    const ctx = (inkContext ??= document
+      .createElement("canvas")
+      .getContext("2d"));
     if (!ctx || !bar) return;
     const samples: [string, string, string][] = [
       ["--ob-shift-value", ".part", "0123456789"],
@@ -106,8 +207,11 @@
       bar.style.setProperty(name, `${shift.toFixed(2)}px`);
     }
   }
+  const inkKey = $derived(
+    [fitKey, theme.name, $locale, ...shown.map((cell) => cell.id)].join(":"),
+  );
   $effect(() => {
-    void shown;
+    void inkKey;
     void tick().then(() => document.fonts.ready.then(centreInk));
   });
   onMount(() => {
@@ -125,11 +229,21 @@
         () => false,
       );
     });
+    void listen<"left" | "center" | "right">("overlay-align", (e) => {
+      align = e.payload;
+    }).then(async (stop) => {
+      if (destroyed) return stop();
+      stops.push(stop);
+      align = await invoke<"left" | "center" | "right">("overlay_align").catch(
+        () => "center",
+      );
+    });
   });
   onDestroy(() => {
     destroyed = true;
     clearInterval(timer);
     clearTimeout(throttleTimer);
+    clearTimeout(shrinkTimer);
     stops.forEach((stop) => stop());
   });
 </script>
@@ -139,22 +253,71 @@
   bind:this={bar}
   class="bar"
   class:interactive
+  class:compact={config.density === "compact"}
   style={colors}
   data-theme={theme.name}
+  data-align={align}
+  style:--ob-height={`${config.height}px`}
   style:opacity={config.opacity / 100}
   onmousedown={(e) => {
     if (interactive && e.button === 0) void getCurrentWindow().startDragging();
   }}
 >
-  {#key paint}<div class="row" bind:this={row}>
-      {#each shown as cell (cell.key ?? cell.id)}
+  <svg class="ob-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ob-fade-cpu" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--fob-cpu)" stop-opacity="0.3" />
+        <stop offset="1" style="stop-color:var(--fob-cpu)" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="ob-fade-gpu" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--fob-gpu)" stop-opacity="0.3" />
+        <stop offset="1" style="stop-color:var(--fob-gpu)" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="ob-fade-ram" x1="0" y1="0" x2="0" y2="1">
+        <stop
+          offset="0"
+          style="stop-color:var(--fob-memory)"
+          stop-opacity="0.3"
+        />
+        <stop
+          offset="1"
+          style="stop-color:var(--fob-memory)"
+          stop-opacity="0"
+        />
+      </linearGradient>
+    </defs>
+  </svg>
+  {#key platform() === "linux" ? paint : 0}<div class="row" bind:this={row}>
+      {#each meta as m, mi (m.cell.key ?? m.cell.id)}
+        {@const cell = m.cell}
         {@const chart =
           !cell.block && config.charts.includes(cell.id)
             ? chartFor(cell.id, history)
             : null}
+        {@const paths = chart
+          ? chartPaths(history, chart.pick, chart.max)
+          : null}
         {@const label = cell.label ?? $t(`overlay.short.${cell.id}`)}
-        <span class="cell" class:blockhead={cell.block}
-          >{#if label}<span class="label" class:cjk={CJK.test(label)}
+        <span
+          class="cell"
+          class:blockhead={cell.block}
+          class:groupstart={m.start && mi > 0}
+          >{#if DOTS[cell.id] && (cell.block || m.start)}<i
+              class="cdot"
+              style={`background:${DOTS[cell.id]}`}
+              aria-hidden="true"
+
+            ></i>{/if}{#if cell.id === "cpuTemp" || cell.id === "gpuTemp"}<Thermometer
+              class="ticon"
+              size={15}
+              stroke-width={1.65}
+              aria-hidden="true"
+            />{/if}{#if cell.id === "gameFps"}<Gamepad2
+              class="gicon"
+              size={15}
+              stroke-width={1.65}
+              aria-hidden="true"
+            />{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
               >{label}</span
             >{/if}{#if !cell.block}<span
               class="vc {cell.id}"
@@ -167,20 +330,23 @@
                         aria-label={part[0]}><path d={ARROW[part[0]]} /></svg
                       >{part.slice(1)}{:else}{part}{/if}</span
                   >{/each}</span
-              >{#if chart}<svg
-                  class="chart"
-                  width={CW}
-                  height={CH}
-                  viewBox={`0 0 ${CW} ${CH}`}
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                  ><path
-                    d={sparklinePath(history, chart.pick, {
-                      width: CW,
-                      height: CH,
-                      max: chart.max,
-                    })}
-                  /></svg
+              >{#if chart && paths}<span class="chart-wrap"
+                  ><svg
+                    class="chart"
+                    viewBox={`0 0 ${CW} ${CH}`}
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    ><path
+                      class="area"
+                      fill={`url(#ob-fade-${cell.id})`}
+                      d={paths.area}
+                    />
+                    <path class="line" d={paths.line} /></svg
+                  >{#if paths.end}<i
+                      class="ob-end"
+                      style={`left:${((paths.end[0] / CW) * 100).toFixed(3)}%;top:${((paths.end[1] / CH) * 100).toFixed(3)}%`}
+                      aria-hidden="true"
+                    ></i>{/if}</span
                 >{/if}</span
             >{/if}
           {#if throttle && cell.throttleAfter}
@@ -206,16 +372,31 @@
     overflow: hidden;
     margin: 0;
   }
+  /* The entrance animation belongs to the bar, which mounts once per
+     window; the row refits on resize and must never replay it. */
   .bar {
-    --ob-height: 26px;
+    animation: ob-in 190ms var(--ease-aurora);
+  }
+  /* Mirror the placement zone Rust anchored the window to. */
+  .bar[data-align="left"] {
+    justify-content: flex-start;
+  }
+  .bar[data-align="center"] {
+    justify-content: center;
+  }
+  .bar[data-align="right"] {
+    justify-content: flex-end;
+  }
+  .bar {
+    --ob-height: 44px;
     --ob-box: 14px;
     --ob-label-size: 11px;
     --ob-label-size-cjk: 11px;
-    --ob-value-size: 13px;
+    --ob-value-size: 14px;
     --ob-label-weight: 400;
     --ob-value-weight: 700;
-    --ob-chart-w: 32px;
-    --ob-chart-h: 9px;
+    --ob-chart-w: 48px;
+    --ob-chart-h: 16px;
     --ob-gap-label: 5px;
     --ob-gap-pair: 8px;
     --ob-gap-chart: 6px;
@@ -232,13 +413,12 @@
     box-sizing: border-box;
     background: var(--ob-bg);
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
     user-select: none;
     cursor: default;
-    /* Windows first, named outright: WebView2 otherwise falls back per
-       glyph. Selawik (Segoe UI metrics) and Noto Sans CJK SC are the
-       closest Linux stand-ins, for the screenshots. */
-    --ob-font-latin: "Segoe UI", Selawik;
+    --ob-font-latin: "Inter", "Segoe UI", Selawik;
     --ob-font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC";
     font-family: var(--ob-font-latin), var(--ob-font-cjk), sans-serif;
     line-height: 1;
@@ -254,6 +434,78 @@
     gap: var(--ob-gap-metric);
     padding: 0 var(--ob-pad-x);
     white-space: nowrap;
+  }
+  @keyframes ob-in {
+    from {
+      transform: translateY(12px);
+      opacity: 0;
+    }
+  }
+  .ob-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+  .cdot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .cell + .cell.groupstart {
+    border-left: 1px solid
+      color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
+    padding-left: 13px;
+  }
+  .vc.cpu .chart .line {
+    stroke: var(--fob-cpu);
+  }
+  .vc.gpu .chart .line {
+    stroke: var(--fob-gpu);
+  }
+  .vc.ram .chart .line {
+    stroke: var(--fob-memory);
+  }
+  .vc.gameFps .value {
+    color: var(--fob-ok);
+    font-weight: 800;
+  }
+  /* Density is a settings switch now, not a guess from the content. */
+  .bar.compact {
+    --ob-value-size: 12px;
+    --ob-chart-w: 36px;
+    --ob-chart-h: 12px;
+    --ob-gap-metric: 10px;
+    border-radius: 9px;
+  }
+  .vc.gameFps .value {
+    font-size: 17px;
+  }
+  .ticon {
+    width: 15px;
+    height: 15px;
+    color: var(--fob-temperature, var(--fob-io));
+    flex: none;
+  }
+  .gicon {
+    width: 15px;
+    height: 15px;
+    color: var(--fob-ok);
+    flex: none;
+  }
+  .bar[data-theme="TauCeti"] {
+    border-radius: 4px;
+    box-shadow: inset 3px 0 var(--fob-memory);
+  }
+  .bar[data-theme="TauCeti"] .cdot {
+    border-radius: 1px;
+  }
+  .bar[data-theme="TauCeti"] .value {
+    font-family: "JetBrains Mono", Consolas, monospace;
+    letter-spacing: 0.02em;
+  }
+  .bar[data-theme="TauCeti"] .vc.gameFps .value {
+    color: var(--fob-selected);
   }
   .cell {
     display: inline-flex;
@@ -334,19 +586,49 @@
   .part {
     justify-content: flex-start;
   }
-  .chart {
+  /* The stretched svg can never host a round <circle>; the end dot is an
+     HTML node in percent of this wrapper, with a soft colour glow. */
+  .chart-wrap {
+    position: relative;
     display: block;
     flex: none;
     width: var(--ob-chart-w);
     height: var(--ob-chart-h);
     margin-left: calc(var(--ob-gap-chart) - var(--ob-gap-label));
-    overflow: hidden;
   }
-  .chart path {
+  .chart {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .ob-end {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--ob-end);
+    box-shadow: 0 0 6px 1px color-mix(in oklab, var(--ob-end) 75%, transparent);
+    pointer-events: none;
+  }
+  .vc.cpu {
+    --ob-end: var(--fob-cpu);
+  }
+  .vc.gpu {
+    --ob-end: var(--fob-gpu);
+  }
+  .vc.ram {
+    --ob-end: var(--fob-memory);
+  }
+  .chart .line {
     fill: none;
     stroke: var(--ob-chart);
     stroke-width: 1.25;
     vector-effect: non-scaling-stroke;
+  }
+  .chart .area {
+    stroke: none;
   }
   .vc {
     display: inline-flex;
