@@ -98,7 +98,7 @@
   let nav: DrawerNav = { stack: [], index: -1 };
   $: detail = nav.stack[nav.index] ?? null;
   function openDetail(kind: DetailKind) {
-    nav = drawerOpen(nav, kind);
+    if (kind !== detail) nav = drawerOpen(nav, kind);
   }
   function closeDetail() {
     nav = drawerClose(nav);
@@ -114,29 +114,17 @@
    * store subscription maps it to --surface-alpha and tells the window when
    * the native blur (Acrylic) still makes sense (never at 0, never on
    * TauCeti). */
-  // The companion window owns its own --surface-alpha (the miniOpacity
+  // The companion window owns its own --surface-alpha (the miniBlur
   // slider); bindGlass would keep overwriting it from mainBlur.
-  if (!companion) bindGlass();
+  if (!auxiliary || view === "settings" || view === "about")
+    onDestroy(bindGlass());
   function openProcessFromOverview(p: { pid: number }) {
     const full = $processStore.processes.find((x) => x.pid === p.pid);
-    if (full) processStore.showProcessDetails(full);
+    if (full) showProcessDetails(full);
   }
-  $: lists = {
-    cpu: topBy(processes, (p) => p.cpu_usage),
-    gpu: topBy(processes, (p) =>
-      p.gpu_usage != null && p.gpu_usage > 0 ? p.gpu_usage : null,
-    ),
-    memory: topBy(processes, (p) => p.memory_usage),
-  };
-  // A process detail request (table row, overview row, tray event) opens
-  // the drawer on top of the stack; closing the drawer releases the store's
-  // selection again so a later request for the same process still fires.
-  $: if (
-    $processStore.showInfoModal &&
-    $processStore.selectedProcess &&
-    nav.stack[nav.index] !== "process"
-  ) {
-    nav = drawerOpen(nav, "process");
+  function showProcessDetails(process: Process) {
+    processStore.showProcessDetails(process);
+    openDetail("process");
   }
 
   function setProcessView(view: "flat" | "tree") {
@@ -203,45 +191,43 @@
     searchTerm.trim().length > 0 ||
     Object.values(filters).some((filter) => filter.enabled);
 
-  // Throttled filtering to reduce CPU usage
-  const debouncedFilter = debounce(
-    (procs: Process[], term: string, activeFilters: typeof filters) => {
-      cachedFilteredProcesses = filterProcesses(procs, term, activeFilters);
-    },
-    100,
-  );
-
+  let filterTimer: ReturnType<typeof setTimeout>;
+  let query = "";
+  $: showingTable = !auxiliary && tab === "processes";
   const debouncedPortRefresh = debounce(() => {
     processStore.getProcesses();
   }, 150);
 
-  // Recalculate when the process snapshot, search, or filters change
   $: {
-    if (searchTerm || Object.values(filters).some((f) => f.enabled)) {
-      debouncedFilter(processes, searchTerm, filters);
+    clearTimeout(filterTimer);
+    if (searchTerm && showingTable) {
+      filterTimer = setTimeout(() => (query = searchTerm), 100);
     } else {
-      cachedFilteredProcesses = processes;
+      query = searchTerm;
     }
   }
+  $: cachedFilteredProcesses = !showingTable
+    ? []
+    : searchActive
+      ? filterProcesses(processes, query, filters)
+      : processes;
 
   // Collect sockets as soon as the query becomes a port search, not on the next tick
-  $: if (mounted && !isFrozen && !auxiliary && searchHasPortQuery(searchTerm)) {
+  $: if (
+    mounted &&
+    !isFrozen &&
+    showingTable &&
+    searchHasPortQuery(searchTerm)
+  ) {
     debouncedPortRefresh();
   }
 
-  // Cache sorted results to avoid re-sorting unchanged data
-  $: if (cachedFilteredProcesses && (sortConfig || pinnedProcesses.size > 0)) {
-    cachedSortedProcesses = sortProcesses(
-      cachedFilteredProcesses,
-      sortConfig,
-      pinnedProcesses,
-    );
-  } else {
-    cachedSortedProcesses = cachedFilteredProcesses;
-  }
-
+  $: cachedSortedProcesses =
+    showingTable && processView === "flat"
+      ? sortProcesses(cachedFilteredProcesses, sortConfig, pinnedProcesses)
+      : [];
   $: tree =
-    processView === "tree"
+    showingTable && processView === "tree"
       ? buildProcessTree(
           sortProcesses(processes, sortConfig, pinnedProcesses),
           expandedProcesses,
@@ -256,7 +242,8 @@
     processView === "tree"
       ? treePage.totalPages
       : Math.max(1, Math.ceil(cachedFilteredProcesses.length / itemsPerPage));
-  $: if (currentPage > totalPages) processStore.setCurrentPage(totalPages);
+  $: if (showingTable && currentPage > totalPages)
+    processStore.setCurrentPage(totalPages);
   $: paginatedProcesses = cachedSortedProcesses.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage,
@@ -305,7 +292,7 @@
 
   onMount(() => {
     if (auxiliary) {
-      if (!companion) themeStore.init();
+      if (!companion && !overlay) themeStore.init();
       // Language (and other settings) for the mini and About windows; the
       // settings window initialises its own store.
       if (view !== "settings" && !overlay) void settingsStore.init();
@@ -365,7 +352,7 @@
               p.start_time === payload.start_time &&
               p.environment_id === payload.environment_id,
           );
-          if (process) processStore.showProcessDetails(process);
+          if (process) showProcessDetails(process);
           else
             processStore.update((state) => ({
               ...state,
@@ -388,6 +375,7 @@
 
   onDestroy(() => {
     disposed = true;
+    clearTimeout(filterTimer);
     if (intervalId) clearInterval(intervalId);
     listeners.forEach((stop) => stop());
   });
@@ -395,7 +383,13 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && detail) closeDetail();
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      detail &&
+      !showConfirmModal
+    )
+      closeDetail();
     // Ctrl+, opens settings (there is no native menu bar to carry it).
     if (event.key === "," && (event.ctrlKey || event.metaKey) && !auxiliary) {
       event.preventDefault();
@@ -516,7 +510,7 @@
               ),
             )}
           onTogglePin={processStore.togglePin}
-          onShowDetails={processStore.showProcessDetails}
+          onShowDetails={showProcessDetails}
           onKillProcess={processStore.confirmKillProcess}
         />
         <PaginationControls
@@ -575,7 +569,7 @@
             <ProcessDetailBody
               process={$processStore.selectedProcess}
               {processes}
-              onShowDetails={processStore.showProcessDetails}
+              onShowDetails={showProcessDetails}
               onKillProcess={processStore.confirmKillProcess}
             />
           {:else}
@@ -592,7 +586,25 @@
             sources={$processStore.extra?.sensors?.sources ?? []}
             commit={$processStore.extra?.commit ?? null}
             netApps={$processStore.extra?.net_apps ?? null}
-            {lists}
+            lists={{
+              cpu:
+                kind === "cpu" ? topBy(processes, (p) => p.cpu_usage, 5) : [],
+              gpu:
+                kind === "gpu"
+                  ? topBy(
+                      processes,
+                      (p) =>
+                        p.gpu_usage != null && p.gpu_usage > 0
+                          ? p.gpu_usage
+                          : null,
+                      5,
+                    )
+                  : [],
+              memory:
+                kind === "memory"
+                  ? topBy(processes, (p) => p.memory_usage, 5)
+                  : [],
+            }}
             embedded
             onOpenDiskHealth={() => openDetail("diskHealth")}
             onOpenProcess={(pid) => openProcessFromOverview({ pid })}

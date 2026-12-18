@@ -26,6 +26,7 @@
     "itemsPerPage": 10,
     "refreshRate": 3000,
     "mainBlur": 50,
+    "miniBlur": 50,
     "menuBarEnabled": true,
     "launchAtLogin": false,
     "keepRunning": true,
@@ -78,7 +79,11 @@
         },
         "charts": ["cpu", "gpu"],
         "density": "normal",
-        "height": 44
+        "height": 44,
+        "opacity": 60,
+        "dock": "top",
+        "position": null,
+        "theme": ""
       },
       "compact": {
         "metrics": ["cpu", "gpu", "ram"],
@@ -91,7 +96,11 @@
         },
         "charts": [],
         "density": "compact",
-        "height": 32
+        "height": 32,
+        "opacity": 60,
+        "dock": "top",
+        "position": null,
+        "theme": ""
       },
       "gaming": {
         "metrics": [
@@ -112,7 +121,11 @@
         },
         "charts": [],
         "density": "normal",
-        "height": 42
+        "height": 42,
+        "opacity": 60,
+        "dock": "top",
+        "position": null,
+        "theme": ""
       }
     },
     "overlayDensity": "normal",

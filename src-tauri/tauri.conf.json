@@ -88,12 +88,16 @@
         "url": "/?view=about",
         "title": "About Fob",
         "width": 520,
-        "height": 400,
+        "height": 420,
         "visible": false,
         "resizable": false,
         "maximizable": false,
         "minimizable": false,
-        "center": true
+        "center": true,
+        "decorations": false,
+        "transparent": true,
+        "shadow": true,
+        "theme": "Dark"
       }
     ],
     "security": {

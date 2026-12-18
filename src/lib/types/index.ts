@@ -192,6 +192,7 @@ export interface AppConfig {
     miniOpacity?: number;
     /** Main-window glass strength 0..100 (ThemeGallery slider). */
     mainBlur?: number;
+    miniBlur?: number;
     overlayEnabled?: boolean;
     overlayMetrics?: string[];
     overlayDock?: "top" | "bottom" | "free";

@@ -66,11 +66,80 @@ impl Rect {
     }
 }
 
+/// Which third of the work area a rect sits in. Edge snap wins: a bar within
+/// `edge_snap` of the left (or right) edge is Left (or Right) even when the
+/// third test would disagree, so a bar never drifts off an edge it snapped to.
+pub fn classify_align(r: Rect, work: Rect, edge_snap: i32) -> Align {
+    let left_gap = r.x - work.x;
+    let right_gap = work.right() - r.right();
+    let cx = left_gap + r.w / 2;
+    if left_gap <= edge_snap && right_gap > edge_snap {
+        Align::Left
+    } else if right_gap <= edge_snap && left_gap > edge_snap {
+        Align::Right
+    } else if cx * 3 < work.w {
+        Align::Left
+    } else if cx * 3 >= work.w * 2 {
+        Align::Right
+    } else {
+        Align::Center
+    }
+}
+
+/// The invariant offset of a rect inside its alignment zone: left edge for
+/// Left, centre for Center, right edge for Right. Saving this lets the bar
+/// keep the anchored edge (or centre) when its width changes.
+pub fn anchor_offset(r: Rect, work: Rect, align: Align) -> i32 {
+    match align {
+        Align::Left => r.x - work.x,
+        Align::Center => r.x - work.x + r.w / 2,
+        Align::Right => work.right() - r.right(),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+/// One saved placement: the monitor it lives on, offsets from the work area,
+/// and the alignment zone + anchor offset that keep it pinned when the bar's
+/// width changes or the monitor layout shifts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
     pub monitor: String,
     pub dx: i32,
     pub dy: i32,
+    #[serde(default)]
+    pub align: Option<Align>,
+    #[serde(default)]
+    pub anchor_x: Option<i32>,
+}
+
+/// Where the active preset's position comes from:
+/// * `Saved`  — the preset stores a dragged position in overlayPresets[id].position
+/// * `Reset`  — the preset stores `"position": null`, i.e. centred at the top
+/// * `Legacy` — no position key at all; fall back to overlay-position.json
+#[derive(Clone, Debug, PartialEq)]
+pub enum PresetPosition {
+    Saved(Saved),
+    Reset,
+    Legacy,
+}
+
+fn preset_position(config: &Value, preset: &str) -> PresetPosition {
+    let entry = &config["behavior"]["overlayPresets"][preset];
+    match entry.get("position") {
+        Some(Value::Null) => PresetPosition::Reset,
+        Some(v) if v.is_object() => serde_json::from_value::<Saved>(v.clone())
+            .map(PresetPosition::Saved)
+            .unwrap_or(PresetPosition::Legacy),
+        _ => PresetPosition::Legacy,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -102,20 +171,48 @@ pub fn snap(r: Rect, work: Rect, threshold: i32) -> (Rect, Dock) {
     }
 }
 
+/// Where the bar goes when it is placed or restored. Returns the rect, the
+/// monitor index it belongs to, and the alignment zone for `overlay-align`.
 pub fn restore(
     saved: Option<&Saved>,
     screens: &[Screen],
     primary: usize,
     size: (i32, i32),
     dock: Dock,
-) -> Option<(Rect, usize)> {
+) -> Option<(Rect, usize, Align)> {
     let found = saved.and_then(|s| screens.iter().position(|m| m.name == s.monitor));
     let index = found.or(Some(primary).filter(|&p| p < screens.len()))?;
     let work = screens[index].work;
     let (w, h) = size;
-    let (x, y) = match (saved, found) {
-        (Some(s), Some(_)) => (work.x + s.dx, work.y + s.dy),
-        _ => (work.x + (work.w - w) / 2, work.y),
+    let (x, y, align) = match (saved, found) {
+        (Some(s), Some(_)) => match (s.align, s.anchor_x) {
+            // Anchor-pinned: the edge (or centre) the bar snapped to stays
+            // put across width changes and monitor shifts.
+            (Some(align), Some(ax)) => {
+                let x = match align {
+                    Align::Left => work.x + ax,
+                    Align::Center => work.x + ax - w / 2,
+                    Align::Right => work.right() - ax - w,
+                };
+                (x, work.y + s.dy, align)
+            }
+            // Pre-anchor save: keep the old dx/dy placement, derive the zone
+            // so the next save upgrades to an anchored position.
+            _ => {
+                let align = classify_align(
+                    Rect {
+                        x: work.x + s.dx,
+                        y: 0,
+                        w,
+                        h,
+                    },
+                    work,
+                    SNAP as i32,
+                );
+                (work.x + s.dx, work.y + s.dy, align)
+            }
+        },
+        _ => (work.x + (work.w - w) / 2, work.y, Align::Center),
     };
     let r = clamp(Rect { x, y, w, h }, work);
     let r = match dock {
@@ -126,7 +223,7 @@ pub fn restore(
         },
         Dock::Free => r,
     };
-    Some((r, index))
+    Some((clamp(r, work), index, align))
 }
 
 pub fn screen_of(r: Rect, screens: &[Screen]) -> Option<usize> {
@@ -143,7 +240,7 @@ pub fn screen_of(r: Rect, screens: &[Screen]) -> Option<usize> {
         })
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub enabled: bool,
     pub dock: Dock,
@@ -151,6 +248,22 @@ pub struct Config {
     /// The game block is in the block list and the bar is on: only then
     /// does the helper trace (game_metrics::set_wanted).
     pub game_enabled: bool,
+    /// Active status-bar preset id; its stored position drives placement.
+    pub preset: String,
+    pub preset_position: PresetPosition,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            dock: Dock::default(),
+            locked: false,
+            game_enabled: false,
+            preset: "daily".into(),
+            preset_position: PresetPosition::Legacy,
+        }
+    }
 }
 impl Config {
     pub fn from_prefs_with_override(config: &Value, show_all: bool) -> Self {
@@ -164,6 +277,11 @@ impl Config {
                 && b["overlayBlocks"]
                     .as_array()
                     .is_some_and(|blocks| blocks.iter().any(|v| v.as_str() == Some("game"))),
+            preset: b["overlayPreset"].as_str().unwrap_or("daily").to_string(),
+            preset_position: preset_position(
+                config,
+                b["overlayPreset"].as_str().unwrap_or("daily"),
+            ),
         }
     }
 }
@@ -177,6 +295,8 @@ pub struct OverlayState {
     moved: Option<Instant>,
     saving: bool,
     interactive: bool,
+    /// Alignment zone of the last placement, mirrored for `overlay-align`.
+    align: Align,
 }
 pub type Shared = Mutex<OverlayState>;
 static POLLING: AtomicBool = AtomicBool::new(false);
@@ -340,29 +460,60 @@ fn raise(_: &WebviewWindow) {}
 
 fn place(app: &AppHandle, w: &WebviewWindow) {
     let (config, width, height) = match app.state::<Shared>().lock() {
-        Ok(s) => (s.config, s.width.unwrap_or(420.0), s.height),
+        Ok(s) => (s.config.clone(), s.width.unwrap_or(420.0), s.height),
         Err(_) => return,
     };
     let (list, primary) = screens(w);
-    let saved = load(app);
+    let saved = match config.preset_position {
+        PresetPosition::Saved(ref s) => Some(s.clone()),
+        PresetPosition::Reset => None,
+        PresetPosition::Legacy => load(app),
+    };
     let scale = w.scale_factor().unwrap_or(1.0);
     let size = (
         (width * scale).round() as i32,
         (height.unwrap_or(HEIGHT) * scale).round() as i32,
     );
-    let Some((r, _)) = restore(saved.as_ref(), &list, primary, size, config.dock) else {
+    let Some((r, _index, align)) = restore(saved.as_ref(), &list, primary, size, config.dock)
+    else {
         return;
     };
     if let Ok(mut s) = app.state::<Shared>().lock() {
         s.own_move = Some(Instant::now());
+        s.align = align;
     }
-    // Min = max = the size: GTK keeps a fixed-size window at its first size
-    // otherwise.
-    let size = tauri::PhysicalSize::new(r.w as u32, r.h as u32);
-    let _ = w.set_min_size(Some(size));
-    let _ = w.set_max_size(Some(size));
-    let _ = w.set_size(size);
-    let _ = w.set_position(tauri::PhysicalPosition::new(r.x, r.y));
+    let _ = app.emit_to(LABEL, "overlay-align", align);
+    // One atomic SetWindowPos moves and resizes in a single frame, so a width
+    // change never shows a stale position or a half-sized bar.
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+        if let Ok(handle) = w.hwnd() {
+            let hwnd = HWND(handle.0 as _);
+            unsafe {
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    r.x,
+                    r.y,
+                    r.w,
+                    r.h,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // Min = max = the size: GTK keeps a fixed-size window at its first
+        // size otherwise.
+        let size = tauri::PhysicalSize::new(r.w as u32, r.h as u32);
+        let _ = w.set_min_size(Some(size));
+        let _ = w.set_max_size(Some(size));
+        let _ = w.set_size(size);
+        let _ = w.set_position(tauri::PhysicalPosition::new(r.x, r.y));
+    }
 }
 
 fn set_interactive(app: &AppHandle, w: &WebviewWindow, on: bool) {
@@ -384,7 +535,7 @@ pub fn sync(app: &AppHandle, prefs: &Value) {
     let _turn = SYNC.lock();
     let config = Config::from_prefs_with_override(prefs, app.state::<crate::state::ShowAll>().0);
     if let Ok(mut s) = app.state::<Shared>().lock() {
-        s.config = config;
+        s.config = config.clone();
     }
     crate::companion::set_overlay_checked(app, config.enabled);
     crate::game_metrics::set_wanted(config.game_enabled);
@@ -430,7 +581,7 @@ fn poll(app: AppHandle) {
                     break;
                 };
                 let config = match app.state::<Shared>().lock() {
-                    Ok(s) => s.config,
+                    Ok(s) => s.config.clone(),
                     Err(_) => break,
                 };
                 if !config.enabled || !w.is_visible().unwrap_or(false) {
@@ -539,22 +690,44 @@ fn finish_drag(app: &AppHandle) {
     let Some(i) = screen_of(r, &list) else { return };
     let work = list[i].work;
     let scale = w.scale_factor().unwrap_or(1.0);
-    let (r, dock) = snap(r, work, (SNAP * scale).round() as i32);
-    save(
-        app,
-        &Saved {
-            monitor: list[i].name.clone(),
-            dx: r.x - work.x,
-            dy: r.y - work.y,
-        },
+    let edge_snap = (SNAP * scale).round() as i32;
+    let (r, dock) = snap(r, work, edge_snap);
+    let align = classify_align(r, work, edge_snap);
+    let saved = Saved {
+        monitor: list[i].name.clone(),
+        dx: r.x - work.x,
+        dy: r.y - work.y,
+        align: Some(align),
+        anchor_x: Some(anchor_offset(r, work, align)),
+    };
+    save(app, &saved);
+    // Persist per preset so switching presets and back keeps the spot. The
+    // patch carries only the active preset's dock + position: the native
+    // merge now folds partial patches per field, so a concurrent settings
+    // edit (height, metrics) can never be overwritten by this drag save.
+    let active = app
+        .state::<Shared>()
+        .lock()
+        .map(|s| s.config.preset.clone())
+        .unwrap_or_else(|_| "daily".to_string());
+    let mut profile = serde_json::Map::new();
+    profile.insert(
+        "dock".into(),
+        serde_json::to_value(dock).unwrap_or(Value::Null),
     );
-    let old = app.state::<Shared>().lock().map(|s| s.config.dock).ok();
-    if old != Some(dock) {
-        let patch = serde_json::json!({ "behavior": { "overlayDock": dock } });
-        let _ = crate::preferences::apply_patch(app, &patch);
-    } else {
-        place(app, &w);
-    }
+    profile.insert(
+        "position".into(),
+        serde_json::to_value(&saved).unwrap_or(Value::Null),
+    );
+    let mut presets = serde_json::Map::new();
+    presets.insert(active, Value::Object(profile));
+    let patch = serde_json::json!({
+        "behavior": {
+            "overlayDock": serde_json::to_value(dock).unwrap_or(Value::Null),
+            "overlayPresets": Value::Object(presets),
+        }
+    });
+    let _ = crate::preferences::apply_patch(app, &patch);
 }
 
 pub fn toggle(app: &AppHandle) {
@@ -580,6 +753,16 @@ pub fn enabled(app: &AppHandle) -> bool {
 #[tauri::command]
 pub async fn overlay_interactive(app: AppHandle) -> bool {
     app.state::<Shared>().lock().is_ok_and(|s| s.interactive)
+}
+
+/// The alignment zone the bar currently sits in (left/center/right), so the
+/// frontend can justify its content the same way Rust places the window.
+#[tauri::command]
+pub async fn overlay_align(app: AppHandle) -> Align {
+    app.state::<Shared>()
+        .lock()
+        .map(|s| s.align)
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -752,8 +935,9 @@ mod tests {
 
     #[test]
     fn first_start_is_centred_at_the_top_of_the_primary_screen() {
-        let (r, i) = restore(None, &screens(), 0, (400, 26), Dock::Top).unwrap();
+        let (r, i, align) = restore(None, &screens(), 0, (400, 26), Dock::Top).unwrap();
         assert_eq!((r, i), (bar(760, 0), 0));
+        assert_eq!(align, Align::Center);
     }
 
     #[test]
@@ -762,11 +946,13 @@ mod tests {
             monitor: r"\\.\DISPLAY2".into(),
             dx: 100,
             dy: 600,
+            align: None,
+            anchor_x: None,
         };
         let s = screens();
-        let (r, i) = restore(Some(&saved), &s, 0, (400, 26), Dock::Free).unwrap();
+        let (r, i, _) = restore(Some(&saved), &s, 0, (400, 26), Dock::Free).unwrap();
         assert_eq!((r, i), (bar(2020, 600), 1));
-        let (r, _) = restore(Some(&saved), &s, 0, (400, 26), Dock::Bottom).unwrap();
+        let (r, _, _) = restore(Some(&saved), &s, 0, (400, 26), Dock::Bottom).unwrap();
         assert_eq!(r, bar(2020, 1374));
     }
 
@@ -776,11 +962,204 @@ mod tests {
             monitor: r"\\.\DISPLAY3".into(),
             dx: 3000,
             dy: 900,
+            align: None,
+            anchor_x: None,
         };
-        let (r, i) = restore(Some(&saved), &screens(), 0, (400, 26), Dock::Free).unwrap();
+        let (r, i, _) = restore(Some(&saved), &screens(), 0, (400, 26), Dock::Free).unwrap();
         assert_eq!(i, 0);
         assert!(r.x >= 0 && r.right() <= 1920 && r.y >= 0 && r.bottom() <= 1040);
         assert!(restore(None, &[], 0, (400, 26), Dock::Top).is_none());
+    }
+
+    #[test]
+    fn classify_align_reads_the_three_zones() {
+        assert_eq!(classify_align(bar(10, 0), WORK, 24), Align::Left);
+        // Edge snap beats the centre test: flush left stays left.
+        assert_eq!(classify_align(bar(0, 0), WORK, 24), Align::Left);
+        assert_eq!(classify_align(bar(900, 0), WORK, 24), Align::Center);
+        assert_eq!(classify_align(bar(1500, 0), WORK, 24), Align::Right);
+        assert_eq!(classify_align(bar(1520, 0), WORK, 24), Align::Right);
+        // A monitor at negative coordinates behaves the same.
+        let neg = Rect {
+            x: -1920,
+            y: 0,
+            w: 1920,
+            h: 1040,
+        };
+        assert_eq!(classify_align(bar(-1910, 0), neg, 24), Align::Left);
+        assert_eq!(classify_align(bar(-1000, 0), neg, 24), Align::Center);
+        assert_eq!(classify_align(bar(-400, 0), neg, 24), Align::Right);
+    }
+
+    #[test]
+    fn anchor_offsets_pin_the_right_edge_per_zone() {
+        assert_eq!(anchor_offset(bar(100, 0), WORK, Align::Left), 100);
+        assert_eq!(anchor_offset(bar(100, 0), WORK, Align::Center), 300);
+        assert_eq!(anchor_offset(bar(1400, 0), WORK, Align::Right), 120);
+    }
+
+    #[test]
+    fn width_changes_keep_the_anchored_edge_in_each_zone() {
+        let saved = |align: Align, ax: i32| Saved {
+            monitor: r"\\.\DISPLAY1".into(),
+            dx: 0,
+            dy: 0,
+            align: Some(align),
+            anchor_x: Some(ax),
+        };
+        let scr = screens();
+        let (r, _, a) = restore(
+            Some(&saved(Align::Left, 100)),
+            &scr,
+            0,
+            (260, 26),
+            Dock::Top,
+        )
+        .unwrap();
+        assert_eq!(a, Align::Left);
+        assert_eq!(r.x, 100);
+        let (r, _, _) = restore(
+            Some(&saved(Align::Left, 100)),
+            &scr,
+            0,
+            (640, 26),
+            Dock::Top,
+        )
+        .unwrap();
+        assert_eq!(r.x, 100, "left edge stays");
+        let (r1, _, _) = restore(
+            Some(&saved(Align::Center, 960)),
+            &scr,
+            0,
+            (260, 26),
+            Dock::Top,
+        )
+        .unwrap();
+        let (r2, _, _) = restore(
+            Some(&saved(Align::Center, 960)),
+            &scr,
+            0,
+            (640, 26),
+            Dock::Top,
+        )
+        .unwrap();
+        assert_eq!(r1.x + r1.w / 2, 960);
+        assert_eq!(r2.x + r2.w / 2, 960, "centre stays");
+        let (r1, _, _) = restore(
+            Some(&saved(Align::Right, 120)),
+            &scr,
+            0,
+            (260, 26),
+            Dock::Top,
+        )
+        .unwrap();
+        let (r2, _, _) = restore(
+            Some(&saved(Align::Right, 120)),
+            &scr,
+            0,
+            (640, 26),
+            Dock::Top,
+        )
+        .unwrap();
+        assert_eq!(r1.right(), 1800);
+        assert_eq!(r2.right(), 1800, "right edge stays");
+    }
+
+    #[test]
+    fn a_pre_anchor_save_keeps_its_spot_and_upgrades() {
+        let saved = Saved {
+            monitor: r"\\.\DISPLAY1".into(),
+            dx: 100,
+            dy: 0,
+            align: None,
+            anchor_x: None,
+        };
+        let (r, _, align) = restore(Some(&saved), &screens(), 0, (400, 26), Dock::Top).unwrap();
+        assert_eq!(r.x, 100);
+        assert_eq!(align, Align::Left);
+    }
+
+    #[test]
+    fn repeated_partial_edits_never_lose_the_saved_preset_position() {
+        let mut config: Value = serde_json::from_str(include_str!(
+            "../../src/lib/definitions/default-config.json"
+        ))
+        .unwrap();
+        let saved = Saved {
+            monitor: r"\\.\DISPLAY1".into(),
+            dx: 200,
+            dy: 30,
+            align: Some(Align::Right),
+            anchor_x: Some(400),
+        };
+        // finish_drag writes the active preset's dock + position.
+        crate::preferences::merge(
+            &mut config,
+            &serde_json::json!({ "behavior": { "overlayPresets": { "daily": {
+                "dock": "top",
+                "position": saved
+            } } } }),
+        );
+        let screens = screens();
+        let first = Config::from_prefs_with_override(&config, false);
+        assert_eq!(first.preset_position, PresetPosition::Saved(saved.clone()));
+        let (r0, _, align0) = restore(Some(&saved), &screens, 0, (400, 26), Dock::Top).unwrap();
+        assert_eq!(align0, Align::Right);
+        // Five consecutive edits that touch only height and metrics, exactly
+        // the partial patches the settings page emits.
+        for (height, metrics) in [
+            (45, serde_json::json!(["cpu"])),
+            (48, serde_json::json!(["cpu", "gpu"])),
+            (32, serde_json::json!(["ram"])),
+            (44, serde_json::json!(["net"])),
+            (50, serde_json::json!(["cpu", "net"])),
+        ] {
+            crate::preferences::merge(
+                &mut config,
+                &serde_json::json!({ "behavior": {
+                    "overlayHeight": height,
+                    "overlayMetrics": metrics,
+                    "overlayPresets": { "daily": { "height": height, "metrics": metrics } }
+                } }),
+            );
+            let c = Config::from_prefs_with_override(&config, false);
+            assert_eq!(
+                c.preset_position,
+                PresetPosition::Saved(saved.clone()),
+                "height {height} edit kept the saved position"
+            );
+            let (r, _, align) = restore(
+                match &c.preset_position {
+                    PresetPosition::Saved(s) => Some(s),
+                    _ => None,
+                },
+                &screens,
+                0,
+                (400, 26),
+                Dock::Top,
+            )
+            .unwrap();
+            assert_eq!(align, Align::Right);
+            assert_eq!(
+                (r.x, r.y),
+                (r0.x, r0.y),
+                "stable placement at height {height}"
+            );
+        }
+    }
+    #[test]
+    fn an_oversized_bar_stays_inside_the_work_area() {
+        let saved = Saved {
+            monitor: r"\\.\DISPLAY1".into(),
+            dx: 300,
+            dy: 0,
+            align: Some(Align::Right),
+            anchor_x: Some(500),
+        };
+        let (r, _, _) = restore(Some(&saved), &screens(), 0, (3000, 26), Dock::Top).unwrap();
+        assert_eq!(r.x, 0);
+        let (r, _, _) = restore(None, &screens(), 0, (3000, 26), Dock::Top).unwrap();
+        assert_eq!(r.x, 0);
     }
 
     #[test]
@@ -835,7 +1214,9 @@ mod tests {
                 enabled: true,
                 dock: Dock::Bottom,
                 locked: true,
-                game_enabled: false
+                game_enabled: false,
+                preset: "daily".into(),
+                preset_position: PresetPosition::Legacy,
             }
         );
         // The game pipe follows the game block, not any single sub-metric.

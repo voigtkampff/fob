@@ -20,10 +20,10 @@
   import { settingsStore } from "$lib/stores/settings";
   import { miniOpacity } from "$lib/utils/mini-opacity.js";
   import { miniInk } from "$lib/utils/mini-ink.js";
-  import { themeTokens, themeIsDark } from "$lib/utils/theme-tokens.js";
+  import { themeIsDark } from "$lib/utils/theme-tokens.js";
   import Dashboard from "./dashboard/Dashboard.svelte";
   import type { DetailKind } from "./dashboard/detail";
-  import { themeStore } from "$lib/stores/theme";
+  import { themeStore, paletteTokens } from "$lib/stores/theme";
   import { t } from "$lib/i18n";
   import { miniStyle } from "$lib/utils/mini-layout.js";
   import type { OverviewSnapshot, ProcessIdentity } from "$lib/types";
@@ -155,12 +155,13 @@
     if (!onBar(event)) return;
     void invoke("reset_mini_position").catch((e) => (error = String(e)));
   }
-  $: alpha = miniOpacity($settingsStore.behavior.miniOpacity) / 100;
+  // The mini window keeps its own glass curve (behavior.miniBlur),
+  // adjustable on every theme including TauCeti; --mini-alpha stays for
+  // miniInk and the .mini card backgrounds in app.css.
+  $: blur = miniOpacity($settingsStore.behavior.miniBlur ?? 50);
+  $: alpha = 1 - (blur / 100) * 0.48;
   $: if (typeof document !== "undefined") {
     document.documentElement.style.setProperty("--mini-alpha", String(alpha));
-    // --surface bakes --surface-alpha at :root, so a local override on .mini
-    // can never reach it; the companion slider writes the root directly and
-    // stays fully independent of the main window's mainBlur.
     document.documentElement.style.setProperty(
       "--surface-alpha",
       String(alpha),
@@ -169,7 +170,7 @@
   $: if (typeof document !== "undefined") {
     const theme = $themeStore;
     const ink = miniInk(
-      themeTokens(theme.colors, { name: theme.name }),
+      paletteTokens(theme),
       themeIsDark(theme.colors),
       alpha * 100,
     );
@@ -291,15 +292,15 @@
               {...props}
               variant="ghost"
               size="icon-sm"
-              aria-label={$t("mini.opacity")}
-              title={$t("mini.opacity")}><Blend /></Button
+              aria-label={$t("theme.backdropBlur")}
+              title={$t("theme.backdropBlur")}><Blend /></Button
             >{/snippet}</Popover.Trigger
         >
         <Popover.Content align="end" class="w-auto p-3">
           <label for="mini-opacity-quick" class="mb-2 block text-xs font-medium"
-            >{$t("mini.opacity")}</label
+            >{$t("theme.backdropBlur")}</label
           >
-          <OpacitySlider id="mini-opacity-quick" />
+          <OpacitySlider id="mini-opacity-quick" key="miniBlur" fallback={50} />
         </Popover.Content>
       </Popover.Root>
       <Button

@@ -196,6 +196,10 @@ export const OVERLAY_PRESET_PROFILES = {
     charts: ["cpu", "gpu"],
     density: "normal",
     height: 44,
+    opacity: DEFAULT_OPACITY,
+    dock: "top",
+    position: null,
+    theme: "",
   },
   compact: {
     metrics: ["cpu", "gpu", "ram"],
@@ -209,6 +213,10 @@ export const OVERLAY_PRESET_PROFILES = {
     charts: [],
     density: "compact",
     height: 32,
+    opacity: DEFAULT_OPACITY,
+    dock: "top",
+    position: null,
+    theme: "",
   },
   gaming: {
     metrics: [
@@ -230,6 +238,10 @@ export const OVERLAY_PRESET_PROFILES = {
     charts: [],
     density: "normal",
     height: 42,
+    opacity: DEFAULT_OPACITY,
+    dock: "top",
+    position: null,
+    theme: "",
   },
 };
 
@@ -252,6 +264,10 @@ const PRESET_MANAGED = [
   "overlayChartMetrics",
   "overlayDensity",
   "overlayHeight",
+  "overlayOpacity",
+  "overlayDock",
+  "overlayPosition",
+  "overlayTheme",
 ];
 
 /**
@@ -261,8 +277,15 @@ const PRESET_MANAGED = [
  * @param {Record<string, any>} behavior @param {string} presetId @param {Record<string, any>} patch
  */
 export function saveOverlayPreset(behavior, presetId, patch) {
-  const next = { ...behavior, ...patch };
+  // overlayPosition is a control flag, never a top-level behaviour key:
+  // the drag save lands in overlayPresets[presetId].position instead.
+  const { overlayPosition: positionFlag, ...patchRest } = patch;
+  const next = { ...behavior, ...patchRest };
   if (PRESET_MANAGED.some((key) => key in patch)) {
+    const position =
+      "overlayPosition" in patch
+        ? (positionFlag ?? null)
+        : (behavior.overlayPresets?.[presetId]?.position ?? null);
     next.overlayPresets = {
       ...(behavior.overlayPresets ?? {}),
       [presetId]: {
@@ -273,6 +296,12 @@ export function saveOverlayPreset(behavior, presetId, patch) {
         charts: next.overlayChartMetrics ?? [],
         density: next.overlayDensity ?? "normal",
         height: next.overlayHeight ?? 44,
+        opacity: overlayOpacity(next.overlayOpacity),
+        dock: DOCKS.includes(/** @type {any} */ (next.overlayDock))
+          ? next.overlayDock
+          : "top",
+        position,
+        theme: typeof next.overlayTheme === "string" ? next.overlayTheme : "",
       },
     };
   }
@@ -285,9 +314,13 @@ export function saveOverlayPreset(behavior, presetId, patch) {
 export function applyOverlayPreset(behavior, presetId) {
   const profile =
     behavior.overlayPresets?.[presetId] ?? overlayPresetProfile(presetId);
+  const patch = overlayPresetPatch(presetId, profile);
+  // overlayPosition only steers the save path; preferences.rs would drop it
+  // as an unknown top-level key anyway.
+  const { overlayPosition: _position, ...live } = patch;
   return {
     ...behavior,
-    ...overlayPresetPatch(presetId, profile),
+    ...live,
     overlayPreset: presetId,
   };
 }
@@ -303,6 +336,10 @@ export function overlayPresetPatch(id, profile) {
     overlayChartMetrics: [...p.charts],
     overlayDensity: p.density,
     overlayHeight: p.height,
+    overlayOpacity: overlayOpacity(p.opacity),
+    overlayDock: DOCKS.includes(/** @type {any} */ (p.dock)) ? p.dock : "top",
+    overlayPosition: p.position ?? null,
+    overlayTheme: typeof p.theme === "string" ? p.theme : "",
   };
 }
 

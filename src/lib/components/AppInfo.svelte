@@ -1,15 +1,19 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import { themeStore } from "$lib/stores/theme";
+  import { settingsStore } from "$lib/stores/settings";
   import { APP_INFO } from "$lib/constants";
   import { Badge } from "$lib/components/ui/badge/index.js";
-  import { ExternalLink } from "@lucide/svelte";
+  import { ExternalLink, Minus, X } from "@lucide/svelte";
   import { t } from "$lib/i18n";
+  import TauCetiMark from "./TauCetiMark.svelte";
   let version = "";
   onMount(() => {
     let active = true;
     themeStore.init();
+    settingsStore.init();
     void getVersion()
       .then((next) => {
         if (active) version = next;
@@ -17,15 +21,46 @@
       .catch(() => {
         /* Desktop version metadata is not available in a browser. */
       });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") void getCurrentWindow().close();
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
       active = false;
+      window.removeEventListener("keydown", onKey);
     };
   });
 </script>
 
-<div class="about-wrap">
-  <div class="about">
-    <header class="head">
+<div class="about-window">
+  <i class="grain" aria-hidden="true"></i>
+  <header class="about-bar" data-tauri-drag-region>
+    <span class="bar-brand">
+      <img src="/fob.svg" alt="" class="bar-logo" />
+      <span class="bar-title">{$t("title.about")}</span>
+      <TauCetiMark />
+    </span>
+    <span class="bar-drag" data-tauri-drag-region></span>
+    <span class="bar-btns">
+      <button
+        type="button"
+        class="winbtn"
+        aria-label={$t("title.minimize")}
+        title={$t("title.minimize")}
+        onclick={() => void getCurrentWindow().minimize()}><Minus /></button
+      >
+      <button
+        type="button"
+        class="winbtn win-close"
+        aria-label={$t("title.close")}
+        title={$t("title.close")}
+        onclick={() => void getCurrentWindow().close()}><X /></button
+      >
+    </span>
+  </header>
+
+  <div class="about-body">
+    <div class="head">
       <img src="/fob.svg" alt="" class="logo" />
       <div class="id">
         <div class="name-row">
@@ -35,7 +70,7 @@
         </div>
         <p class="tagline">{$t("about.tagline")}</p>
       </div>
-    </header>
+    </div>
 
     <div class="rows">
       <div class="row">
@@ -69,24 +104,86 @@
 </div>
 
 <style>
-  /* The About view fills the main window; the card carries the same glass
-     gradient as the window surface so all six themes read consistently. */
-  .about-wrap {
-    height: 100%;
-    display: flex;
-    padding: 16px;
-    min-height: 0;
-  }
-  .about {
-    flex: 1;
-    min-height: 0;
+  /* Frameless Aurora shell: same rounded glass surface as the settings
+     window, the native DWM backdrop blurs the desktop behind it and the
+     body sits directly on the glass without an inner bordered card. */
+  .about-window {
+    position: relative;
+    height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--surface, transparent);
-    border: 1px solid var(--border);
-    border-radius: var(--surface-radius, 9px);
-    padding: 22px 24px 16px;
+    border-radius: var(--surface-radius, 8px);
+    background: var(--surface, var(--background));
+    box-shadow: var(--surface-shadow, none);
     overflow: hidden;
+  }
+  .about-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 64px;
+    padding: 0 16px;
+    flex: none;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+  }
+  .bar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .bar-logo {
+    width: 22px;
+    height: 22px;
+  }
+  .bar-title {
+    font-family: "Manrope", "Inter", sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .bar-drag {
+    flex: 1;
+    height: 100%;
+  }
+  .bar-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+  .winbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition:
+      background 120ms,
+      color 120ms;
+  }
+  .winbtn:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+  .win-close:hover {
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+  }
+  .about-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px 16px;
   }
   .head {
     display: flex;

@@ -78,6 +78,7 @@ function createSettingsStore() {
             accept(await invoke<Snapshot>("read_preferences", { legacy }));
           } else {
             base = legacyConfig();
+            committedSettings.set(base);
             render();
             status({ ready: true });
           }
@@ -117,6 +118,7 @@ function createSettingsStore() {
             accept(snapshot);
           } else {
             base = mergePreferences(base, patch);
+            committedSettings.set(base);
             pending.delete(id);
             localStorage.setItem("neohtop_config", JSON.stringify(base));
             render();

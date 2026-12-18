@@ -826,5 +826,89 @@ close(
   assert.equal(reset.overlayDensity, "normal");
   assert.deepEqual(reset.overlayPresets.daily, overlayPresetProfile("daily"));
 }
+// Presets also carry their own opacity, dock and dragged position; a drag
+// save lands in the profile, later edits preserve it, and reset clears it.
+{
+  const position = {
+    monitor: "\\\\.\\DISPLAY1",
+    dx: 10,
+    dy: 0,
+    align: "right",
+    anchor_x: 5,
+  };
+  const dragged = saveOverlayPreset(
+    {
+      overlayPreset: "daily",
+      overlayPresets: { daily: overlayPresetProfile("daily") },
+      overlayOpacity: 60,
+      overlayDock: "top",
+    },
+    "daily",
+    {
+      overlayPosition: position,
+      overlayDock: "bottom",
+      overlayMetrics: ["cpu"],
+    },
+  );
+  assert.deepEqual(dragged.overlayPresets.daily.position, position);
+  assert.equal(dragged.overlayPresets.daily.dock, "bottom");
+  assert.equal(dragged.overlayDock, "bottom");
+  // A later edit to the same preset must not wipe the stored position.
+  const edited = saveOverlayPreset(dragged, "daily", { overlayHeight: 50 });
+  assert.deepEqual(
+    edited.overlayPresets.daily.position,
+    position,
+    "height edit keeps the position",
+  );
+  assert.equal(edited.overlayPresets.daily.dock, "bottom");
+  // The opacity slider save keeps position too.
+  const opacity = saveOverlayPreset(edited, "daily", { overlayOpacity: 90 });
+  assert.equal(opacity.overlayPresets.daily.opacity, 90);
+  assert.deepEqual(opacity.overlayPresets.daily.position, position);
+  // Switching away restores the other preset's own values and never leaves
+  // a stray top-level overlayPosition.
+  const away = applyOverlayPreset(opacity, "compact");
+  assert.equal(away.overlayOpacity, 60);
+  assert.equal(away.overlayDock, "top");
+  assert.equal("overlayPosition" in away, false);
+  const back = applyOverlayPreset(away, "daily");
+  assert.equal(back.overlayOpacity, 90);
+  assert.equal(back.overlayDock, "bottom");
+  assert.deepEqual(back.overlayPresets.daily.position, position);
+  // Reset restores factory opacity/dock and clears the position.
+  const reset = saveOverlayPreset(back, "daily", {
+    ...overlayPresetPatch("daily", overlayPresetProfile("daily")),
+  });
+  assert.equal(reset.overlayPresets.daily.opacity, 60);
+  assert.equal(reset.overlayPresets.daily.dock, "top");
+  assert.equal(reset.overlayPresets.daily.position, null);
+  assert.equal(reset.overlayOpacity, 60);
+  assert.equal(reset.overlayDock, "top");
+  assert.equal("overlayPosition" in reset, false);
+}
+// The appearance theme travels with the preset: switching presets restores
+// each one's own theme, and reset clears it back to follow.
+{
+  const base = {
+    overlayPreset: "daily",
+    overlayPresets: {
+      daily: overlayPresetProfile("daily"),
+      gaming: overlayPresetProfile("gaming"),
+    },
+    overlayTheme: "",
+  };
+  const themed = saveOverlayPreset(base, "daily", { overlayTheme: "TauCeti" });
+  assert.equal(themed.overlayPresets.daily.theme, "TauCeti");
+  const gaming = applyOverlayPreset(themed, "gaming");
+  assert.equal(gaming.overlayTheme, "", "gaming follows the main theme");
+  const back = applyOverlayPreset(gaming, "daily");
+  assert.equal(back.overlayTheme, "TauCeti");
+  const reset = saveOverlayPreset(back, "daily", {
+    ...overlayPresetPatch("daily", overlayPresetProfile("daily")),
+  });
+  assert.equal(reset.overlayTheme, "");
+  assert.equal(reset.overlayPresets.daily.theme, "");
+  assert.deepEqual(reset.overlayPresets.daily, overlayPresetProfile("daily"));
+}
 
 console.log("PASS: status bar settings, metric order and cell text");

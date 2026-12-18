@@ -51,3 +51,68 @@ test("column widths go as one value, so a width reset to automatic is dropped", 
   );
   assert.deepEqual(first, { behavior: { columnWidths: { pid: 90 } } });
 });
+
+test("preset position travels as one value and survives height-only edits", () => {
+  const position = {
+    monitor: "M",
+    dx: 10,
+    dy: 0,
+    align: "right",
+    anchor_x: 5,
+  };
+  const base = {
+    behavior: {
+      overlayPresets: { daily: { height: 44, position } },
+    },
+  };
+  // A height edit must not emit position at all; the merge keeps the old one.
+  const heightOnly = changedLeaves(base, {
+    behavior: {
+      overlayPresets: { daily: { height: 48, position } },
+    },
+  });
+  assert.deepEqual(heightOnly, {
+    behavior: { overlayPresets: { daily: { height: 48 } } },
+  });
+  const merged = mergePreferences(base, heightOnly);
+  assert.deepEqual(
+    merged.behavior.overlayPresets.daily.position,
+    position,
+    "height edit keeps the position",
+  );
+  // A reset emits position: null as one value and replaces the object.
+  const reset = changedLeaves(base, {
+    behavior: {
+      overlayPresets: { daily: { height: 48, position: null } },
+    },
+  });
+  assert.deepEqual(reset, {
+    behavior: { overlayPresets: { daily: { height: 48, position: null } } },
+  });
+  const cleared = mergePreferences(base, reset);
+  assert.equal(cleared.behavior.overlayPresets.daily.position, null);
+});
+
+test("overlayFieldOrder goes as one value so partial diffs are never sent", () => {
+  const base = {
+    behavior: {
+      overlayFieldOrder: { cpu: ["cpu"], gpu: ["gpu"], game: ["game"] },
+    },
+  };
+  const patch = changedLeaves(base, {
+    behavior: {
+      overlayFieldOrder: { cpu: ["gpu", "cpu"], gpu: ["gpu"], game: ["game"] },
+    },
+  });
+  assert.deepEqual(patch, {
+    behavior: {
+      overlayFieldOrder: { cpu: ["gpu", "cpu"], gpu: ["gpu"], game: ["game"] },
+    },
+  });
+  const same = changedLeaves(base, {
+    behavior: {
+      overlayFieldOrder: { cpu: ["cpu"], gpu: ["gpu"], game: ["game"] },
+    },
+  });
+  assert.deepEqual(same, {});
+});

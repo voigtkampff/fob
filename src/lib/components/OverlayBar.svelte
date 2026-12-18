@@ -5,7 +5,7 @@
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { settingsStore } from "$lib/stores/settings";
-  import { themeStore } from "$lib/stores/theme";
+  import { themeStore, paletteTokens } from "$lib/stores/theme";
   import {
     BLOCKS,
     overlaySettings,
@@ -18,13 +18,15 @@
   } from "$lib/utils/overlay.js";
   import { themes } from "$lib/definitions/themes";
   import { Thermometer, Gamepad2 } from "@lucide/svelte";
-  import { themeTokens } from "$lib/utils/theme-tokens.js";
-  import { t } from "$lib/i18n";
+  import { locale, t } from "$lib/i18n";
 
   let reading: Reading | null = $state(null);
   let throttle: "package" | "thermal" | null = $state(null);
   let throttleTimer: ReturnType<typeof setTimeout> | undefined;
   let interactive = $state(false);
+  // Alignment zone of the placement Rust made; the bar justifies its row
+  // the same way so content never drifts from the anchored edge.
+  let align = $state<"left" | "center" | "right">("center");
   let row: HTMLDivElement | undefined = $state();
   let lastWidth = 0;
   let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -55,9 +57,7 @@
     overlayTheme($settingsStore.behavior.overlayTheme, $themeStore, themes),
   );
   const colors = $derived(
-    Object.entries(
-      overlayColors(themeTokens(theme.colors, { name: theme.name })),
-    )
+    Object.entries(overlayColors(paletteTokens(theme)))
       .map(([k, v]) => `${k}:${v}`)
       .join(";"),
   );
@@ -169,8 +169,8 @@
       const shrink = width < lastWidth - 16;
       if (!grow && !shrink) return;
       lastWidth = width;
+      clearTimeout(shrinkTimer);
       if (shrink) {
-        clearTimeout(shrinkTimer);
         shrinkTimer = setTimeout(() => fit(width), 220);
         return;
       }
@@ -187,8 +187,11 @@
     if (width) fit(width);
   });
   let bar: HTMLDivElement | undefined = $state();
+  let inkContext: CanvasRenderingContext2D | null = null;
   function centreInk() {
-    const ctx = document.createElement("canvas").getContext("2d");
+    const ctx = (inkContext ??= document
+      .createElement("canvas")
+      .getContext("2d"));
     if (!ctx || !bar) return;
     const samples: [string, string, string][] = [
       ["--ob-shift-value", ".part", "0123456789"],
@@ -204,8 +207,11 @@
       bar.style.setProperty(name, `${shift.toFixed(2)}px`);
     }
   }
+  const inkKey = $derived(
+    [fitKey, theme.name, $locale, ...shown.map((cell) => cell.id)].join(":"),
+  );
   $effect(() => {
-    void shown;
+    void inkKey;
     void tick().then(() => document.fonts.ready.then(centreInk));
   });
   onMount(() => {
@@ -223,6 +229,15 @@
         () => false,
       );
     });
+    void listen<"left" | "center" | "right">("overlay-align", (e) => {
+      align = e.payload;
+    }).then(async (stop) => {
+      if (destroyed) return stop();
+      stops.push(stop);
+      align = await invoke<"left" | "center" | "right">("overlay_align").catch(
+        () => "center",
+      );
+    });
   });
   onDestroy(() => {
     destroyed = true;
@@ -233,26 +248,6 @@
   });
 </script>
 
-<svg class="ob-defs" aria-hidden="true" focusable="false">
-  <defs>
-    <linearGradient id="ob-fade-cpu" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" style="stop-color:var(--fob-cpu)" stop-opacity="0.3" />
-      <stop offset="1" style="stop-color:var(--fob-cpu)" stop-opacity="0" />
-    </linearGradient>
-    <linearGradient id="ob-fade-gpu" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" style="stop-color:var(--fob-gpu)" stop-opacity="0.3" />
-      <stop offset="1" style="stop-color:var(--fob-gpu)" stop-opacity="0" />
-    </linearGradient>
-    <linearGradient id="ob-fade-ram" x1="0" y1="0" x2="0" y2="1">
-      <stop
-        offset="0"
-        style="stop-color:var(--fob-memory)"
-        stop-opacity="0.3"
-      />
-      <stop offset="1" style="stop-color:var(--fob-memory)" stop-opacity="0" />
-    </linearGradient>
-  </defs>
-</svg>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={bar}
@@ -261,12 +256,37 @@
   class:compact={config.density === "compact"}
   style={colors}
   data-theme={theme.name}
+  data-align={align}
   style:--ob-height={`${config.height}px`}
   style:opacity={config.opacity / 100}
   onmousedown={(e) => {
     if (interactive && e.button === 0) void getCurrentWindow().startDragging();
   }}
 >
+  <svg class="ob-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ob-fade-cpu" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--fob-cpu)" stop-opacity="0.3" />
+        <stop offset="1" style="stop-color:var(--fob-cpu)" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="ob-fade-gpu" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--fob-gpu)" stop-opacity="0.3" />
+        <stop offset="1" style="stop-color:var(--fob-gpu)" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="ob-fade-ram" x1="0" y1="0" x2="0" y2="1">
+        <stop
+          offset="0"
+          style="stop-color:var(--fob-memory)"
+          stop-opacity="0.3"
+        />
+        <stop
+          offset="1"
+          style="stop-color:var(--fob-memory)"
+          stop-opacity="0"
+        />
+      </linearGradient>
+    </defs>
+  </svg>
   {#key platform() === "linux" ? paint : 0}<div class="row" bind:this={row}>
       {#each meta as m, mi (m.cell.key ?? m.cell.id)}
         {@const cell = m.cell}
@@ -357,6 +377,16 @@
   .bar {
     animation: ob-in 190ms var(--ease-aurora);
   }
+  /* Mirror the placement zone Rust anchored the window to. */
+  .bar[data-align="left"] {
+    justify-content: flex-start;
+  }
+  .bar[data-align="center"] {
+    justify-content: center;
+  }
+  .bar[data-align="right"] {
+    justify-content: flex-end;
+  }
   .bar {
     --ob-height: 44px;
     --ob-box: 14px;
@@ -386,13 +416,9 @@
     border-radius: 12px;
     box-shadow: inset 0 0 0 1px
       color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
-    backdrop-filter: blur(28px);
     user-select: none;
     cursor: default;
-    /* Windows first, named outright: WebView2 otherwise falls back per
-       glyph. Selawik (Segoe UI metrics) and Noto Sans CJK SC are the
-       closest Linux stand-ins, for the screenshots. */
-    --ob-font-latin: "Segoe UI", Selawik;
+    --ob-font-latin: "Inter", "Segoe UI", Selawik;
     --ob-font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC";
     font-family: var(--ob-font-latin), var(--ob-font-cjk), sans-serif;
     line-height: 1;
@@ -437,7 +463,7 @@
   .vc.gpu .chart .line {
     stroke: var(--fob-gpu);
   }
-  .vc.gpu .chart .line {
+  .vc.ram .chart .line {
     stroke: var(--fob-memory);
   }
   .vc.gameFps .value {
@@ -595,7 +621,7 @@
   .vc.ram {
     --ob-end: var(--fob-memory);
   }
-  .chart path {
+  .chart .line {
     fill: none;
     stroke: var(--ob-chart);
     stroke-width: 1.25;

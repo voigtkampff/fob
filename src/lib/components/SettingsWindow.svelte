@@ -48,7 +48,6 @@
     toggleChart,
     overlayThemeOptions,
     overlayTheme,
-    DOCKS,
     OPACITY_FLOOR,
     DEFAULT_OPACITY,
     type MetricId,
@@ -56,7 +55,7 @@
   import { dragReorder } from "$lib/utils/drag-reorder.js";
   import { moveNextTo, previewOrder } from "$lib/utils/layout-order.js";
   import { themes } from "$lib/definitions/themes";
-  import { themeStore, bindGlass } from "$lib/stores/theme";
+  import { themeStore } from "$lib/stores/theme";
   import ThemeDots from "./ThemeDots.svelte";
   const FIELD_ICONS = /** @type {Record<string, typeof Gauge>} */ {
     cpu: Gauge,
@@ -220,7 +219,6 @@
       );
       await settingsStore.init();
       await readDragged();
-      bindGlass();
       await emit("preferences-runtime-status-request");
     })();
     return () => {
@@ -414,7 +412,12 @@
                 </p>
               </div>
               <div class="shrink-0 pt-1">
-                <OpacitySlider describedby="mini-opacity-note" />
+                <OpacitySlider
+                  id="mini-opacity"
+                  key="miniBlur"
+                  fallback={50}
+                  describedby="mini-opacity-note"
+                />
               </div>
             </div>
             <div class="flex items-start justify-between gap-6">
@@ -443,9 +446,43 @@
           ><Card.Header
             ><Card.Title>{$t("settings.overlay")}</Card.Title></Card.Header
           ><Card.Content class="gap-5">
-            <p class="text-xs leading-relaxed text-muted-foreground">
-              {$t("settings.overlayLead")}
-            </p>
+            <div
+              class="flex items-center justify-between gap-4 rounded-[10px] border border-border/80 bg-foreground/[0.03] px-3.5 py-3"
+            >
+              <div class="flex items-start gap-2.5">
+                <Checkbox
+                  id="overlay-enabled"
+                  class="mt-0.5"
+                  checked={overlay.enabled}
+                  onCheckedChange={(value) =>
+                    saveOverlay({ overlayEnabled: value })}
+                />
+                <div>
+                  <Label for="overlay-enabled"
+                    >{$t("settings.overlayEnable")}</Label
+                  >
+                  <p
+                    class="mt-0.5 text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {$t("settings.overlayEnableNote")}
+                  </p>
+                </div>
+              </div>
+              <span
+                class="flex shrink-0 items-center gap-2 rounded-[8px] border border-border/70 px-2.5 py-1.5"
+                title={$t("settings.overlayLockNote")}
+              >
+                <Checkbox
+                  id="overlay-locked"
+                  checked={overlay.locked}
+                  onCheckedChange={(value) =>
+                    saveOverlay({ overlayLocked: value })}
+                />
+                <Label for="overlay-locked" class="text-xs font-medium"
+                  >{$t("settings.overlayLock")}</Label
+                >
+              </span>
+            </div>
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs text-muted-foreground"
                 >{$t("settings.overlayPreset")}</span
@@ -462,67 +499,148 @@
               <Button
                 variant="ghost"
                 size="sm"
-                class="h-8 px-2 text-xs text-muted-foreground"
+                class="ml-auto h-8 px-2 text-xs text-muted-foreground"
                 onclick={resetPreset}
                 >{$t("settings.overlayPresetReset")}</Button
               >
             </div>
-            <div class="flex flex-wrap items-center gap-3">
-              <span class="text-sm font-medium"
-                >{$t("settings.overlayDensity")}</span
+            <div
+              class="divide-y divide-border/50 overflow-hidden rounded-[10px] border border-border/70 bg-foreground/[0.02]"
+            >
+              <div
+                class="flex items-center justify-between gap-4 px-3.5 py-2.5"
               >
-              <ToggleGroup.Root
-                type="single"
-                value={overlay.density}
-                variant="outline"
-                size="sm"
-                aria-label={$t("settings.overlayDensity")}
-                onValueChange={(value) => {
-                  if (value === "normal" || value === "compact")
-                    saveOverlay({ overlayDensity: value });
-                }}
+                <div class="min-w-0">
+                  <Label for="overlay-theme"
+                    >{$t("settings.overlayTheme")}</Label
+                  >
+                  <p
+                    id="overlay-theme-note"
+                    class="mt-0.5 text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {$t("settings.overlayThemeNote")}
+                  </p>
+                </div>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger>
+                    {#snippet child({ props })}<button
+                        {...props}
+                        id="overlay-theme"
+                        type="button"
+                        aria-describedby="overlay-theme-note"
+                        class="flex h-8 w-[216px] shrink-0 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-sm"
+                        ><ThemeDots theme={overlayShown} /><span
+                          class="flex-1 truncate text-left"
+                          >{overlayOwn?.label ??
+                            $t("settings.overlayTheme.follow")}</span
+                        ><ChevronDown
+                          class="size-4 text-muted-foreground"
+                        /></button
+                      >{/snippet}
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content
+                    align="end"
+                    class="max-h-80 w-56 overflow-y-auto"
+                  >
+                    <DropdownMenu.RadioGroup
+                      value={overlayOwn?.name ?? ""}
+                      onValueChange={(value) =>
+                        saveOverlay({ overlayTheme: value })}
+                    >
+                      <DropdownMenu.RadioItem value="" closeOnSelect
+                        ><ThemeDots theme={$themeStore} />{$t(
+                          "settings.overlayTheme.follow",
+                        )}</DropdownMenu.RadioItem
+                      >
+                      <DropdownMenu.Separator />
+                      {#each overlayThemeOptions(themes) as option (option.value)}<DropdownMenu.RadioItem
+                          value={option.value}
+                          closeOnSelect
+                          ><ThemeDots
+                            theme={themes[option.value]}
+                          />{option.label}</DropdownMenu.RadioItem
+                        >{/each}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
+              </div>
+              <div
+                class="flex items-center justify-between gap-4 px-3.5 py-2.5"
               >
-                <ToggleGroup.Item value="normal"
-                  >{$t("settings.densityNormal")}</ToggleGroup.Item
-                ><ToggleGroup.Item value="compact"
-                  >{$t("settings.densityCompact")}</ToggleGroup.Item
+                <span class="text-sm font-medium"
+                  >{$t("settings.overlayDensity")}</span
                 >
-              </ToggleGroup.Root>
-              <span class="ml-2 text-sm font-medium"
-                >{$t("settings.overlayHeight")}</span
-              >
-              <input
-                type="range"
-                class="height-range w-40 cursor-pointer"
-                style:--fill={heightFill}
-                min="28"
-                max="56"
-                step="1"
-                value={overlay.height}
-                aria-label={$t("settings.overlayHeight")}
-                oninput={(e) =>
-                  saveOverlay({ overlayHeight: Number(e.currentTarget.value) })}
-              />
-              <span
-                class="w-12 text-right text-xs tabular-nums text-muted-foreground"
-                >{$t("settings.overlayHeightPx", { v: overlay.height })}</span
-              >
-            </div>
-            <div class="flex items-start gap-3">
-              <Checkbox
-                id="overlay-enabled"
-                class="mt-0.5"
-                checked={overlay.enabled}
-                onCheckedChange={(value) =>
-                  saveOverlay({ overlayEnabled: value })}
-              />
-              <div>
-                <Label for="overlay-enabled"
-                  >{$t("settings.overlayEnable")}</Label
+                <ToggleGroup.Root
+                  type="single"
+                  value={overlay.density}
+                  variant="outline"
+                  size="sm"
+                  class="shrink-0"
+                  aria-label={$t("settings.overlayDensity")}
+                  onValueChange={(value) => {
+                    if (value === "normal" || value === "compact")
+                      saveOverlay({ overlayDensity: value });
+                  }}
                 >
-                <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {$t("settings.overlayEnableNote")}
-                </p>
+                  <ToggleGroup.Item value="normal"
+                    >{$t("settings.densityNormal")}</ToggleGroup.Item
+                  ><ToggleGroup.Item value="compact"
+                    >{$t("settings.densityCompact")}</ToggleGroup.Item
+                  >
+                </ToggleGroup.Root>
+              </div>
+              <div
+                class="flex items-center justify-between gap-4 px-3.5 py-2.5"
+              >
+                <span class="text-sm font-medium"
+                  >{$t("settings.overlayHeight")}</span
+                >
+                <div class="flex shrink-0 items-center gap-[10px]">
+                  <input
+                    type="range"
+                    class="height-range cursor-pointer"
+                    style:--fill={heightFill}
+                    min="28"
+                    max="56"
+                    step="1"
+                    value={overlay.height}
+                    aria-label={$t("settings.overlayHeight")}
+                    oninput={(e) =>
+                      saveOverlay({
+                        overlayHeight: Number(e.currentTarget.value),
+                      })}
+                  />
+                  <span class="height-val"
+                    >{$t("settings.overlayHeightPx", {
+                      v: overlay.height,
+                    })}</span
+                  >
+                </div>
+              </div>
+              <div
+                class="flex items-center justify-between gap-4 px-3.5 py-2.5"
+              >
+                <div class="min-w-0">
+                  <Label for="overlay-opacity"
+                    >{$t("settings.overlayOpacity")}</Label
+                  >
+                  <p
+                    id="overlay-opacity-note"
+                    class="mt-0.5 text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {$t("settings.overlayOpacityNote")}
+                  </p>
+                </div>
+                <div class="shrink-0">
+                  <OpacitySlider
+                    id="overlay-opacity"
+                    key="overlayOpacity"
+                    fallback={DEFAULT_OPACITY}
+                    min={OPACITY_FLOOR}
+                    describedby="overlay-opacity-note"
+                    onchange={(v) => saveOverlay({ overlayOpacity: v })}
+                  />
+                </div>
               </div>
             </div>
             <div>
@@ -722,120 +840,6 @@
                   {/each}
                 </ul>
               </Tooltip.Provider>
-            </div>
-            <div class="flex items-start justify-between gap-6">
-              <div>
-                <p class="text-sm leading-none font-medium">
-                  {$t("settings.overlayDock")}
-                </p>
-                <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {$t("settings.overlayDockNote")}
-                </p>
-              </div>
-              <ToggleGroup.Root
-                type="single"
-                variant="outline"
-                size="sm"
-                class="shrink-0"
-                value={overlay.dock}
-                aria-label={$t("settings.overlayDock")}
-                onValueChange={(value) =>
-                  value && saveOverlay({ overlayDock: value })}
-              >
-                {#each DOCKS as dock}<ToggleGroup.Item value={dock} class="px-3"
-                    >{$t(`settings.overlayDock.${dock}`)}</ToggleGroup.Item
-                  >{/each}
-              </ToggleGroup.Root>
-            </div>
-            <div class="flex items-start justify-between gap-6">
-              <div>
-                <Label for="overlay-theme">{$t("settings.overlayTheme")}</Label>
-                <p
-                  id="overlay-theme-note"
-                  class="mt-1 text-xs leading-relaxed text-muted-foreground"
-                >
-                  {$t("settings.overlayThemeNote")}
-                </p>
-              </div>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger>
-                  {#snippet child({ props })}<button
-                      {...props}
-                      id="overlay-theme"
-                      type="button"
-                      aria-describedby="overlay-theme-note"
-                      class="flex h-8 w-56 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-sm"
-                      ><ThemeDots theme={overlayShown} /><span
-                        class="flex-1 truncate text-left"
-                        >{overlayOwn?.label ??
-                          $t("settings.overlayTheme.follow")}</span
-                      ><ChevronDown
-                        class="size-4 text-muted-foreground"
-                      /></button
-                    >{/snippet}
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content
-                  align="end"
-                  class="max-h-80 w-56 overflow-y-auto"
-                >
-                  <DropdownMenu.RadioGroup
-                    value={overlayOwn?.name ?? ""}
-                    onValueChange={(value) =>
-                      saveOverlay({ overlayTheme: value })}
-                  >
-                    <DropdownMenu.RadioItem value="" closeOnSelect
-                      ><ThemeDots theme={$themeStore} />{$t(
-                        "settings.overlayTheme.follow",
-                      )}</DropdownMenu.RadioItem
-                    >
-                    <DropdownMenu.Separator />
-                    {#each overlayThemeOptions(themes) as option (option.value)}<DropdownMenu.RadioItem
-                        value={option.value}
-                        closeOnSelect
-                        ><ThemeDots
-                          theme={themes[option.value]}
-                        />{option.label}</DropdownMenu.RadioItem
-                      >{/each}
-                  </DropdownMenu.RadioGroup>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </div>
-            <div class="flex items-start justify-between gap-6">
-              <div>
-                <Label for="overlay-opacity"
-                  >{$t("settings.overlayOpacity")}</Label
-                >
-                <p
-                  id="overlay-opacity-note"
-                  class="mt-1 text-xs leading-relaxed text-muted-foreground"
-                >
-                  {$t("settings.overlayOpacityNote")}
-                </p>
-              </div>
-              <div class="shrink-0 pt-1">
-                <OpacitySlider
-                  id="overlay-opacity"
-                  key="overlayOpacity"
-                  fallback={DEFAULT_OPACITY}
-                  min={OPACITY_FLOOR}
-                  describedby="overlay-opacity-note"
-                />
-              </div>
-            </div>
-            <div class="flex items-start gap-3">
-              <Checkbox
-                id="overlay-locked"
-                class="mt-0.5"
-                checked={overlay.locked}
-                onCheckedChange={(value) =>
-                  saveOverlay({ overlayLocked: value })}
-              />
-              <div>
-                <Label for="overlay-locked">{$t("settings.overlayLock")}</Label>
-                <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {$t("settings.overlayLockNote")}
-                </p>
-              </div>
             </div>
           </Card.Content></Card.Root
         >
@@ -1072,57 +1076,152 @@
     background: var(--fob-selected) !important;
     color: #101217;
   }
+  /* Same Aurora glass language as OpacitySlider: 4 px gradient track, white
+     core with a theme ring, hover/active halo, terminal square on TauCeti. */
   .height-range {
     appearance: none;
-    height: 16px;
+    /* Same 156px track as OpacitySlider so the two sliders align. */
+    width: 156px;
+    height: 14px;
     background: transparent;
   }
   .height-range::-webkit-slider-runnable-track {
-    height: 6px;
+    height: 4px;
     border-radius: 999px;
     background: linear-gradient(
       to right,
-      var(--primary) var(--fill),
-      color-mix(in oklab, var(--foreground) 16%, transparent) var(--fill)
+      color-mix(in srgb, var(--fob-selected, var(--primary)) 78%, transparent)
+        0%,
+      var(--fob-selected, var(--primary)) var(--fill),
+      color-mix(in srgb, var(--foreground) 13%, transparent) var(--fill)
     );
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  :global(html.light) .height-range::-webkit-slider-runnable-track {
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--fob-selected, var(--primary)) 78%, transparent)
+        0%,
+      var(--fob-selected, var(--primary)) var(--fill),
+      color-mix(in srgb, var(--foreground) 17%, transparent) var(--fill)
+    );
+  }
+  :global([data-theme="TauCeti"]) .height-range::-webkit-slider-runnable-track {
+    border-radius: 2px;
   }
   .height-range::-webkit-slider-thumb {
     appearance: none;
     width: 14px;
     height: 14px;
-    margin-top: -4px;
+    margin-top: -5px;
     border-radius: 50%;
-    background: var(--primary);
-    border: 2px solid var(--primary-foreground);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+    background: color-mix(
+      in srgb,
+      #ffffff 94%,
+      var(--fob-selected, var(--primary))
+    );
+    border: 2px solid var(--fob-selected, var(--primary));
+    box-shadow:
+      0 1px 4px rgb(0 0 0 / 0.35),
+      0 0 0 1px
+        color-mix(in srgb, var(--fob-selected, var(--primary)) 22%, transparent);
+    transition:
+      transform 140ms var(--ease-aurora, ease),
+      box-shadow 140ms var(--ease-aurora, ease);
+  }
+  .height-range:hover::-webkit-slider-thumb {
+    transform: scale(1.12);
+    box-shadow:
+      0 0 0 4px
+        color-mix(in srgb, var(--fob-selected, var(--primary)) 22%, transparent),
+      0 2px 6px rgb(0 0 0 / 0.38);
+  }
+  .height-range:active::-webkit-slider-thumb {
+    transform: scale(1.04);
+    box-shadow:
+      0 0 0 5px
+        color-mix(in srgb, var(--fob-selected, var(--primary)) 32%, transparent),
+      0 1px 4px rgb(0 0 0 / 0.35);
+  }
+  .height-range:focus-visible {
+    outline: none;
+  }
+  .height-range:focus-visible::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 4px
+        color-mix(in srgb, var(--fob-selected, var(--primary)) 36%, transparent),
+      0 1px 4px rgb(0 0 0 / 0.35);
+  }
+  :global([data-theme="TauCeti"]) .height-range::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    border-radius: 3px;
+    background: var(--fob-selected, #c9e018);
+    border: 1px solid #101217;
   }
   .height-range::-moz-range-track {
-    height: 6px;
+    height: 4px;
     border-radius: 999px;
-    background: color-mix(in oklab, var(--foreground) 16%, transparent);
+    background: color-mix(in srgb, var(--foreground) 13%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  :global(html.light) .height-range::-moz-range-track {
+    background: color-mix(in srgb, var(--foreground) 17%, transparent);
+  }
+  :global([data-theme="TauCeti"]) .height-range::-moz-range-track {
+    border-radius: 2px;
   }
   .height-range::-moz-range-progress {
-    height: 6px;
+    height: 4px;
     border-radius: 999px;
-    background: var(--primary);
+    background: var(--fob-selected, var(--primary));
   }
   .height-range::-moz-range-thumb {
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--primary);
-    border: 2px solid var(--primary-foreground);
+    background: color-mix(
+      in srgb,
+      #ffffff 94%,
+      var(--fob-selected, var(--primary))
+    );
+    border: 2px solid var(--fob-selected, var(--primary));
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
   }
-  .height-range:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-    border-radius: 4px;
+  :global([data-theme="TauCeti"]) .height-range::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--fob-selected, #c9e018);
+    border: 1px solid #101217;
+  }
+  .height-val {
+    /* Same 50px capsule as .fob-slider-val. */
+    width: 50px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    border: 1px solid var(--row-line, var(--border));
+    font-size: 11.5px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--foreground);
+    flex: none;
+  }
+  :global([data-theme="TauCeti"]) .height-val {
+    border-radius: 3px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 11px;
   }
   /* Section cards read as light glass on the themed surface, in all six
      themes; TauCeti keeps its square corners. */
   .settings-window :global([data-slot="card"]) {
     background: color-mix(in srgb, var(--foreground) 4%, transparent);
-    border: 1px solid var(--border);
+    border: 1px solid var(--divider);
     border-radius: 12px;
   }
   :global(html[data-theme="TauCeti"])

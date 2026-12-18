@@ -167,6 +167,39 @@ pub fn apply_settings_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Op
         .set(want, &mut Native(window))
 }
 
+/// The frameless about window tracks the main window's material but keeps
+/// its own state so neither window clears the other's backdrop.
+#[cfg(target_os = "windows")]
+static ABOUT_BACKDROP: std::sync::Mutex<BackdropState> = std::sync::Mutex::new(BackdropState {
+    requested: None,
+    applied: None,
+});
+
+#[cfg(target_os = "windows")]
+pub fn apply_about_backdrop(window: &WebviewWindow, want: MainBackdrop) -> Option<MainBackdrop> {
+    ABOUT_BACKDROP
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .set(want, &mut Native(window))
+}
+
+/// Startup glass for the frameless about window: same material and corner
+/// treatment as the main window until the first theme/blur sync corrects it.
+#[cfg(target_os = "windows")]
+pub fn setup_about_effects(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
+    apply_about_backdrop(window, MainBackdrop::Mica).ok_or("no about backdrop")?;
+    round_corners(window, false);
+    if let Ok(hwnd) = window.hwnd() {
+        keep_frame_active(hwnd.0 as isize);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn setup_about_effects(_window: &WebviewWindow) -> Result<(), ()> {
+    Ok(())
+}
+
 /// Startup glass for the frameless settings window: same material and corner
 /// treatment as the main window until the first theme/blur sync corrects it.
 #[cfg(target_os = "windows")]
@@ -202,11 +235,18 @@ pub async fn set_main_backdrop(
                 }
                 round_corners(&window, small);
             }
-            // The settings window is frameless glass too: one theme switch
-            // repaints both, and the mini window follows the corner style.
+            // The settings and about windows are frameless glass too: one
+            // theme switch repaints all of them, and the mini window follows
+            // the corner style.
             if let Some(window) = handle.get_webview_window("settings") {
                 if apply_settings_backdrop(&window, want).is_none() {
                     eprintln!("settings backdrop: none applied");
+                }
+                round_corners(&window, small);
+            }
+            if let Some(window) = handle.get_webview_window("about") {
+                if apply_about_backdrop(&window, want).is_none() {
+                    eprintln!("about backdrop: none applied");
                 }
                 round_corners(&window, small);
             }
