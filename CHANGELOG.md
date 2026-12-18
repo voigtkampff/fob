@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.1
+
+### 中文
+
+- 新增默认关闭的「自动切换游戏预设」选项（状态栏设置区，中英双语且持久化）：只读本地 Steam 安装路径、运行中 AppID 集合与 `appcache/appinfo.vdf` 元数据（按需缓存并支持失效更新，不联网、不新增 ETW 任务、不读取游戏进程内存），仅 `Game` 和 `Demo` 类型触发切换，排除 Blender、Wallpaper Engine 等 `Application`、`Tool`、`Video` 及未知类型。
+- 新增启动与退出防抖及运行时覆盖机制：游戏持续运行满 2 秒后切换至现有 `gaming` 预设，全部游戏退出满 5 秒后恢复先前预设；仅在运行时生效，不覆盖已保存的预设与自定义配置，并保持游戏指标采集需求与当前实际生效的预设同步。
+- 完善会话与窗口保护边界：在已有游戏证据的会话中手动切换预设会接管并暂停本次自动控制直到全部游戏退出，无游戏证据时手动切换不影响后续首款游戏触发；暂时失联不误切不抖动；状态栏关闭或隐藏时绝不自动打开，关闭开关后停止检测任务并释放资源。
+
+### English
+
+- Add an opt-in, default-off persisted setting in the status bar settings ("Automatically switch to the Gaming preset"): reads only the local Steam install path, running AppIDs, and `appcache/appinfo.vdf` metadata (cached on demand with invalidation; no network calls, no new ETW tasks, and no game process memory access), triggering only for `Game` and `Demo` apps while ignoring `Application`, `Tool`, `Video`, and unknown types such as Blender and Wallpaper Engine.
+- Add start/exit debouncing and runtime-only preset overrides: switches to the existing `gaming` preset after a game runs continuously for 2 seconds and restores the previous preset 5 seconds after all games exit, without overwriting saved presets or custom settings; game metric collection demand stays synchronized with the currently effective preset.
+- Tighten session and window safeguards: manual preset selection takes over and pauses auto-switching only when game evidence exists in the current session (until all games exit), so selecting a preset with no game running still allows the next game launch to trigger; temporary signal loss neither switches nor flaps; a closed or hidden status bar is never opened automatically, and disabling the option stops the watcher task cleanly.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.9.0
 
 ### 中文
