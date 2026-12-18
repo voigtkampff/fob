@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0
+
+### 中文
+
+- 全套界面升级为 Aurora 视觉体系，提供 6 套主题（Aurora、Lagoon、Ember、Frost、Sand 与不透明终端风 TauCeti），内置离线字体（Inter、Manrope、JetBrains Mono），主窗、设置窗与关于窗统一为无边框圆角玻璃壳，并支持实时调节窗口背景模糊度与自定义玻璃质感滑条。
+- 重构总览仪表盘与 9 个统一风格的详情抽屉（含多硬盘健康玻璃卡片），优化平滑曲线、悬停游标与迷你托盘窗口排版；迷你窗口支持全主题（含 TauCeti）独立调节玻璃通透度，并在低不透明度下保持文字清晰。
+- 重构进程页与空间分布页：进程表采用宽松行距与固定等宽指标进度条，放宽内存列避免大数值裁切，固定表头与操作列在低不透明度下同步半透磨砂；空间分布页支持 6 色分区映射、动态下钻用量条与更宽松的右侧文件夹列表留白。
+- 升级桌面状态栏：支持日常 / 精简 / 游戏三套预设并分别保存显示指标、排序、图表、密度、高度、外观主题、不透明度及屏幕位置；新增多显示器与多桌面兼容的智能左/中/右三区锚定对齐，开关数据项或调节高度时自动锚定对应边缘不漂移；重构设置页状态栏卡片为清晰四层排布。
+
+### English
+
+- Upgrade the UI to the Aurora design system with six themes (Aurora, Lagoon, Ember, Frost, Sand, and opaque terminal-style TauCeti), bundled offline fonts (Inter, Manrope, JetBrains Mono), unified frameless glass shells across the main, settings, and about windows, live window backdrop blur, and redesigned glass-accent sliders.
+- Rebuild the overview dashboard and all nine detail drawers (including multi-disk health glass cards) with smooth curves, hover cursors, and refreshed mini tray window layout; the mini window now supports independent glass translucency across all themes (including TauCeti) while keeping text readable.
+- Refine the Processes and Space pages: the process table uses roomier rows, fixed-width aligned metric bars, a wider RAM column to avoid clipping large values, and translucent frosted sticky headers and actions columns at low window opacity; the Space page features a six-tone treemap, live drill-down usage bar, and roomier right-hand folder list spacing.
+- Enhance the desktop status bar: the Daily, Compact, and Gaming presets now each persist metrics, order, mini charts, density, height, appearance theme, opacity, and screen position; add multi-monitor and virtual-desktop aware left/center/right edge-anchored alignment so toggling metrics or resizing never drifts the bar; reorganize the status bar settings card into a clear four-layer layout.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.8.32
 
 ### 中文
