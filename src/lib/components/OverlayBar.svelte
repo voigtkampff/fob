@@ -84,8 +84,8 @@
     })(),
   );
   const ARROW: Record<string, string> = {
-    "↓": "M4 0.5V8.5M1 5.5L4 8.5L7 5.5",
-    "↑": "M4 9.5V1.5M1 4.5L4 1.5L7 4.5",
+    "↓": "M4 1V9M1 6L4 9L7 6",
+    "↑": "M4 9V1M1 4L4 1L7 4",
   };
   const CW = 32;
   const CH = 9;
@@ -202,116 +202,6 @@
     })();
   });
   let bar: HTMLDivElement | undefined = $state();
-  /** How far below the container centre the layout engine puts the
-   * baseline for one font/size/line-height — measured with a hidden probe
-   * built from the element's own computed font, so no per-font magic
-   * offset can drift in. */
-  function baselineOffset(font: string) {
-    const box = document.createElement("div");
-    box.style.cssText =
-      "position:fixed;left:-9999px;top:0;height:44px;display:inline-flex;" +
-      "align-items:center;visibility:hidden;white-space:nowrap;";
-    const span = document.createElement("span");
-    span.style.font = font;
-    span.style.lineHeight = "1";
-    const marker = document.createElement("i");
-    marker.style.cssText =
-      "display:inline-block;width:0;height:0;vertical-align:baseline;";
-    span.append(marker);
-    box.append(span);
-    document.body.append(box);
-    const delta =
-      marker.getBoundingClientRect().top -
-      (box.getBoundingClientRect().top + 22);
-    box.remove();
-    return delta;
-  }
-
-  /** Vertical centre of the rasterised ink of `text`, in CSS px above the
-   * alphabetic baseline. Drawn on a 4x offscreen canvas and scanned at the
-   * 50% alpha cut — the ink the screen actually shows, not the font metrics'
-   * approximation of it (metrics claim a descent for glyphs that sit on the
-   * baseline). */
-  function inkCentreAboveBaseline(font: string, text: string, size: number) {
-    const S = 4;
-    const c = document.createElement("canvas");
-    const cc = c.getContext("2d", { willReadFrequently: true });
-    if (!cc) return size;
-    cc.font = font;
-    c.width = Math.max(8, Math.ceil(cc.measureText(text).width * S) + 8 * S);
-    c.height = Math.ceil(size * S * 3);
-    cc.font = font; // setting width resets the context
-    cc.scale(S, S);
-    cc.textBaseline = "alphabetic";
-    cc.fillStyle = "#fff";
-    const baselineY = c.height / 2;
-    cc.fillText(text, 2, baselineY / S);
-    const px = cc.getImageData(0, 0, c.width, c.height).data;
-    let top = -1;
-    let bot = -1;
-    for (let y = 0; y < c.height; y++) {
-      for (let x = 0; x < c.width; x++) {
-        if (px[(y * c.width + x) * 4 + 3] > 128) {
-          if (top < 0) top = y;
-          bot = y;
-          break;
-        }
-      }
-    }
-    if (top < 0) return size;
-    return (baselineY - (top + bot) / 2) / S;
-  }
-
-  function centreInk() {
-    if (!bar) return;
-    /* Four independent channels. The value channel samples
-       .vc:not(.gameFps) so the 17px game digits of the gaming preset can
-       never calibrate the 14px readings. Every channel calibrates against
-       the text actually on screen — ideograph and digit ink differs per
-       string, a fixed sample string mis-centres them. */
-    const channels: [string, string][] = [
-      ["--ob-shift-value", ".vc:not(.gameFps) .live"],
-      ["--ob-shift-fps", ".vc.gameFps .live"],
-      ["--ob-shift-latin", ".label:not(.cjk)"],
-      ["--ob-shift-cjk", ".label.cjk"],
-    ];
-    for (const [name, selector] of channels) {
-      const el = bar.querySelector<HTMLElement>(selector);
-      if (!el) {
-        bar.style.setProperty(name, "0px");
-        continue;
-      }
-      const style = getComputedStyle(el);
-      const size = parseFloat(style.fontSize);
-      const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const text = el.textContent?.trim();
-      if (!text) {
-        bar.style.setProperty(name, "0px");
-        continue;
-      }
-      // baseline lands `base` px below the centre; ink centre sits
-      // `ink` px above the baseline → move by ink - base.
-      const shift =
-        inkCentreAboveBaseline(font, text, size) - baselineOffset(font);
-      bar.style.setProperty(name, `${shift.toFixed(2)}px`);
-    }
-    /* Icons: centre the real geometry bbox on the bar centre. */
-    for (const sel of [".ticon", ".gicon"]) {
-      const svg = bar.querySelector<SVGGraphicsElement>(sel);
-      if (!svg) continue;
-      const bb = svg.getBBox();
-      const scale = svg.getBoundingClientRect().height / 24;
-      const off = (bb.y + bb.height / 2 - 12) * scale;
-      svg.style.transform = `translateY(${(-off).toFixed(2)}px)`;
-    }
-  }
-  const inkKey = $derived(
-    [fitKey, theme.name, $locale, ...shown.map((cell) => cell.id)].join(":"),
-  );
-  $effect(() => {
-    void inkKey;
-    void tick().then(() => document.fonts.ready.then(centreInk));
-  });
   onMount(() => {
     document.documentElement.dataset.overlay = "true";
     void settingsStore.init();
@@ -403,16 +293,14 @@
           ? chartPaths(history, chart.pick, chart.max)
           : null}
         {@const label = cell.label ?? $t(`overlay.short.${cell.id}`)}
-        <span
-          class="cell"
-          class:blockhead={cell.block}
-          class:groupstart={m.start && mi > 0}
-          >{#if DOTS[cell.id] && (cell.block || m.start)}<i
+        {#if m.start && mi > 0}<span class="sep" aria-hidden="true"
+          ></span>{/if}<span class="cell" class:blockhead={cell.block}
+          >{#if DOTS[cell.id] && (cell.block || m.start)}<span
               class="cdot"
               style={`background:${DOTS[cell.id]}`}
               aria-hidden="true"
 
-            ></i>{/if}{#if cell.id === "cpuTemp" || cell.id === "gpuTemp"}<Thermometer
+            ></span>{/if}{#if cell.id === "cpuTemp" || cell.id === "gpuTemp"}<Thermometer
               class="ticon"
               size={13}
               stroke-width={1.75}
@@ -422,46 +310,55 @@
               size={14}
               stroke-width={1.65}
               aria-hidden="true"
-            />{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
-              >{label}</span
-            >{/if}{#if !cell.block}<span
-              class="vc {cell.id}"
-              class:charted={chart}
-              ><span class="value {cell.id}"
-                >{#each cell.parts as part, i (i)}
-                  {@const prefixLen = PART_PREFIX_LEN[cell.id] ?? 0}
-                  {@const prefix = prefixLen ? part.slice(0, prefixLen) : ""}
-                  {@const body = prefixLen ? part.slice(prefixLen) : part}
-                  {@const ghost = partTemplate(cell.id, part).slice(prefixLen)}
-                  <span class="part"
-                    >{#if ARROW[prefix]}<svg
-                        class="arrow"
-                        viewBox="0 0 8 10"
-                        aria-label={prefix}><path d={ARROW[prefix]} /></svg
-                      >{:else if prefix}<span class="pprefix">{prefix}</span
-                      >{/if}<span class="pslot"
-                      ><span class="ghost" aria-hidden="true">{ghost}</span
-                      ><span class="live">{body}</span></span
-                    ></span
-                  >{/each}</span
-              >{#if chart && paths}<span class="chart-wrap"
-                  ><svg
-                    class="chart"
-                    viewBox={`0 0 ${CW} ${CH}`}
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                    ><path
-                      class="area"
-                      fill={`url(#ob-fade-${cell.id})`}
-                      d={paths.area}
-                    />
-                    <path class="line" d={paths.line} /></svg
-                  >{#if paths.end}<i
-                      class="ob-end"
-                      style={`left:${((paths.end[0] / CW) * 100).toFixed(3)}%;top:${((paths.end[1] / CH) * 100).toFixed(3)}%`}
-                      aria-hidden="true"
-                    ></i>{/if}</span
+            />{/if}{#if label || !cell.block}<span
+              class="tgroup"
+              class:fps={cell.id === "gameFps"}
+              >{#if label}<span class="label" class:cjk={CJK.test(label)}
+                  >{label}</span
+                >{/if}{#if !cell.block}<span
+                  class="vc {cell.id}"
+                  class:charted={chart}
+                  ><span class="value {cell.id}"
+                    >{#each cell.parts as part, i (i)}
+                      {@const prefixLen = PART_PREFIX_LEN[cell.id] ?? 0}
+                      {@const prefix = prefixLen
+                        ? part.slice(0, prefixLen)
+                        : ""}
+                      {@const body = prefixLen ? part.slice(prefixLen) : part}
+                      {@const ghost = partTemplate(cell.id, part).slice(
+                        prefixLen,
+                      )}
+                      <span class="part"
+                        >{#if ARROW[prefix]}<svg
+                            class="arrow"
+                            viewBox="0 0 8 10"
+                            aria-label={prefix}><path d={ARROW[prefix]} /></svg
+                          >{:else if prefix}<span class="pprefix">{prefix}</span
+                          >{/if}<span class="pslot"
+                          ><span class="ghost" aria-hidden="true">{ghost}</span
+                          ><span class="live">{body}</span></span
+                        ></span
+                      >{/each}</span
+                  ></span
                 >{/if}</span
+            >{/if}{#if !cell.block && chart && paths}<span
+              class="chart-wrap {cell.id}"
+              ><svg
+                class="chart"
+                viewBox={`0 0 ${CW} ${CH}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                ><path
+                  class="area"
+                  fill={`url(#ob-fade-${cell.id})`}
+                  d={paths.area}
+                />
+                <path class="line" d={paths.line} /></svg
+              >{#if paths.end}<span
+                  class="ob-end"
+                  style={`left:${((paths.end[0] / CW) * 100).toFixed(3)}%;top:${((paths.end[1] / CH) * 100).toFixed(3)}%`}
+                  aria-hidden="true"
+                ></span>{/if}</span
             >{/if}
           {#if throttle && cell.throttleAfter}
             <span
@@ -517,10 +414,6 @@
     --ob-gap-field: 10px;
     --ob-gap-group: 14px;
     --ob-pad-x: 10px;
-    --ob-shift-value: 0px;
-    --ob-shift-latin: 0px;
-    --ob-shift-cjk: 0px;
-    --ob-shift-fps: 0px;
 
     height: var(--ob-height);
     max-height: 100vh;
@@ -568,31 +461,43 @@
     height: 0;
   }
   .cdot {
+    display: block;
     width: 6px;
     height: 6px;
     border-radius: 50%;
     flex: none;
   }
-  /* Divider whitespace is symmetric: row gap + this margin make the left
-     side exactly --ob-gap-group, padding-left the right side. */
-  .cell + .cell.groupstart {
-    border-left: 1px solid
-      color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
-    margin-left: calc(var(--ob-gap-group) - var(--ob-gap-field));
-    padding-left: var(--ob-gap-group);
+  /* Explicit 1px divider element instead of text "|" or cell border-left,
+     centred by the row's flex alignment with symmetric group gaps. */
+  .sep {
+    display: block;
+    flex: none;
+    width: 1px;
+    height: 14px;
+    background: color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
+    margin: 0 calc(var(--ob-gap-group) - var(--ob-gap-field));
+  }
+  .bar.compact .sep {
+    height: 12px;
+  }
+  /* Every inline icon SVG renders as block so it never picks up a text
+     baseline descender gap. */
+  .bar :global(svg) {
+    display: block;
+    flex: none;
   }
   /* A block head keeps label-gap to its own first reading, not the wider
      field gap. */
   .cell.blockhead + .cell {
     margin-left: calc(var(--ob-gap-label) - var(--ob-gap-field));
   }
-  .vc.cpu .chart .line {
+  .chart-wrap.cpu .chart .line {
     stroke: var(--fob-cpu);
   }
-  .vc.gpu .chart .line {
+  .chart-wrap.gpu .chart .line {
     stroke: var(--fob-gpu);
   }
-  .vc.ram .chart .line {
+  .chart-wrap.ram .chart .line {
     stroke: var(--fob-memory);
   }
   .vc.gameFps .value {
@@ -612,6 +517,8 @@
   .vc.gameFps .value {
     font-size: 17px;
   }
+  /* Keep the bar's optical midline straight even next to the 17px FPS
+     digits by aligning the surrounding label on the shared baseline. */
   /* :global so the rules reach the <svg> roots rendered by the lucide
      child components — scoped .ticon/.gicon compile with the component
      hash and never match them. */
@@ -620,6 +527,7 @@
     height: 13px;
     color: var(--fob-temperature, var(--fob-io));
     flex: none;
+    transform: translateY(-0.5px);
   }
   .bar :global(.gicon) {
     width: 14px;
@@ -631,6 +539,7 @@
   .bar.compact :global(.gicon) {
     width: 12px;
     height: 12px;
+    transform: none;
   }
   .bar[data-theme="TauCeti"] {
     border-radius: 4px;
@@ -650,24 +559,31 @@
     display: inline-flex;
     align-items: center;
     gap: var(--ob-gap-label);
-    height: var(--ob-box);
   }
-  .label,
-  .part {
-    box-sizing: border-box;
+  /* Text group: labels, numbers, and units share one alphabetic baseline
+     with trimmed cap/alphabetic font metrics so the whole group centres
+     cleanly against dots, icons, dividers, and mini-charts. */
+  .tgroup {
     display: inline-flex;
-    align-items: center;
-    height: var(--ob-box);
+    align-items: baseline;
+    gap: var(--ob-gap-label);
     line-height: 1;
   }
   .label {
     color: var(--ob-accent);
     font-weight: var(--ob-label-weight);
     font-size: var(--ob-label-size);
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
   }
   .label.cjk {
     font-family: var(--ob-font-cjk), sans-serif;
     font-size: var(--ob-label-size-cjk);
+    transform: translateY(-1px);
+  }
+  .bar.compact .label.cjk {
+    transform: none;
   }
   .thr {
     display: inline-flex;
@@ -682,7 +598,6 @@
     font-size: 9px;
     font-weight: var(--ob-value-weight);
     letter-spacing: 0.04em;
-    transform: translateY(var(--ob-shift-latin));
   }
   .thr.thermal {
     color: var(--ob-fg);
@@ -691,7 +606,7 @@
     width: 7px;
     height: 9px;
     margin-right: 2px;
-    flex: none;
+    align-self: center;
   }
   .arrow path {
     fill: none;
@@ -700,52 +615,44 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .part {
-    transform: translateY(var(--ob-shift-value));
-  }
-  .vc.gameFps .part {
-    transform: translateY(var(--ob-shift-fps));
-  }
-  .label {
-    transform: translateY(var(--ob-shift-latin));
-  }
-  .label.cjk {
-    transform: translateY(var(--ob-shift-cjk));
-  }
   .value {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: flex-start;
     gap: var(--ob-gap-pair);
-    height: var(--ob-box);
     color: var(--ob-fg);
     font-size: var(--ob-value-size);
     font-weight: var(--ob-value-weight);
-    font-family: var(--ob-font-latin), sans-serif;
+    font-family: var(--ob-font-latin), var(--ob-font-cjk), sans-serif;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
+    line-height: 1;
   }
   .part {
+    display: inline-flex;
+    align-items: baseline;
     justify-content: flex-start;
+    line-height: 1;
   }
   /* Each reading stacks an invisible placeholder of the widest text it can
      ever render behind the live value: the cell keeps one width for good,
-     and the live text — right-aligned — never drags the units with it.
-     Prefixes (net arrows, disk R/W) sit outside the slot and never move. */
+     and the live text — left-aligned — hugs its label/prefix while spare
+     slot width stays to the right. */
   .pprefix {
     white-space: pre;
     margin-right: 2px;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
   }
-  .pslot,
-  .lslot {
+  .pslot {
     display: inline-grid;
-    align-items: center;
+    align-items: baseline;
   }
   .pslot > span {
     grid-area: 1 / 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
   }
-  /* Live text hugs its own label/prefix; the spare slot width falls to the
-     right of the reading, so the pinned total never moves. */
   .pslot .live {
     justify-self: start;
   }
@@ -764,6 +671,12 @@
     height: var(--ob-chart-h);
     margin-left: calc(var(--ob-gap-chart) - var(--ob-gap-label));
   }
+  .vc {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ob-gap-label);
+    line-height: 1;
+  }
   .chart {
     display: block;
     width: 100%;
@@ -780,19 +693,19 @@
     box-shadow: 0 0 6px 1px color-mix(in oklab, var(--ob-end) 75%, transparent);
     pointer-events: none;
   }
-  .vc.cpu {
+  .chart-wrap.cpu {
     --ob-end: var(--fob-cpu);
   }
-  .vc.gpu {
+  .chart-wrap.gpu {
     --ob-end: var(--fob-gpu);
   }
-  .vc.ram {
+  .chart-wrap.ram {
     --ob-end: var(--fob-memory);
   }
-  .vc.disk {
+  .chart-wrap.disk {
     --ob-end: var(--fob-io);
   }
-  .vc.net {
+  .chart-wrap.net {
     --ob-end: var(--fob-cpu);
   }
   .chart .line {
@@ -803,11 +716,5 @@
   }
   .chart .area {
     stroke: none;
-  }
-  .vc {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ob-gap-label);
-    height: var(--ob-box);
   }
 </style>
