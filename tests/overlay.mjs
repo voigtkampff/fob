@@ -18,7 +18,6 @@ import {
   cells,
   reorderMetric,
   dropSlot,
-  inkShift,
   overlayOpacity,
   chartFor,
   OPACITY_FLOOR,
@@ -33,6 +32,9 @@ import {
   overlayPresetPatch,
   saveOverlayPreset,
   applyOverlayPreset,
+  SLOT_TEMPLATES,
+  PART_PREFIX_LEN,
+  partTemplate,
 } from "../src/lib/utils/overlay.js";
 
 const defaults = JSON.parse(
@@ -757,40 +759,6 @@ assert.deepEqual(reorderMetric(four, 0, dropSlot(120, rowsY)), [
   "net",
   "cpu",
 ]);
-// Ink centring from font metrics (11px; YaHei UI-like tall metrics vs a
-// font whose ascent+descent equals the size).
-const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
-close(
-  inkShift(10, {
-    fontBoundingBoxAscent: 8,
-    fontBoundingBoxDescent: 2,
-    actualBoundingBoxAscent: 6,
-    actualBoundingBoxDescent: 0,
-  }),
-  0,
-);
-// Ideographs (ink 9.5 above / 1.2 below baseline) in a font with 11.6 / 3.0
-// metrics: baseline at 9.8, ink centre 5.65, so 0.15 px up.
-close(
-  inkShift(11, {
-    fontBoundingBoxAscent: 11.6,
-    fontBoundingBoxDescent: 3,
-    actualBoundingBoxAscent: 9.5,
-    actualBoundingBoxDescent: 1.2,
-  }),
-  -0.15,
-);
-// Digits sit on the baseline with no descent; in a 13px box whose metrics
-// are 13 / 3, the baseline is at 11.5 and the ink centre at 6.85: 0.35 px up.
-close(
-  inkShift(13, {
-    fontBoundingBoxAscent: 13,
-    fontBoundingBoxDescent: 3,
-    actualBoundingBoxAscent: 9.3,
-    actualBoundingBoxDescent: 0,
-  }),
-  -0.35,
-);
 // Preset auto-save: customisations live in the active preset's profile and
 // survive switching presets and switching back; reset only touches that one.
 {
@@ -911,4 +879,180 @@ close(
   assert.deepEqual(reset.overlayPresets.daily, overlayPresetProfile("daily"));
 }
 
-console.log("PASS: status bar settings, metric order and cell text");
+// Fixed-width slots: every metric renders its widest possible text as an
+// invisible placeholder, so the window never chases the digits. Walk each
+// metric's boundary values (minimum, typical, dashes, maximum) and check the
+// template covers what cells() can actually emit. Character counts are a
+// proxy — digits are tabular — the pixel truth is checked in the browser
+// sweep (scripts/overlay-width-check.py).
+{
+  const GIB = 1024 ** 3;
+  const MIB = 1024 ** 2;
+  for (const id of METRICS) {
+    const templates = SLOT_TEMPLATES[id];
+    assert.ok(
+      Array.isArray(templates) && templates.length > 0,
+      `${id} has slot templates`,
+    );
+    for (const t of templates)
+      assert.ok(t.length > 0, `${id} templates non-empty`);
+  }
+  /** Boundary readings per metric: [label, reading patch]. */
+  const battery = /** @type {[string, Record<string, any>][]} */ ([
+    ["cpu", { cpu: 0 }],
+    ["cpu", { cpu: 4.2 }],
+    ["cpu", { cpu: 99.9 }],
+    ["cpu", { cpu: 100 }],
+    ["cpu", { cpu: null }],
+    ["gpu", { gpu: null }],
+    ["cpuTemp", { cpuTemp: 0 }],
+    ["cpuTemp", { cpuTemp: 55.6 }],
+    ["cpuTemp", { cpuTemp: 100 }],
+    ["cpuTemp", { cpuTemp: null }],
+    ["gpuTemp", { gpuTemp: null }],
+    ["cpuPower", { cpuPower: 0 }],
+    ["cpuPower", { cpuPower: 45 }],
+    ["cpuPower", { cpuPower: 999 }],
+    ["cpuPower", { cpuPower: null }],
+    ["power", { gpuPower: null }],
+    ["cpuVoltage", { cpuVoltage: 0 }],
+    ["cpuVoltage", { cpuVoltage: 0.05 }],
+    ["cpuVoltage", { cpuVoltage: 1.28, cpuVoltageSource: "measured" }],
+    ["cpuVoltage", { cpuVoltage: 1.5, cpuVoltageSource: "requested" }],
+    ["cpuVoltage", { cpuVoltage: null }],
+    ["cpuClock", { cpuClock: 0 }],
+    ["cpuClock", { cpuClock: 1000 }],
+    ["cpuClock", { cpuClock: 5320 }],
+    ["cpuClock", { cpuClock: 8200 }],
+    ["cpuClock", { cpuClock: null }],
+    ["ram", { ramUsed: 0 }],
+    ["ram", { ramUsed: 13.4 * GIB }],
+    ["ram", { ramUsed: 999.9 * GIB }],
+    ["ram", { ramUsed: null }],
+    ["vram", { vramUsed: null }],
+    ["disk", { diskRead: 0, diskWrite: 0 }],
+    ["disk", { diskRead: 940 * MIB, diskWrite: 12 * 1024 }],
+    ["disk", { diskRead: 999 * MIB, diskWrite: 999 * MIB }],
+    // shortRate rounds 999.5+ up to the next magnitude: "1000M" is real.
+    ["disk", { diskRead: 999.5 * MIB, diskWrite: 999.5 * MIB }],
+    ["disk", { diskRead: null, diskWrite: null }],
+    ["net", { netRx: 0, netTx: 0 }],
+    ["net", { netRx: 1023, netTx: 2048 }],
+    // formatRate renders 99.95 as "100.0" at the next unit: the widest
+    // string it can emit (~105 MB/s bursts hit it).
+    ["net", { netRx: 99.95 * 1024, netTx: 99.95 * 1024 ** 2 }],
+    ["net", { netRx: 1023 * MIB, netTx: 1023 * MIB }],
+    ["net", { netRx: 99.95 * MIB, netTx: 1023.5 * MIB }],
+    ["net", { netRx: 999 * GIB, netTx: null }],
+    ["net", { netRx: null, netTx: null }],
+    [
+      "gameFps",
+      {
+        game: {
+          active: true,
+          status: "ok",
+          fps: 0,
+          low1Fps: 0,
+          frameTimeMs: 0,
+          inputLatencyMs: 0,
+        },
+      },
+    ],
+    [
+      "gameFps",
+      {
+        game: {
+          active: true,
+          status: "ok",
+          fps: 9,
+          low1Fps: 9,
+          frameTimeMs: 4.1,
+          inputLatencyMs: 1,
+        },
+      },
+    ],
+    [
+      "gameFps",
+      {
+        game: {
+          active: true,
+          status: "ok",
+          fps: 240,
+          low1Fps: 240,
+          frameTimeMs: 120.5,
+          inputLatencyMs: 240,
+        },
+      },
+    ],
+    [
+      "gameFps",
+      {
+        game: {
+          active: true,
+          status: "ok",
+          fps: 999,
+          low1Fps: 999,
+          frameTimeMs: 999.9,
+          inputLatencyMs: 999,
+        },
+      },
+    ],
+    [
+      "gameFps",
+      {
+        game: {
+          active: false,
+          status: "idle",
+          fps: null,
+          low1Fps: null,
+          frameTimeMs: null,
+          inputLatencyMs: null,
+        },
+      },
+    ],
+  ]);
+  for (const [id, patch] of battery) {
+    const cellsOut = cells(patch, [id]);
+    assert.ok(
+      cellsOut.some((c) => c.id === id),
+      `${id} renders in its block`,
+    );
+    for (const cell of cellsOut) {
+      if (cell.block || !cell.parts.length) continue;
+      for (const part of cell.parts) {
+        const template = partTemplate(cell.id, part);
+        assert.ok(
+          template.length > 0,
+          `${cell.id} part "${part}" has a template`,
+        );
+        assert.ok(
+          template.length >= part.length,
+          `template "${template}" covers "${part}"`,
+        );
+        const prefixLen = PART_PREFIX_LEN[cell.id] ?? 0;
+        if (prefixLen) {
+          assert.equal(
+            template.slice(0, prefixLen),
+            part.slice(0, prefixLen),
+            `prefix of "${template}" matches "${part}"`,
+          );
+        } else if (part !== "—") {
+          // Units stay put: the live text and its placeholder end alike.
+          const suffix = (s) => s.match(/[^\d]*$/)[0];
+          assert.ok(
+            template.endsWith(suffix(part)),
+            `template "${template}" keeps the "${suffix(part)}" suffix of "${part}"`,
+          );
+        }
+      }
+    }
+  }
+  // The formatter edges the templates were sized against.
+  assert.equal(shortRate(999.5 * MIB), "1000M");
+  assert.equal(shortRate(999 * MIB), "999M");
+  assert.equal(shortRate(999), "999B");
+}
+
+console.log(
+  "PASS: status bar settings, metric order, cell text and slot templates",
+);
