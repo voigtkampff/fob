@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.2
+
+### 中文
+
+- 修复部分 Steam 游戏（如《流放之路 2》）无法触发游戏预设的问题：支持 Steam 新版 appinfo 分片元数据文件（`appcache/appinfo` 下的 `.vdf` 分片），保持对旧单文件格式的兼容，按分片增量缓存并支持失效更新，全程只读、无新依赖、不联网。
+- 修复状态栏总宽度随读数位数变化而反复伸缩的问题：每个指标槽位按最宽文本固定占位，数字跳动不再触发重排，仅在密度、主题、预设、指标集或高度等布局变化时重排一次。
+- 统一状态栏排版：标签、数值、图标、圆点与分隔线全部对齐到同一水平中线，中英文标签与读数间距由统一 token 控制，修复硬盘/网络曲线渐变区域不渲染的问题，并确保图标颜色在各主题间正确取色。
+
+### English
+
+- Fix some Steam games (such as Path of Exile 2) not triggering the gaming preset: support Steam's new sharded appinfo metadata files (`.vdf` shards under `appcache/appinfo`) while keeping the legacy single-file format working, with per-shard incremental caching and invalidation; entirely read-only, no new dependencies, no network calls.
+- Fix the status bar's total width bouncing whenever readings changed digit count: every metric slot is pinned to its widest-text placeholder so digit changes never trigger reflow, and reflow happens exactly once for real layout changes (density, theme, preset, metric set, height).
+- Unify status-bar typography: labels, values, icons, dots and dividers are all centered on one horizontal midline, CJK/latin labels and readings use shared spacing tokens, the disk/network chart gradient regions render again, and icons pick up their colors correctly across themes.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.9.1
 
 ### 中文
