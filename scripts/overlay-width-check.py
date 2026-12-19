@@ -274,8 +274,8 @@ COLORS = """
 () => {
   const cs = (el) => (el ? getComputedStyle(el).color : null);
   const vc = (id) =>
-    document.querySelector(`.row .vc.${id}`) &&
-    getComputedStyle(document.querySelector(`.row .vc.${id}`))
+    document.querySelector(`.row .chart-wrap.${id}`) &&
+    getComputedStyle(document.querySelector(`.row .chart-wrap.${id}`))
       .getPropertyValue("--ob-end").trim();
   return {
     ticon: cs(document.querySelector(".row .ticon")),
@@ -421,15 +421,13 @@ def horizontal_gaps(page, tag):
                 ]);
         }
         const divs = [];
-        const cells = [...bar.querySelectorAll(".cell")];
-        for (let i = 1; i < cells.length; i++) {
-            if (!cells[i].classList.contains("groupstart")) continue;
-            const r = cells[i].getBoundingClientRect();
-            const prev = cells[i - 1].getBoundingClientRect();
-            const inner = cells[i].firstElementChild;
+        for (const sep of bar.querySelectorAll(".sep")) {
+            const r = sep.getBoundingClientRect();
+            const prev = sep.previousElementSibling?.getBoundingClientRect();
+            const next = sep.nextElementSibling?.getBoundingClientRect();
             divs.push([
-                r.left - prev.right,
-                inner ? inner.getBoundingClientRect().left - r.left - 1 : null,
+                prev ? r.left - prev.right : null,
+                next ? next.left - r.right : null,
             ]);
         }
         return { labelGap, groupGap, pairs, divs };
@@ -455,8 +453,8 @@ def make_segments(page, raw_path, state):
     xs = page.evaluate(
         """() => {
         const bar = document.querySelector(".bar").getBoundingClientRect();
-        return [...document.querySelectorAll(".bar .cell.groupstart")].map(
-            (c) => c.getBoundingClientRect().left - bar.left,
+        return [...document.querySelectorAll(".bar .sep")].map(
+            (s) => s.getBoundingClientRect().left - bar.left,
         );
     }""",
     )

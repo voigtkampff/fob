@@ -541,6 +541,9 @@
     height: 12px;
     transform: none;
   }
+  .bar.compact .vc:not(.gameFps) .pslot {
+    transform: translateY(0.5px);
+  }
   .bar[data-theme="TauCeti"] {
     border-radius: 4px;
     box-shadow: inset 3px 0 var(--fob-memory);
