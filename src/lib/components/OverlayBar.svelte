@@ -560,12 +560,12 @@
     align-items: center;
     gap: var(--ob-gap-label);
   }
-  /* Text group: labels, numbers, and units share one alphabetic baseline
-     with trimmed cap/alphabetic font metrics so the whole group centres
-     cleanly against dots, icons, dividers, and mini-charts. */
+  /* Text group: labels, numbers, and units trim their cap/alphabetic font
+     metrics and share the bar's optical midline alongside dots, icons,
+     dividers, and mini-charts. */
   .tgroup {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--ob-gap-label);
     line-height: 1;
   }
@@ -580,10 +580,6 @@
   .label.cjk {
     font-family: var(--ob-font-cjk), sans-serif;
     font-size: var(--ob-label-size-cjk);
-    transform: translateY(-1px);
-  }
-  .bar.compact .label.cjk {
-    transform: none;
   }
   .thr {
     display: inline-flex;
@@ -607,6 +603,7 @@
     height: 9px;
     margin-right: 2px;
     align-self: center;
+    transform: translateY(-0.5px);
   }
   .arrow path {
     fill: none;
@@ -617,7 +614,7 @@
   }
   .value {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: flex-start;
     gap: var(--ob-gap-pair);
     color: var(--ob-fg);
@@ -630,7 +627,7 @@
   }
   .part {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: flex-start;
     line-height: 1;
   }
@@ -646,7 +643,7 @@
   }
   .pslot {
     display: inline-grid;
-    align-items: baseline;
+    align-items: center;
   }
   .pslot > span {
     grid-area: 1 / 1;
@@ -673,7 +670,7 @@
   }
   .vc {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--ob-gap-label);
     line-height: 1;
   }
