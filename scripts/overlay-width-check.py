@@ -132,6 +132,35 @@ MOCK = """
 """
 
 
+def make_history(
+    n=24, cpu=40, gpu=35, mem=55, disk=8e6, net=3e5, hot=False
+):
+    """Synthetic history samples (snake_case, as sampling::Sample serialises)
+    so the mini charts, area gradients and end dots actually render."""
+    out = []
+    for i in range(n):
+        out.append(
+            {
+                "timestamp": i,
+                "interval": 1000,
+                "cpu": (cpu if not hot else 95) + 10 * ((i * 37) % 5 - 2),
+                "memory": mem,
+                "received": net * (1 + (i % 7) / 10),
+                "sent": net / 4,
+                "gpus": {"0": gpu + 8 * ((i * 13) % 4 - 1)},
+                "cpu_temp": 88 if hot else 55,
+                "gpu_temp": 84 if hot else 52,
+                "disk_read": disk * (1 + (i % 5) / 8),
+                "disk_write": disk / 3,
+            }
+        )
+    return out
+
+
+EMBER_HISTORY = make_history()
+EMBER_HISTORY_HOT = make_history(hot=True, disk=9.5e8, net=1.02e9)
+
+
 def make_reading(
     cpu=0,
     cpu_temp=0,
@@ -154,6 +183,7 @@ def make_reading(
     latency=0,
     game_ok=True,
     throttle=None,
+    history=None,
 ):
     return {
         "cpu": cpu,
@@ -184,7 +214,7 @@ def make_reading(
         },
         "throttle": throttle,
         "paused": False,
-        "history": [],
+        "history": history if history is not None else [],
     }
 
 
@@ -205,6 +235,7 @@ TYPICAL = make_reading(
     gpu=38, gpu_temp=52, ram_used=18.4 * GIB, vram_used=9.2 * GIB,
     disk_read=12 * MIB, disk_write=3 * MIB, net_rx=84 * 1024, net_tx=2048,
     gpu_power=120, fps=144, low1=121, frame_ms=6.9, latency=12,
+    history=EMBER_HISTORY,
 )
 MINIMUM = make_reading(
     cpu=0, cpu_temp=0, cpu_voltage=0.0, cpu_clock=0, cpu_power=0,
@@ -222,6 +253,7 @@ MAXIMUM = make_reading(
     # under the next unit.
     net_rx=1023 * MIB, net_tx=99.95 * MIB, gpu_power=999,
     fps=999, low1=999, frame_ms=999.9, latency=999,
+    history=EMBER_HISTORY_HOT,
 )
 DASHES = make_reading(
     cpu=None, cpu_temp=None, cpu_voltage=None, cpu_voltage_source=None,
@@ -235,6 +267,26 @@ NET_STORM = make_reading(
     net_rx=1023, net_tx=0,
 )
 FPS_FLICKER = make_reading(fps=9, low1=4, frame_ms=4.1, latency=1)
+
+COLORS = """
+() => {
+  const cs = (el) => (el ? getComputedStyle(el).color : null);
+  const vc = (id) =>
+    document.querySelector(`.row .vc.${id}`) &&
+    getComputedStyle(document.querySelector(`.row .vc.${id}`))
+      .getPropertyValue("--ob-end").trim();
+  return {
+    ticon: cs(document.querySelector(".row .ticon")),
+    gicon: cs(document.querySelector(".row .gicon")),
+    body: cs(document.body),
+    bar: cs(document.querySelector(".bar")),
+    endDisk: vc("disk"),
+    endNet: vc("net"),
+    fadeDisk: !!document.getElementById("ob-fade-disk"),
+    fadeNet: !!document.getElementById("ob-fade-net"),
+  };
+}
+"""
 
 MEASURE = """
 () => {
@@ -471,6 +523,83 @@ def main() -> int:
                     fits_count(page) == count and not page.evaluate(MEASURE)["badge"],
                     f"{name}: THR badge clears with one refit",
                 )
+
+            # Cross-theme inversion: the main window runs the LIGHT Frost
+            # theme while the status bar runs dark Ember. Lucide child
+            # icons must take the bar's semantic colours, never inherit the
+            # body's light foreground.
+            print("[cross-theme frost-main + ember-bar]")
+            ctx = browser.new_context(
+                viewport={"width": 1280, "height": 720},
+                device_scale_factor=2,
+            )
+            page2 = ctx.new_page()
+            page2.on("pageerror", lambda e: errors.append(str(e)))
+            page2.add_init_script(
+                f"window.__foConfig = {json.dumps(DEFAULT_CONFIG)};"
+            )
+            page2.add_init_script(
+                "try { localStorage.setItem('theme', 'Frost'); } catch {}"
+            )
+            page2.add_init_script(MOCK)
+            page2.goto(URL, wait_until="load", timeout=120_000)
+            page2.wait_for_selector(".row .part", timeout=60_000)
+            set_reading(page2, {**TYPICAL, "history": EMBER_HISTORY})
+            settle(page2, 2.5)
+            before = fits_count(page2)
+            set_behavior(
+                page2,
+                overlayTheme="Ember",
+                overlayChartMetrics=["cpu", "gpu", "ram", "disk", "net"],
+                # opacity 60 over the light browser page would wash the bar
+                # out; the real window is transparent over the desktop.
+                overlayOpacity=100,
+            )
+            count = wait_fits(page2, before + 1)
+            time.sleep(0.4)
+            check(
+                fits_count(page2) == count,
+                "frost/ember: layout change refits exactly once",
+            )
+            settle(page2)
+            emulate_fit(page2)
+            base = page2.evaluate(MEASURE)
+            cols = page2.evaluate(COLORS)
+            check(
+                cols["ticon"] == "rgb(255, 210, 123)",
+                f"ticon takes Ember --fob-temperature, got {cols['ticon']}",
+            )
+            check(
+                cols["gicon"] == "rgb(136, 222, 176)",
+                f"gicon takes Ember --fob-ok, got {cols['gicon']}",
+            )
+            check(
+                cols["body"] not in (cols["ticon"], cols["gicon"]),
+                f"icons do not inherit the body foreground ({cols['body']})",
+            )
+            check(cols["bar"] != cols["body"], "bar pins its own foreground")
+            check(cols["fadeDisk"] and cols["fadeNet"], "disk/net gradients defined")
+            check(
+                bool(cols["endDisk"]) and bool(cols["endNet"]),
+                f"disk/net end-dot colour pinned "
+                f"({cols['endDisk']!r} / {cols['endNet']!r})",
+            )
+            for label, reading in [
+                ("maximum", {**MAXIMUM, "history": EMBER_HISTORY_HOT}),
+                ("typical", {**TYPICAL, "history": EMBER_HISTORY}),
+            ]:
+                before = fits_count(page2)
+                set_reading(page2, reading)
+                settle(page2)
+                emulate_fit(page2)
+                after = page2.evaluate(MEASURE)
+                check(
+                    fits_count(page2) == before,
+                    f"frost/ember/{label}: overlay_fit not called while reading changes",
+                )
+                same_widths(base, after, f"frost/ember/{label}")
+                page2.screenshot(path=str(REPORTS / f"ember-{label}.png"))
+            ctx.close()
 
             # Layout-signature changes must refit even at identical readings:
             # density, height, theme, metric set.

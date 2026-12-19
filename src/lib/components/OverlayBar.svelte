@@ -290,6 +290,14 @@
           stop-opacity="0"
         />
       </linearGradient>
+      <linearGradient id="ob-fade-disk" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--fob-io)" stop-opacity="0.3" />
+        <stop offset="1" style="stop-color:var(--fob-io)" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="ob-fade-net" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--fob-cpu)" stop-opacity="0.3" />
+        <stop offset="1" style="stop-color:var(--fob-cpu)" stop-opacity="0" />
+      </linearGradient>
     </defs>
   </svg>
   {#key platform() === "linux" ? paint : 0}<div class="row" bind:this={row}>
@@ -430,6 +438,11 @@
     display: flex;
     align-items: center;
     box-sizing: border-box;
+    /* Pin the bar's own text colour: child-component icons (lucide) carry
+       no scoped colour of their own and would otherwise inherit the main
+       window's body foreground — which inverts against a dark bar when the
+       main window runs a light theme. */
+    color: var(--ob-fg);
     background: var(--ob-bg);
     border: 1px solid transparent;
     border-radius: 12px;
@@ -500,13 +513,16 @@
   .vc.gameFps .value {
     font-size: 17px;
   }
-  .ticon {
+  /* :global so the rules reach the <svg> roots rendered by the lucide
+     child components — scoped .ticon/.gicon compile with the component
+     hash and never match them. */
+  .bar :global(.ticon) {
     width: 15px;
     height: 15px;
     color: var(--fob-temperature, var(--fob-io));
     flex: none;
   }
-  .gicon {
+  .bar :global(.gicon) {
     width: 15px;
     height: 15px;
     color: var(--fob-ok);
@@ -570,7 +586,7 @@
   .arrow {
     width: 7px;
     height: 9px;
-    margin-right: 1px;
+    margin-right: 2px;
     flex: none;
   }
   .arrow path {
@@ -664,6 +680,12 @@
   }
   .vc.ram {
     --ob-end: var(--fob-memory);
+  }
+  .vc.disk {
+    --ob-end: var(--fob-io);
+  }
+  .vc.net {
+    --ob-end: var(--fob-cpu);
   }
   .chart .line {
     fill: none;
