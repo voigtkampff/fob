@@ -617,6 +617,64 @@ export function rateFull(v) {
   const r = formatRate(v);
   return r.unit ? `${r.value} ${r.unit}` : r.value;
 }
+
+/** The widest text each metric slot can render. The bar stacks an invisible
+ * copy of it behind every live reading, so the window width follows the
+ * layout, never the digits. Digits are tabular, so what decides is the
+ * longest glyph run each formatter can produce:
+ * - percent stops at "100%"; temperatures and watts at three digits;
+ * - voltage and clock keep the d.dd shape ("8.88V", "8.88GHz");
+ * - ram/vram keep d.dG; a 1 TB stick would outgrow it (documented edge);
+ * - disk: shortRate rounds 999.5+ up, so "1000M" is the true maximum;
+ * - net: formatRate renders "100.0 MB/s" for rates just under 100 at the
+ *   next unit (≈105 MB/s bursts) — a digit plus a period wider than
+ *   "1023 MB/s", and the widest string the formatter can emit;
+ * - game fields: three digits cover every realistic fps / ms / latency.
+ * @type {Record<MetricId, string[]>}
+ */
+export const SLOT_TEMPLATES = /** @type {Record<MetricId, string[]>} */ ({
+  cpu: ["100%"],
+  gpu: ["100%"],
+  cpuTemp: ["888°C"],
+  gpuTemp: ["888°C"],
+  cpuPower: ["888W"],
+  power: ["888W"],
+  cpuVoltage: ["8.88V"],
+  cpuClock: ["8.88GHz"],
+  ram: ["888.8G"],
+  vram: ["888.8G"],
+  disk: ["R 1000M", "W 1000M"],
+  net: ["↓100.0 MB/s", "↑100.0 MB/s"],
+  gameFps: ["888"],
+  gameLow1: ["888"],
+  gameFrameTime: ["888.8ms"],
+  gameInputLatency: ["888ms"],
+});
+
+/** The voltage label switches between "Vcore", "VID" and ""; its slot is
+ * pinned to the widest of the three so the cell never resizes. */
+export const CPU_VOLTAGE_LABEL_TEMPLATE = "Vcore";
+
+/** Parts whose first characters never move: net arrows (rendered as icons)
+ * and the disk R/W letters. The rate right of them is right-aligned inside
+ * a fixed slot, so digits change without shifting the prefix. */
+export const PART_PREFIX_LEN =
+  /** @type {Partial<Record<MetricId, number>>} */ ({
+    net: 1,
+    disk: 2,
+  });
+
+/** The placeholder pinning one part's width: the widest template for the
+ * metric, matched by prefix character when the part carries one. */
+export function partTemplate(
+  /** @type {MetricId} */ id,
+  /** @type {string} */ part,
+) {
+  const templates = SLOT_TEMPLATES[id];
+  if (!templates || !templates.length) return "";
+  if (templates.length === 1) return templates[0];
+  return templates.find((t) => t[0] === part[0]) ?? templates[0];
+}
 const pct = (/** @type {number | null | undefined} */ v) =>
   v == null || !Number.isFinite(v) ? "—" : `${Math.round(v)}%`;
 const temp = (/** @type {number | null | undefined} */ v) =>
