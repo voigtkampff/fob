@@ -525,20 +525,6 @@ export function overlayColors(tokens) {
 }
 
 /**
- * @param {number} size font size in px
- * @param {{ fontBoundingBoxAscent: number, fontBoundingBoxDescent: number,
- *   actualBoundingBoxAscent: number, actualBoundingBoxDescent: number }} m
- *   canvas TextMetrics for sample text in that font */
-export function inkShift(size, m) {
-  const baseline =
-    (size - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 +
-    m.fontBoundingBoxAscent;
-  const ink =
-    baseline - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-  return size / 2 - ink;
-}
-
-/**
  * @param {Record<string, unknown>} b
  * @returns {MetricId[]} */
 export function chartMetrics(b) {
@@ -651,13 +637,22 @@ export const SLOT_TEMPLATES = /** @type {Record<MetricId, string[]>} */ ({
   gameInputLatency: ["888ms"],
 });
 
-/** The voltage label switches between "Vcore", "VID" and ""; its slot is
- * pinned to the widest of the three so the cell never resizes. */
-export const CPU_VOLTAGE_LABEL_TEMPLATE = "Vcore";
+/** Voltage label for a reading's sensor source. "VID" (requested) vs
+ * "Vcore" (measured); null when there is no voltage to label. OverlayBar
+ * keeps the last non-null label so the cell never flickers. */
+export function voltageLabelFor(
+  /** @type {unknown} */ source,
+  /** @type {number | null | undefined} */ voltage,
+) {
+  if (voltage == null || !Number.isFinite(voltage)) return null;
+  return source === "requested" ? "VID" : "Vcore";
+}
 
 /** Parts whose first characters never move: net arrows (rendered as icons)
- * and the disk R/W letters. The rate right of them is right-aligned inside
- * a fixed slot, so digits change without shifting the prefix. */
+ * and the disk R/W letters. The rate right of them starts flush against
+ * the prefix (left-aligned inside the pinned slot), so digits change
+ * without shifting the prefix and the spare width falls right of the
+ * reading. */
 export const PART_PREFIX_LEN =
   /** @type {Partial<Record<MetricId, number>>} */ ({
     net: 1,

@@ -31,6 +31,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from PIL import Image
+
 REPO = Path(__file__).resolve().parent.parent
 REPORTS = REPO / "artifacts" / "overlay-width"
 PORT = 5199
@@ -244,7 +246,7 @@ MINIMUM = make_reading(
     fps=0, low1=0, frame_ms=0.0, latency=0,
 )
 MAXIMUM = make_reading(
-    cpu=100, cpu_temp=100, cpu_voltage=1.5, cpu_voltage_source="requested",
+    cpu=100, cpu_temp=100, cpu_voltage=1.5, cpu_voltage_source="measured",
     cpu_clock=8200, cpu_power=999,
     gpu=100, gpu_temp=100, ram_used=999.9 * GIB, vram_used=999.9 * GIB,
     # shortRate rounds 999.5+ up: this is the real "1000M" edge.
@@ -314,6 +316,170 @@ MEASURE = """
 """
 
 failures: list[str] = []
+
+VERT_SELS = {
+    "latin": ".label:not(.cjk)",
+    "cjk": ".label.cjk",
+    "value": ".vc:not(.gameFps) .live",
+    "fps": ".vc.gameFps .live",
+    "temp": ".vc.cpuTemp .live",
+    "ticon": ".ticon",
+    "gicon": ".gicon",
+    "cdot": ".cdot",
+    "arrow": ".arrow",
+}
+
+
+def vertical_deltas(page, shot_path):
+    """Real-pixel ink centres of every text/icon category vs the bar centre,
+    measured from the 2x screenshot (CSS px)."""
+    data = page.evaluate(
+        """(sels) => {
+        const bar = document.querySelector(".bar");
+        const out = {};
+        for (const [k, sel] of Object.entries(sels)) {
+            const el = document.querySelector(sel);
+            out[k] = el ? el.getBoundingClientRect().toJSON() : null;
+        }
+        return {
+            out,
+            bar: bar.getBoundingClientRect().toJSON(),
+            bg: getComputedStyle(bar).backgroundColor,
+        };
+    }""",
+        VERT_SELS,
+    )
+    img = Image.open(shot_path).convert("RGB")
+    W, H = img.size
+    pix = img.load()
+    bg = tuple(int(v) for v in data["bg"][4:-1].split(","))
+    bar = data["bar"]
+    centre = (bar["height"] * 2) / 2
+    res = {}
+    for key, r in data["out"].items():
+        if not r:
+            continue
+        x0 = int((r["left"] - bar["left"]) * 2) - 1
+        x1 = int((r["left"] + r["width"] - bar["left"]) * 2) + 1
+        y0 = int((r["top"] - bar["top"]) * 2) - 3
+        y1 = int((r["top"] + r["height"] - bar["top"]) * 2) + 3
+        top = bot = None
+        # Adaptive ink threshold: half the window's peak contrast, so the
+        # AA fringe is cut at the 50% blend regardless of bg/ink colour.
+        dmax = 0
+        for y in range(max(0, y0), min(H, y1)):
+            for x in range(max(0, x0), min(W, x1)):
+                d = max(abs(a - b) for a, b in zip(pix[x, y], bg))
+                dmax = max(dmax, d)
+        thr = max(12.0, dmax * 0.5)
+        for y in range(max(0, y0), min(H, y1)):
+            for x in range(max(0, x0), min(W, x1)):
+                p = pix[x, y]
+                if max(abs(a - b) for a, b in zip(p, bg)) > thr:
+                    top = y if top is None else top
+                    bot = y
+        if top is None:
+            continue
+        res[key] = ((top + bot) / 2 - centre) / 2, (bot - top + 1) / 2
+    return res
+
+
+def check_vertical(page, tag, shot_path):
+    d = vertical_deltas(page, shot_path)
+    vals = {k: v[0] for k, v in d.items()}
+    for k, v in sorted(vals.items()):
+        check(abs(v) <= 0.6, f"{tag}/{k}: ink centre delta {v:+.2f}px (|Δ|≤0.6)")
+    if vals:
+        spread = max(vals.values()) - min(vals.values())
+        check(spread <= 1.0, f"{tag}: category spread {spread:.2f}px (≤1.0)")
+    if d.get("ticon") and d.get("temp"):
+        check(
+            abs(d["ticon"][1] - d["temp"][1]) <= 2.0,
+            f"{tag}: ticon ink height {d['ticon'][1]:.1f} vs temp {d['temp'][1]:.1f} (Δ≤2)",
+        )
+
+
+def horizontal_gaps(page, tag):
+    data = page.evaluate(
+        """() => {
+        const bar = document.querySelector(".bar");
+        const labelGap = parseFloat(
+            getComputedStyle(bar).getPropertyValue("--ob-gap-label"),
+        );
+        const groupGap = parseFloat(
+            getComputedStyle(bar).getPropertyValue("--ob-gap-group"),
+        );
+        const pairs = [];
+        for (const cell of bar.querySelectorAll(".cell")) {
+            const label = cell.querySelector(":scope > .label");
+            const part = cell.querySelector(".vc .part");
+            if (label && part)
+                pairs.push([
+                    label.textContent.trim(),
+                    part.getBoundingClientRect().left
+                        - label.getBoundingClientRect().right,
+                ]);
+        }
+        const divs = [];
+        const cells = [...bar.querySelectorAll(".cell")];
+        for (let i = 1; i < cells.length; i++) {
+            if (!cells[i].classList.contains("groupstart")) continue;
+            const r = cells[i].getBoundingClientRect();
+            const prev = cells[i - 1].getBoundingClientRect();
+            const inner = cells[i].firstElementChild;
+            divs.push([
+                r.left - prev.right,
+                inner ? inner.getBoundingClientRect().left - r.left - 1 : null,
+            ]);
+        }
+        return { labelGap, groupGap, pairs, divs };
+    }""",
+    )
+    for name, gap in data["pairs"]:
+        check(
+            abs(gap - data["labelGap"]) <= 1.5,
+            f"{tag}: label→reading {name!r} {gap:.1f}px == {data['labelGap']:g}",
+        )
+    for left, right in data["divs"]:
+        check(
+            right is not None
+            and abs(left - data["groupGap"]) <= 1.5
+            and abs(right - data["groupGap"]) <= 1.5,
+            f"{tag}: divider {left:.1f}/{right if right is None else round(right,1)}px "
+            f"symmetric around {data['groupGap']:g}",
+        )
+
+
+def make_segments(page, raw_path, state):
+    """3x-zoom crops of the four structural segments for visual inspection."""
+    xs = page.evaluate(
+        """() => {
+        const bar = document.querySelector(".bar").getBoundingClientRect();
+        return [...document.querySelectorAll(".bar .cell.groupstart")].map(
+            (c) => c.getBoundingClientRect().left - bar.left,
+        );
+    }""",
+    )
+    if len(xs) < 6:
+        return
+    bounds = [
+        (0, xs[0]),
+        (xs[0], xs[2]),
+        (xs[3], xs[5]),
+        (xs[5], None),
+    ]
+    names = ["cpu", "gpu-ram", "disk-net", "game"]
+    img = Image.open(raw_path)
+    for (x0, x1), name in zip(bounds, names):
+        box = (
+            int(x0 * 2) - 4,
+            0,
+            min(int((x1 if x1 is not None else 10000) * 2) + 4, img.width),
+            img.height,
+        )
+        crop = img.crop(box)
+        crop = crop.resize((int(crop.width * 1.5), int(crop.height * 1.5)), Image.NEAREST)
+        crop.save(str(REPORTS / f"seg-{name}-{state}.png"))
 
 
 def check(ok: bool, message: str) -> None:
@@ -462,6 +628,14 @@ def main() -> int:
                 ("compact-aurora", {"overlayDensity": "compact", "overlayTheme": "Aurora"}),
                 ("normal-tauceti", {"overlayDensity": "normal", "overlayTheme": "TauCeti"}),
                 ("compact-tauceti", {"overlayDensity": "compact", "overlayTheme": "TauCeti"}),
+                (
+                    "gaming-aurora",
+                    {
+                        "overlayOrder": [
+                            "game", "cpu", "gpu", "ram", "vram", "disk", "net",
+                        ]
+                    },
+                ),
             ]
             for name, changes in combos:
                 print(f"[{name}]")
@@ -479,6 +653,7 @@ def main() -> int:
                 check(base["ghostHidden"], f"{name}: placeholders are invisible")
                 check(len(base["slots"]) >= 14, f"{name}: every part has a slot")
                 page.screenshot(path=str(REPORTS / f"{name}-typical.png"))
+                check_vertical(page, name, REPORTS / f"{name}-typical.png")
 
                 for label, reading in [
                     ("minimum", MINIMUM),
@@ -498,8 +673,11 @@ def main() -> int:
                         f"{name}/{label}: overlay_fit not called while reading changes",
                     )
                     same_widths(base, after, f"{name}/{label}")
-                    if label in ("minimum", "maximum"):
-                        page.screenshot(path=str(REPORTS / f"{name}-{label}.png"))
+                    horizontal_gaps(page, f"{name}/{label}")
+                    if name == "normal-aurora" and label in ("minimum", "maximum"):
+                        raw = REPORTS / f"raw-{label}.png"
+                        page.screenshot(path=str(raw))
+                        make_segments(page, raw, label)
 
                 # THR badge: appears and disappears with exactly one refit
                 # each, never resizing on ordinary polls.
@@ -564,6 +742,8 @@ def main() -> int:
             settle(page2)
             emulate_fit(page2)
             base = page2.evaluate(MEASURE)
+            page2.screenshot(path=str(REPORTS / "ember-typical.png"))
+            check_vertical(page2, "frost/ember", REPORTS / "ember-typical.png")
             cols = page2.evaluate(COLORS)
             check(
                 cols["ticon"] == "rgb(255, 210, 123)",
@@ -601,6 +781,25 @@ def main() -> int:
                 page2.screenshot(path=str(REPORTS / f"ember-{label}.png"))
             ctx.close()
 
+            # The voltage label change (Vcore <-> VID) is a layout change:
+            # exactly one refit each, never more.
+            print("[voltage-source refit]")
+            before = fits_count(page)
+            set_reading(page, {**TYPICAL, "cpuVoltageSource": "requested"})
+            settle(page)
+            emulate_fit(page)
+            count = wait_fits(page, before + 1)
+            time.sleep(0.4)
+            check(fits_count(page) == count, "VID label refits exactly once")
+            horizontal_gaps(page, "vid-state")
+            before = count
+            set_reading(page, TYPICAL)
+            settle(page)
+            emulate_fit(page)
+            count = wait_fits(page, before + 1)
+            time.sleep(0.4)
+            check(fits_count(page) == count, "Vcore label refits exactly once")
+
             # Layout-signature changes must refit even at identical readings:
             # density, height, theme, metric set.
             print("[layout-refits]")
@@ -634,11 +833,12 @@ def main() -> int:
             check(not errors, f"no page errors ({errors[:2]})")
             browser.close()
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
+        # npm spawns vite as a child process; terminate() alone leaves the
+        # child holding the port and serving a stale directory snapshot.
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(server.pid)],
+            capture_output=True,
+        )
 
     if failures:
         print(f"\n{len(failures)} FAILURES")

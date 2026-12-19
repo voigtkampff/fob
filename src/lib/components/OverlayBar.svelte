@@ -13,10 +13,9 @@
     chartFor,
     overlayTheme,
     overlayColors,
-    inkShift,
+    voltageLabelFor,
     partTemplate,
     PART_PREFIX_LEN,
-    CPU_VOLTAGE_LABEL_TEMPLATE,
     type Reading,
   } from "$lib/utils/overlay.js";
   import { themes } from "$lib/definitions/themes";
@@ -31,6 +30,7 @@
   // the same way so content never drifts from the anchored edge.
   let align = $state<"left" | "center" | "right">("center");
   let row: HTMLDivElement | undefined = $state();
+  let voltageLabel = $state("");
   // Bumped after each resize: WebKitGTK (Linux) repaints only the changed
   // text of a resized transparent window; a fresh row is painted whole.
   // Windows never remounts the row — doing so would replay the entrance
@@ -52,6 +52,8 @@
       config.fieldOrder,
       config.blocks,
       !!throttle,
+    ).map((c) =>
+      c.id === "cpuVoltage" && voltageLabel ? { ...c, label: voltageLabel } : c,
     ),
   );
   const theme = $derived(
@@ -150,6 +152,12 @@
     } catch {
       reading = null;
     }
+    /* The voltage label ("Vcore"/"VID") follows the sensor source, which
+       can blink null between polls; remember the last real label so the
+       cell never flickers empty or re-widens on every poll. */
+    voltageLabel =
+      voltageLabelFor(reading?.cpuVoltageSource, reading?.cpuVoltage) ??
+      voltageLabel;
     const t = reading?.throttle;
     if (!t?.supported) {
       throttle = null;
@@ -177,6 +185,7 @@
       config.charts.join(","),
       throttle ? 1 : 0,
       reading ? 1 : 0,
+      voltageLabel,
     ].join("|"),
   );
   $effect(() => {
@@ -193,24 +202,107 @@
     })();
   });
   let bar: HTMLDivElement | undefined = $state();
-  let inkContext: CanvasRenderingContext2D | null = null;
+  /** How far below the container centre the layout engine puts the
+   * baseline for one font/size/line-height — measured with a hidden probe
+   * built from the element's own computed font, so no per-font magic
+   * offset can drift in. */
+  function baselineOffset(font: string) {
+    const box = document.createElement("div");
+    box.style.cssText =
+      "position:fixed;left:-9999px;top:0;height:44px;display:inline-flex;" +
+      "align-items:center;visibility:hidden;white-space:nowrap;";
+    const span = document.createElement("span");
+    span.style.font = font;
+    span.style.lineHeight = "1";
+    const marker = document.createElement("i");
+    marker.style.cssText =
+      "display:inline-block;width:0;height:0;vertical-align:baseline;";
+    span.append(marker);
+    box.append(span);
+    document.body.append(box);
+    const delta =
+      marker.getBoundingClientRect().top -
+      (box.getBoundingClientRect().top + 22);
+    box.remove();
+    return delta;
+  }
+
+  /** Vertical centre of the rasterised ink of `text`, in CSS px above the
+   * alphabetic baseline. Drawn on a 4x offscreen canvas and scanned at the
+   * 50% alpha cut — the ink the screen actually shows, not the font metrics'
+   * approximation of it (metrics claim a descent for glyphs that sit on the
+   * baseline). */
+  function inkCentreAboveBaseline(font: string, text: string, size: number) {
+    const S = 4;
+    const c = document.createElement("canvas");
+    const cc = c.getContext("2d", { willReadFrequently: true });
+    if (!cc) return size;
+    cc.font = font;
+    c.width = Math.max(8, Math.ceil(cc.measureText(text).width * S) + 8 * S);
+    c.height = Math.ceil(size * S * 3);
+    cc.font = font; // setting width resets the context
+    cc.scale(S, S);
+    cc.textBaseline = "alphabetic";
+    cc.fillStyle = "#fff";
+    const baselineY = c.height / 2;
+    cc.fillText(text, 2, baselineY / S);
+    const px = cc.getImageData(0, 0, c.width, c.height).data;
+    let top = -1;
+    let bot = -1;
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        if (px[(y * c.width + x) * 4 + 3] > 128) {
+          if (top < 0) top = y;
+          bot = y;
+          break;
+        }
+      }
+    }
+    if (top < 0) return size;
+    return (baselineY - (top + bot) / 2) / S;
+  }
+
   function centreInk() {
-    const ctx = (inkContext ??= document
-      .createElement("canvas")
-      .getContext("2d"));
-    if (!ctx || !bar) return;
-    const samples: [string, string, string][] = [
-      ["--ob-shift-value", ".part", "0123456789"],
-      ["--ob-shift-latin", ".label:not(.cjk)", "CPUGRAMVDISKNETPWRFSLTA%"],
-      ["--ob-shift-cjk", ".label.cjk", "功耗内存显存网络硬盘帧延迟"],
+    if (!bar) return;
+    /* Four independent channels. The value channel samples
+       .vc:not(.gameFps) so the 17px game digits of the gaming preset can
+       never calibrate the 14px readings. Every channel calibrates against
+       the text actually on screen — ideograph and digit ink differs per
+       string, a fixed sample string mis-centres them. */
+    const channels: [string, string][] = [
+      ["--ob-shift-value", ".vc:not(.gameFps) .live"],
+      ["--ob-shift-fps", ".vc.gameFps .live"],
+      ["--ob-shift-latin", ".label:not(.cjk)"],
+      ["--ob-shift-cjk", ".label.cjk"],
     ];
-    for (const [name, selector, text] of samples) {
+    for (const [name, selector] of channels) {
       const el = bar.querySelector<HTMLElement>(selector);
-      if (!el) continue;
+      if (!el) {
+        bar.style.setProperty(name, "0px");
+        continue;
+      }
       const style = getComputedStyle(el);
-      ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const shift = inkShift(parseFloat(style.fontSize), ctx.measureText(text));
+      const size = parseFloat(style.fontSize);
+      const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const text = el.textContent?.trim();
+      if (!text) {
+        bar.style.setProperty(name, "0px");
+        continue;
+      }
+      // baseline lands `base` px below the centre; ink centre sits
+      // `ink` px above the baseline → move by ink - base.
+      const shift =
+        inkCentreAboveBaseline(font, text, size) - baselineOffset(font);
       bar.style.setProperty(name, `${shift.toFixed(2)}px`);
+    }
+    /* Icons: centre the real geometry bbox on the bar centre. */
+    for (const sel of [".ticon", ".gicon"]) {
+      const svg = bar.querySelector<SVGGraphicsElement>(sel);
+      if (!svg) continue;
+      const bb = svg.getBBox();
+      const scale = svg.getBoundingClientRect().height / 24;
+      const off = (bb.y + bb.height / 2 - 12) * scale;
+      svg.style.transform = `translateY(${(-off).toFixed(2)}px)`;
     }
   }
   const inkKey = $derived(
@@ -322,21 +414,16 @@
 
             ></i>{/if}{#if cell.id === "cpuTemp" || cell.id === "gpuTemp"}<Thermometer
               class="ticon"
-              size={15}
-              stroke-width={1.65}
+              size={13}
+              stroke-width={1.75}
               aria-hidden="true"
             />{/if}{#if cell.id === "gameFps"}<Gamepad2
               class="gicon"
-              size={15}
+              size={14}
               stroke-width={1.65}
               aria-hidden="true"
-            />{/if}{#if label || cell.id === "cpuVoltage"}<span class="lslot"
-              >{#if cell.id === "cpuVoltage"}<span
-                  class="label ghost"
-                  aria-hidden="true">{CPU_VOLTAGE_LABEL_TEMPLATE}</span
-                >{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
-                  >{label}</span
-                >{/if}</span
+            />{/if}{#if label}<span class="label" class:cjk={CJK.test(label)}
+              >{label}</span
             >{/if}{#if !cell.block}<span
               class="vc {cell.id}"
               class:charted={chart}
@@ -427,11 +514,13 @@
     --ob-gap-label: 5px;
     --ob-gap-pair: 8px;
     --ob-gap-chart: 6px;
-    --ob-gap-metric: 14px;
+    --ob-gap-field: 10px;
+    --ob-gap-group: 14px;
     --ob-pad-x: 10px;
     --ob-shift-value: 0px;
     --ob-shift-latin: 0px;
     --ob-shift-cjk: 0px;
+    --ob-shift-fps: 0px;
 
     height: var(--ob-height);
     max-height: 100vh;
@@ -463,7 +552,7 @@
   .row {
     display: inline-flex;
     align-items: center;
-    gap: var(--ob-gap-metric);
+    gap: var(--ob-gap-field);
     padding: 0 var(--ob-pad-x);
     white-space: nowrap;
   }
@@ -484,10 +573,18 @@
     border-radius: 50%;
     flex: none;
   }
+  /* Divider whitespace is symmetric: row gap + this margin make the left
+     side exactly --ob-gap-group, padding-left the right side. */
   .cell + .cell.groupstart {
     border-left: 1px solid
       color-mix(in oklab, var(--ob-border), var(--ob-fg) 14%);
-    padding-left: 13px;
+    margin-left: calc(var(--ob-gap-group) - var(--ob-gap-field));
+    padding-left: var(--ob-gap-group);
+  }
+  /* A block head keeps label-gap to its own first reading, not the wider
+     field gap. */
+  .cell.blockhead + .cell {
+    margin-left: calc(var(--ob-gap-label) - var(--ob-gap-field));
   }
   .vc.cpu .chart .line {
     stroke: var(--fob-cpu);
@@ -507,7 +604,9 @@
     --ob-value-size: 12px;
     --ob-chart-w: 36px;
     --ob-chart-h: 12px;
-    --ob-gap-metric: 10px;
+    --ob-gap-label: 4px;
+    --ob-gap-field: 8px;
+    --ob-gap-group: 10px;
     border-radius: 9px;
   }
   .vc.gameFps .value {
@@ -517,16 +616,21 @@
      child components — scoped .ticon/.gicon compile with the component
      hash and never match them. */
   .bar :global(.ticon) {
-    width: 15px;
-    height: 15px;
+    width: 13px;
+    height: 13px;
     color: var(--fob-temperature, var(--fob-io));
     flex: none;
   }
   .bar :global(.gicon) {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     color: var(--fob-ok);
     flex: none;
+  }
+  .bar.compact :global(.ticon),
+  .bar.compact :global(.gicon) {
+    width: 12px;
+    height: 12px;
   }
   .bar[data-theme="TauCeti"] {
     border-radius: 4px;
@@ -599,6 +703,9 @@
   .part {
     transform: translateY(var(--ob-shift-value));
   }
+  .vc.gameFps .part {
+    transform: translateY(var(--ob-shift-fps));
+  }
   .label {
     transform: translateY(var(--ob-shift-latin));
   }
@@ -627,19 +734,20 @@
      Prefixes (net arrows, disk R/W) sit outside the slot and never move. */
   .pprefix {
     white-space: pre;
+    margin-right: 2px;
   }
   .pslot,
   .lslot {
     display: inline-grid;
     align-items: center;
   }
-  .pslot > span,
-  .lslot > span {
+  .pslot > span {
     grid-area: 1 / 1;
   }
-  .pslot .live,
-  .lslot .label {
-    justify-self: end;
+  /* Live text hugs its own label/prefix; the spare slot width falls to the
+     right of the reading, so the pinned total never moves. */
+  .pslot .live {
+    justify-self: start;
   }
   .ghost {
     visibility: hidden;
