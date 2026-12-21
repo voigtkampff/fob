@@ -224,6 +224,11 @@ pub(crate) fn merge(config: &mut Value, patch: &Value) {
                 }),
                 "miniOpacity" => value.as_u64().is_some_and(|n| (0..=100).contains(&n)),
                 "processView" => matches!(value.as_str(), Some("flat" | "tree")),
+                // Overview trend window (Dashboard.svelte): the backend only
+                // keeps 2 minutes of samples, so the pills are 1/2 min only.
+                "dashboardWindowMs" => value
+                    .as_u64()
+                    .is_some_and(|n| matches!(n, 60_000 | 120_000)),
                 "columnOrder" => {
                     let known: Vec<&str> = config["appearance"]["columnVisibility"]
                         .as_object()
@@ -1034,6 +1039,31 @@ mod tests {
         assert!(config["appearance"]["columnVisibility"]
             .get("unknown")
             .is_none());
+    }
+    #[test]
+    fn dashboard_window_takes_only_the_two_pill_values() {
+        let mut config = defaults();
+        assert_eq!(config["behavior"]["dashboardWindowMs"], 60000);
+        merge(
+            &mut config,
+            &json!({"behavior":{"dashboardWindowMs":120000}}),
+        );
+        assert_eq!(config["behavior"]["dashboardWindowMs"], 120000);
+        merge(
+            &mut config,
+            &json!({"behavior":{"dashboardWindowMs":60000}}),
+        );
+        assert_eq!(config["behavior"]["dashboardWindowMs"], 60000);
+        for bad in [
+            json!({"behavior":{"dashboardWindowMs":30000}}),
+            json!({"behavior":{"dashboardWindowMs":600000}}),
+            json!({"behavior":{"dashboardWindowMs":"120000"}}),
+            json!({"behavior":{"dashboardWindowMs":null}}),
+        ] {
+            let mut kept = config.clone();
+            merge(&mut kept, &bad);
+            assert_eq!(kept, config, "{bad}");
+        }
     }
     #[test]
     fn saved_orders_keep_only_distinct_known_ids() {

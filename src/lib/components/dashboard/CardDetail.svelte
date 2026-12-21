@@ -1132,17 +1132,19 @@
               >{$t("detail.sensorCount", { n: tempFlat.length })}</span
             >
           </div>
-          {#each tempFlat as { s, color } (s.id || `${s.kind}:${s.name}`)}
-            <div class="datum sensorRow">
-              <span class="muted" title={s.name}>{s.name}</span>
-              <span class="meter thin">
-                <i
-                  style={`width:${Math.min(100, Math.max(0, s.value))}%;background:${color}`}
-                ></i>
-              </span>
-              <b>{formatSensor(s)}</b>
-            </div>
-          {/each}
+          <div class="sensorList temp">
+            {#each tempFlat as { s, color } (s.id || `${s.kind}:${s.name}`)}
+              <div class="datum sensorRow">
+                <span class="muted" title={s.name}>{s.name}</span>
+                <span class="meter thin">
+                  <i
+                    style={`width:${Math.min(100, Math.max(0, s.value))}%;background:${color}`}
+                  ></i>
+                </span>
+                <b>{formatSensor(s)}</b>
+              </div>
+            {/each}
+          </div>
         </div>
       {/if}
 
@@ -1154,21 +1156,23 @@
               >{$t("detail.fanCount", { n: fanRows.length })}</span
             >
           </div>
-          {#each fanRows as f (f.id || f.name)}
-            <div class="datum sensorRow">
-              <span class="muted" title={f.name}>{f.name}</span>
-              <span class="meter thin">
-                <i
-                  style={`width:${Math.min(100, (f.value / fanMax) * 100)}%;background:var(--fob-io)`}
-                ></i>
-              </span>
-              <b
-                >{f.value > 0
-                  ? `${Math.round(f.value).toLocaleString()} rpm`
-                  : $t("detail.fanStopped")}</b
-              >
-            </div>
-          {/each}
+          <div class="sensorList fans">
+            {#each fanRows as f (f.id || f.name)}
+              <div class="datum sensorRow">
+                <span class="muted" title={f.name}>{f.name}</span>
+                <span class="meter thin">
+                  <i
+                    style={`width:${Math.min(100, (f.value / fanMax) * 100)}%;background:var(--fob-io)`}
+                  ></i>
+                </span>
+                <b
+                  >{f.value > 0
+                    ? `${Math.round(f.value).toLocaleString()} rpm`
+                    : $t("detail.fanStopped")}</b
+                >
+              </div>
+            {/each}
+          </div>
         </div>
       {/if}
 
@@ -1477,10 +1481,6 @@
   .meter.wide {
     margin: 4px 0 6px;
   }
-  .meter.thin {
-    flex: 1;
-    margin: 0 10px;
-  }
   .meter i {
     display: block;
     height: 100%;
@@ -1565,10 +1565,35 @@
   .datum.adapter {
     min-height: 26px;
   }
-  .datum.sensorRow {
+  /* The temp and fan lists each share one three-column grid, so every
+     bar starts and ends at the same pixels whatever its reading looks
+     like (8 °C vs 100 °C, 951 rpm vs 1,128 rpm vs the stopped note):
+     the value column keeps a stable minimum, so digits jumping cannot
+     shake the bars, and a long stopped note widens the column for the
+     whole list instead of just its own row. */
+  .sensorList {
     display: grid;
-    grid-template-columns: minmax(0, 34%) 1fr max-content;
+    grid-template-columns:
+      minmax(0, 34%) 1fr
+      minmax(var(--sensor-val-min, 3.8rem), max-content);
+    column-gap: 12px;
     align-items: center;
+  }
+  .sensorList.temp {
+    --sensor-val-min: 3.6rem;
+  }
+  .sensorList.fans {
+    --sensor-val-min: 5rem;
+  }
+  .datum.sensorRow {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+  .datum.sensorRow > b {
+    justify-self: end;
+    text-align: right;
   }
   .vol {
     display: flex;
@@ -1659,6 +1684,9 @@
     min-height: 24px;
     font-size: 12px;
     gap: 8px;
+  }
+  .compact .sensorList {
+    column-gap: 8px;
   }
   .compact .datum .muted {
     font-size: 12px;

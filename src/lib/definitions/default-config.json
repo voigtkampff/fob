@@ -35,6 +35,7 @@
     "language": "auto",
     "defaultStatusFilter": "all",
     "processView": "flat",
+    "dashboardWindowMs": 60000,
     "columnOrder": [],
     "columnWidths": {},
     "dashboardCards": [],

@@ -32,7 +32,6 @@ tauri-plugin-os = "2"
 tauri-plugin-global-shortcut = "=2.2.0"
 window-vibrancy = "0.5.2"
 rayon = "1.10.0"
-tauri-plugin-window-state = "~2.2.0"
 # 2.2.x is the last line that accepts tauri 2.1 (2.3 needs tauri 2.6).
 tauri-plugin-single-instance = "~2.2.4"
 

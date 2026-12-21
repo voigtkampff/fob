@@ -252,34 +252,61 @@ html.maximized .app-container {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-/* Light, rounded header band (design: 41px, no hard bottom line). The
-   tint reads over the glass; the blur only matters when rows stick under
-   it while scrolling. */
+/* Light, rounded header band (design: 41px, no hard bottom line). One
+   continuous sticky layer on the whole thead: a backdrop-filter on each
+   th built its own blur kernel, so the rows scrolling underneath were cut
+   into vertical slabs at the cell borders. The tint reads over the glass;
+   as mainBlur goes to 0 (--surface-alpha to 1) the theme's own surface
+   colour (--sticky-base) fades in under the tint, so an opaque window gets
+   a clean solid band instead of 95 % transparent glass smearing the
+   scrolling rows into colour patches. */
+.process-table-region [data-slot="table-header"] {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: color-mix(
+      in srgb,
+      var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+      transparent
+    ),
+    color-mix(
+      in srgb,
+      var(--sticky-base)
+        calc(clamp(0, (var(--surface-alpha, 0.76) - 0.9) / 0.1, 1) * 100%),
+      transparent
+    );
+  backdrop-filter: blur(14px);
+  border-radius: var(--surface-radius, 9px);
+}
+html.light .process-table-region [data-slot="table-header"] {
+  background: color-mix(
+      in srgb,
+      var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
+      transparent
+    ),
+    color-mix(
+      in srgb,
+      var(--sticky-base)
+        calc(clamp(0, (var(--surface-alpha, 0.76) - 0.9) / 0.1, 1) * 100%),
+      transparent
+    );
+}
+/* TauCeti stays a solid surface: no blur, the theme's own opaque backing
+   under the tint. */
+:root[data-theme="TauCeti"] .process-table-region [data-slot="table-header"] {
+  backdrop-filter: none;
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 1) * 5%),
+    var(--sticky-bg)
+  );
+}
+/* The pinned column headings keep their own sticky for the horizontal
+   axis; the band above owns the vertical one. */
 .process-table-region [data-slot="table-head"] {
   height: 41px;
   padding-block: 0;
-  background: color-mix(
-    in srgb,
-    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
-    transparent
-  );
-  backdrop-filter: blur(14px);
   position: sticky;
-  top: 0;
-  z-index: 2;
-}
-html.light .process-table-region [data-slot="table-head"] {
-  background: color-mix(
-    in srgb,
-    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
-    transparent
-  );
-}
-:root[data-theme="TauCeti"] .process-table-region [data-slot="table-head"] {
-  backdrop-filter: none;
-}
-.process-table-region [data-slot="table-head"]:first-child {
-  border-radius: var(--surface-radius, 9px) 0 0 var(--surface-radius, 9px);
 }
 .process-table-region [data-slot="table-body"] [data-slot="table-row"] {
   /* 52px design rows; scoped styles on <Table.Row> never reach the <tr>. */
@@ -314,19 +341,6 @@ html.light .process-table-region [data-slot="table-head"] {
 .process-table-region [data-slot="table-head"].actions-heading {
   right: 0;
   z-index: 5;
-  background: color-mix(
-    in srgb,
-    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
-    transparent
-  );
-  border-radius: 0 var(--surface-radius, 9px) var(--surface-radius, 9px) 0;
-}
-html.light .process-table-region [data-slot="table-head"].actions-heading {
-  background: color-mix(
-    in srgb,
-    var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
-    transparent
-  );
 }
 /* While a sticky column actually covers scrolled content it turns opaque in
    the theme's own surface colour (--sticky-bg: zero perceived delta against
@@ -356,14 +370,25 @@ html.light .process-table-region [data-slot="table-head"].actions-heading {
         transparent
       );
 }
+/* The pinned headings cover neighbouring column headings sliding under
+     them. The body's sticky cells blur what is behind them; a heading
+     cannot (the band above it is its backdrop root), so their cover is
+     the theme surface at full strength instead of a see-through mix. */
+.process-table-region[data-hscroll-left="true"]
+  [data-slot="table-head"].tree-name {
+  background: color-mix(
+    in srgb,
+    var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
+    var(--sticky-base)
+  );
+}
 .process-table-region[data-hscroll-right="true"]
   [data-slot="table-head"].actions-heading {
   background: color-mix(
     in srgb,
     var(--foreground) calc(var(--surface-alpha, 0.76) * 5%),
-    var(--sticky-bg)
+    var(--sticky-base)
   );
-  backdrop-filter: blur(14px);
   box-shadow:
     inset 1px 0
       color-mix(
@@ -384,7 +409,7 @@ html.light
   background: color-mix(
     in srgb,
     var(--foreground) calc(var(--surface-alpha, 0.76) * 4%),
-    var(--sticky-bg)
+    var(--sticky-base)
   );
 }
 :root[data-theme="TauCeti"]
@@ -392,10 +417,7 @@ html.light
   .tree-name,
 :root[data-theme="TauCeti"]
   .process-table-region[data-hscroll-right="true"]
-  .actions-cell,
-:root[data-theme="TauCeti"]
-  .process-table-region[data-hscroll-right="true"]
-  [data-slot="table-head"].actions-heading {
+  .actions-cell {
   backdrop-filter: none;
 }
 .process-table-region[data-hscroll-left="true"]

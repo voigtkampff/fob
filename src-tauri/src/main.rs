@@ -58,6 +58,11 @@ fn main() {
             companion::native_frame(app.handle());
             window_icon::apply_all(app.handle());
             sampling::sample_in_background(app.handle().clone());
+            // The saved main-window geometry goes on before the first show;
+            // a saved maximized state waits for companion::launch or the
+            // tray reveal to show the window (main_window::shown).
+            main_window::load(app.handle());
+            main_window::restore(&window);
             let login = preferences::startup(app.handle()).launch_at_login;
             std::thread::spawn(move || autostart::sync(login));
             companion::launch(app.handle())?;
@@ -65,7 +70,6 @@ fn main() {
         })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_os::init())
-        .plugin(main_window::plugin())
         .plugin(hotkey::plugin())
         .manage(hotkey::HotkeyState::default())
         .manage(state::ShowAll(show_all))
@@ -125,6 +129,12 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
+            // Every exit path (app.exit from the tray quit, quit_app and the
+            // window close that exits) ends here; flush the main window's
+            // geometry before the process goes.
+            if let tauri::RunEvent::Exit = event {
+                main_window::save_now(app);
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen {
                 has_visible_windows,
