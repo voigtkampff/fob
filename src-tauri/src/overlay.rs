@@ -465,20 +465,30 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
 fn apply_ex_style(w: &WebviewWindow, interactive: bool) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_APPWINDOW, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
     if let Ok(handle) = w.hwnd() {
         // tauri's HWND is another `windows` crate version's type.
         let hwnd = HWND(handle.0 as _);
         unsafe {
             let keep = (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0) as isize;
-            let clear = (WS_EX_APPWINDOW.0 | WS_EX_TRANSPARENT.0) as isize;
+            let clear = (WS_EX_APPWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
             let mut style = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !clear) | keep;
             if !interactive {
-                style |= WS_EX_TRANSPARENT.0 as isize;
+                style |= (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
             }
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOACTIVATE,
+            );
         }
     }
 }
@@ -1507,7 +1517,9 @@ mod tests {
                 && ex.contains("WS_EX_TOOLWINDOW")
                 && ex.contains("WS_EX_TOPMOST")
                 && ex.contains("WS_EX_APPWINDOW")
-                && ex.contains("WS_EX_TRANSPARENT"),
+                && ex.contains("WS_EX_TRANSPARENT")
+                && ex.contains("WS_EX_LAYERED")
+                && ex.contains("SWP_FRAMECHANGED"),
             "{ex}"
         );
         let interactive_fn = src[src.find("fn set_interactive(").unwrap()
