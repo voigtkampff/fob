@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.3
+
+### 中文
+
+- 修复开启帧生成时游戏输入延迟被生成帧拉低的问题：改由真实 `Direct` 帧完成输入延迟结算，中文界面指标统一称为「帧时间」，内置传感器助手升级至 `fob-sensors 0.8.9`。
+- 修复退出重启后主窗口恢复默认大小与轻微缩水的问题，持久化总览趋势时间尺度（1/2 分钟），对齐温度与风扇详情进度条，并消除进程页表头模糊割裂感。
+- 修复进程页滚动状态下拖动列标题被表体遮挡、拖动期间列表刷新导致新行缺失高亮与偏移，以及快速拖动列重排时闪烁抖动的问题。
+- 优化 DX12 / Windows 全屏优化（FSO）全屏游戏下的状态栏置顶与快捷键开关体验：改用原生 Win32 显隐与扩展样式控制（`SW_SHOWNOACTIVATE` / `SW_HIDE`，保留 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST`），新增进程外前台切换监听与真独占全屏退避护栏，游戏前台按快捷键关闭时仅隐藏不销毁 WebView2，避免抢焦点与游戏崩溃；全程纯只读、零注入、无图形接口挂钩。
+
+### English
+
+- Fix game input latency being under-reported when frame generation is enabled: complete input-latency measurements on real `Direct` presents instead of generated frames, unify the Chinese label to「帧时间」, and bump the bundled sensor helper to `fob-sensors 0.8.9`.
+- Fix the main window resetting to its default size and shrinking by 2 px across restarts, persist the overview trend time scale (1/2 minutes), align progress bars in the temperature and fan detail views, and remove the blurred seam on the process table header.
+- Fix process-table column drag stacking under scrolled rows, keep drag highlighting and offset consistent for rows added during refreshes, and stop column reorder flicker/jitter during fast drags.
+- Improve status-bar topmost stability and hotkey toggling in borderless and Windows Fullscreen Optimization (FSO) DirectX 12 games: use native Win32 visibility and extended-style updates (`SW_SHOWNOACTIVATE` / `SW_HIDE`, preserving `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST`), add an out-of-process foreground listener with true exclusive-fullscreen backoff, and hide rather than destroy the WebView2 window when toggled off while a game is in the foreground so it never steals focus or crashes the game; remains read-only with no injection or graphics-API hooks.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.9.2
 
 ### 中文
