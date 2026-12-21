@@ -1510,8 +1510,9 @@ mod tests {
                 && ex.contains("WS_EX_TRANSPARENT"),
             "{ex}"
         );
-        let interactive_fn = &src[src.find("fn set_interactive(").unwrap()
-            ..src.find("fn foreground_and_order(").unwrap()];
+        let interactive_fn = src[src.find("fn set_interactive(").unwrap()
+            ..src.find("fn foreground_and_order(").unwrap()]
+            .replace("\r\n", "\n");
         assert!(
             interactive_fn.contains("#[cfg(windows)]\n        apply_ex_style(w, on);"),
             "{interactive_fn}"
