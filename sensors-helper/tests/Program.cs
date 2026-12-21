@@ -452,6 +452,119 @@ static class WireTests
         Check(mr.Count == 1 && mr[0].Frames == 120
             && mr[0].Fps.HasValue && Math.Abs(mr[0].Fps.Value - 120) < 1.0,
             "game: flips < 0.5 ms apart merge; the debounce uses the newest flip, not the queue head");
+        // InputMs under frame generation (pure read-only ETW):
+        // 1. No FG (independent flip, Direct ~= Flip): still completes on Flip.
+        var noFgFlip = new GameStats();
+        for (var i = 0; i < 80; i++)
+        {
+            var t = i * 12.5;
+            noFgFlip.Pulse(10, t, GamePulse.Direct);
+            noFgFlip.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            noFgFlip.Pulse(10, t + 4.0, GamePulse.Flip386, monitor: 1);
+        }
+        noFgFlip.Pulse(10, 1000.0, GamePulse.Input);
+        noFgFlip.Pulse(10, 1012.5, GamePulse.Direct);
+        noFgFlip.Pulse(0, 1012.5, GamePulse.IndependentFlip, monitor: 1);
+        noFgFlip.Pulse(10, 1020.5, GamePulse.Flip386, monitor: 1); // delta 20.5 (not Direct's 12.5)
+        var noFgFlipR = noFgFlip.Report(1025.0);
+        Check(noFgFlipR.Count == 1 && noFgFlipR[0].InputMs.HasValue
+            && Math.Abs(noFgFlipR[0].InputMs.Value - 20.5) < 0.001,
+            "game: without FG in independent flip, input still completes on hardware flip");
+        // 2. App-side FG (Direct ~80 fps, KrnlPresent / PresentHistory215 ~160 fps):
+        //    input completes on Direct, never on the earlier generated pulse;
+        //    reported Fps/FrameMs still reflect ~160 fps.
+        foreach (var fgStream in new[] { GamePulse.KrnlPresent, GamePulse.PresentHistory215 })
+        {
+            var appFg = new GameStats();
+            for (var i = 0; i < 80; i++)
+            {
+                var t = i * 12.5;
+                appFg.Pulse(11, t, GamePulse.Direct);
+                appFg.Pulse(11, t, fgStream);
+                appFg.Pulse(11, t + 6.25, fgStream);
+            }
+            appFg.Pulse(11, 1000.0, GamePulse.Input);
+            appFg.Pulse(11, 1006.25, fgStream);             // generated frame: must NOT complete
+            appFg.Pulse(11, 1012.5, GamePulse.Direct);     // real frame: delta 12.5
+            appFg.Pulse(11, 1012.5, fgStream);
+            var appFgR = appFg.Report(1015.0);
+            Check(appFgR.Count == 1 && appFgR[0].InputMs.HasValue
+                && Math.Abs(appFgR[0].InputMs.Value - 12.5) < 0.001
+                && appFgR[0].Fps.HasValue && Math.Abs(appFgR[0].Fps.Value - 160.0) < 3.0
+                && appFgR[0].FrameMs.HasValue && Math.Abs(appFgR[0].FrameMs.Value - 6.25) < 0.2,
+                "game: app-side FG (" + fgStream + ") completes input on Direct while reporting ~160 fps");
+        }
+        // 3. Driver/Flip FG (Direct ~80 fps, independent Flip386 / Flip259 ~160 fps):
+        //    input completes on Direct, never on the earlier generated flip;
+        //    reported Fps/FrameMs still reflect ~160 fps.
+        foreach (var flipKind in new[] { GamePulse.Flip386, GamePulse.Flip259 })
+        {
+            var drvFg = new GameStats();
+            for (var i = 0; i < 80; i++)
+            {
+                var t = i * 12.5;
+                drvFg.Pulse(12, t, GamePulse.Direct);
+                drvFg.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+                drvFg.Pulse(12, t, flipKind, monitor: 1, layer: flipKind == GamePulse.Flip259 ? 0 : GameStats.NoLayer);
+                drvFg.Pulse(12, t + 6.25, flipKind, monitor: 1, layer: flipKind == GamePulse.Flip259 ? 0 : GameStats.NoLayer);
+            }
+            drvFg.Pulse(12, 1000.0, GamePulse.Input);
+            drvFg.Pulse(12, 1006.25, flipKind, monitor: 1, layer: flipKind == GamePulse.Flip259 ? 0 : GameStats.NoLayer); // generated flip: must NOT complete
+            drvFg.Pulse(12, 1012.5, GamePulse.Direct);     // real frame: delta 12.5
+            drvFg.Pulse(12, 1018.75, flipKind, monitor: 1, layer: flipKind == GamePulse.Flip259 ? 0 : GameStats.NoLayer);
+            var drvFgR = drvFg.Report(1020.0);
+            Check(drvFgR.Count == 1 && drvFgR[0].InputMs.HasValue
+                && Math.Abs(drvFgR[0].InputMs.Value - 12.5) < 0.001
+                && drvFgR[0].Fps.HasValue && Math.Abs(drvFgR[0].Fps.Value - 160.0) < 3.0
+                && drvFgR[0].FrameMs.HasValue && Math.Abs(drvFgR[0].FrameMs.Value - 6.25) < 0.2,
+                "game: driver FG (" + flipKind + ") completes input on Direct while reporting ~160 fps");
+        }
+        // 4. No Direct stream (Blit/Krnl only): input still completes normally.
+        foreach (var nonDirect in new[] { GamePulse.Blit, GamePulse.KrnlPresent })
+        {
+            var nd = new GameStats();
+            for (var i = 0; i < 60; i++) nd.Pulse(13, i * 16.67, nonDirect);
+            nd.Pulse(13, 1000.0, GamePulse.Input);
+            nd.Pulse(13, 1014.0, nonDirect);
+            var ndR = nd.Report(1020.0);
+            Check(ndR.Count == 1 && ndR[0].InputMs.HasValue
+                && Math.Abs(ndR[0].InputMs.Value - 14.0) < 0.001,
+                "game: without Direct stream (" + nonDirect + "), input still completes normally");
+        }
+        // 5. Exiting FG (ratio drops back down) restores hardware Flip completion.
+        var exitFg = new GameStats();
+        for (var i = 0; i < 80; i++)
+        {
+            var t = i * 12.5;
+            exitFg.Pulse(14, t, GamePulse.Direct);
+            exitFg.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            exitFg.Pulse(14, t, GamePulse.Flip386, monitor: 1);
+            exitFg.Pulse(14, t + 6.25, GamePulse.Flip386, monitor: 1);
+        }
+        exitFg.Pulse(14, 1000.0, GamePulse.Input);
+        exitFg.Pulse(14, 1006.25, GamePulse.Flip386, monitor: 1);
+        exitFg.Pulse(14, 1012.5, GamePulse.Direct);
+        var duringFgR = exitFg.Report(1015.0);
+        Check(duringFgR.Count == 1 && duringFgR[0].InputMs.HasValue
+            && Math.Abs(duringFgR[0].InputMs.Value - 12.5) < 0.001,
+            "game: exit-FG test confirms Direct completion while FG is active");
+        // Advance > 2 s of native 1:1 frames so both the 1 s FG window and old samples age out.
+        for (var i = 0; i < 200; i++)
+        {
+            var t = 1025.0 + i * 12.5;
+            exitFg.Pulse(14, t, GamePulse.Direct);
+            exitFg.Pulse(0, t, GamePulse.IndependentFlip, monitor: 1);
+            exitFg.Pulse(14, t + 4.0, GamePulse.Flip386, monitor: 1);
+        }
+        var tEnd = 1025.0 + 200 * 12.5;
+        exitFg.Pulse(14, tEnd, GamePulse.Input);
+        exitFg.Pulse(14, tEnd + 12.5, GamePulse.Direct);           // must NOT complete
+        exitFg.Pulse(0, tEnd + 12.5, GamePulse.IndependentFlip, monitor: 1);
+        exitFg.Pulse(14, tEnd + 20.5, GamePulse.Flip386, monitor: 1); // completes: delta 20.5
+        var afterFgR = exitFg.Report(tEnd + 25.0);
+        Check(afterFgR.Count == 1 && afterFgR[0].InputMs.HasValue
+            && Math.Abs(afterFgR[0].InputMs.Value - 20.5) < 0.001,
+            "game: after exiting FG, input returns to completing on hardware flip");
         // fob-game wire: invariant numbers, nulls, and the unavailable marker.
         Check(Wire.GameLine(1793612400000, new[] { new GameProc
             { Pid = 1234, Fps = 144.09, Low1 = 112.5, FrameMs = 6.94, InputMs = 19, Frames = 100 } })

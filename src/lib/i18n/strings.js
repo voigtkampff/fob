@@ -1708,7 +1708,7 @@ export const zh = {
   "overlay.metric.game": "游戏",
   "overlay.metric.gameFps": "每秒帧数",
   "overlay.metric.gameLow1": "1% 最低帧",
-  "overlay.metric.gameFrameTime": "帧生成时间",
+  "overlay.metric.gameFrameTime": "帧时间",
   "overlay.metric.gameInputLatency": "输入延迟",
   "overlay.short.gameFps": "FPS",
   "overlay.short.gameLow1": "1%L",
