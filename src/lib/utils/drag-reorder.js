@@ -9,6 +9,7 @@ const SLIDE = { duration: 160, easing: "cubic-bezier(0.2, 0, 0, 1)" };
  * @property {(string | null)[]} ids
  * @property {(id: string, target: string, after: boolean) => void} onMove
  * @property {(move: Move | null) => void} onPreview
+ * @property {(id: string | null) => void} [onDragChange]
  * @property {string} [handle]
  * @property {boolean} [vertical]
  * @property {(id: string) => HTMLElement[]} [cells]
@@ -97,19 +98,46 @@ function visibleBox(el) {
  * @param {Element[]} elements @param {() => unknown} change
  * @param {Map<Element, DOMRect>} [drawn] */
 async function slide(elements, change, drawn = new Map()) {
-  const first = new Map(
-    elements.map((el) => [el, drawn.get(el) ?? el.getBoundingClientRect()]),
-  );
+  /** @type {Map<Element, { visual: DOMRect, layout: Box }>} */
+  const first = new Map();
+  for (const el of elements) {
+    if (!(el instanceof HTMLElement)) continue;
+    first.set(el, {
+      visual: drawn.get(el) ?? el.getBoundingClientRect(),
+      layout: layoutBox(el),
+    });
+  }
   change();
   await tick();
   if (reducedMotion()) return;
-  for (const [el, from] of first) {
-    if (!el.isConnected) continue;
+  /** @type {{ el: Element, from: DOMRect }[]} */
+  const moved = [];
+  for (const [el, before] of first) {
+    if (!el.isConnected || !(el instanceof HTMLElement)) continue;
+    const after = layoutBox(el);
+    if (
+      !drawn.has(el) &&
+      Math.abs(after.left - before.layout.left) < 0.5 &&
+      Math.abs(after.top - before.layout.top) < 0.5
+    ) {
+      continue;
+    }
+    moved.push({ el, from: before.visual });
+  }
+  if (moved.length === 0) return;
+  for (const { el } of moved) {
     for (const a of el.getAnimations()) if (a.id === "reorder") a.cancel();
+  }
+  /** @type {{ el: Element, dx: number, dy: number }[]} */
+  const deltas = [];
+  for (const { el, from } of moved) {
     const to = el.getBoundingClientRect();
     const dx = from.left - to.left;
     const dy = from.top - to.top;
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    deltas.push({ el, dx, dy });
+  }
+  for (const { el, dx, dy } of deltas) {
     const a = el.animate(
       [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
       SLIDE,
@@ -182,8 +210,18 @@ export function dropSlot({ x, y, items, from, vertical, stacked }) {
     !stacked && best.rowMatch
       ? x > (best.box.left + best.box.right) / 2
       : y > (best.box.top + best.box.bottom) / 2;
-  if (best.index > from && past) return { index: best.index, after: true };
-  if (best.index < from && !past) return { index: best.index, after: false };
+  if (best.index > from) {
+    if (past) return { index: best.index, after: true };
+    if (!vertical && best.index > from + 1)
+      return { index: best.index - 1, after: true };
+    return null;
+  }
+  if (best.index < from) {
+    if (!past) return { index: best.index, after: false };
+    if (!vertical && best.index < from - 1)
+      return { index: best.index + 1, after: false };
+    return null;
+  }
   return null;
 }
 
@@ -211,6 +249,8 @@ export function dragReorder(node, options) {
    * @param {{ el: HTMLElement, id: string }} it @returns {HTMLElement[]} */
   const group = (it) => [it.el, ...(o.cells?.(it.id) ?? [])];
   const everything = () => items().flatMap(group);
+  const table = () =>
+    /** @type {HTMLElement | null} */ (o.cells ? node.closest("table") : null);
 
   const follow = () => {
     if (!press || !drag) return;
@@ -241,8 +281,13 @@ export function dragReorder(node, options) {
     const dy = o.vertical
       ? drag.last.clientY - press.y - (slot.top - drag.start.top)
       : 0;
-    /** @type {HTMLElement} */ for (const el of group(press))
-      el.style.translate = `${dx}px ${dy}px`;
+    if (o.cells) {
+      press.el.style.translate = `${dx}px ${dy}px`;
+      table()?.style.setProperty("--drag-x", `${dx}px`);
+    } else {
+      /** @type {HTMLElement} */ for (const el of group(press))
+        el.style.translate = `${dx}px ${dy}px`;
+    }
   };
 
   const wanted = () => {
@@ -305,7 +350,7 @@ export function dragReorder(node, options) {
 
   let autoScrollFrame = 0;
   const autoScroll = () => {
-    if (!drag) {
+    if (!drag || !o.vertical) {
       autoScrollFrame = 0;
       return;
     }
@@ -357,10 +402,11 @@ export function dragReorder(node, options) {
     swallowClick();
     delete document.documentElement.dataset.reordering;
     const lifted = group(it);
+    /** @type {Map<Element, DOMRect>} */
     const drawn = new Map(
       was.layer?.firstElementChild
         ? [[it.el, was.layer.firstElementChild.getBoundingClientRect()]]
-        : [],
+        : lifted.map((el) => [el, el.getBoundingClientRect()]),
     );
     was.layer?.remove();
     void slide(
@@ -372,6 +418,8 @@ export function dragReorder(node, options) {
           delete h.dataset.dragging;
           delete h.dataset.dragSlot;
         }
+        table()?.style.removeProperty("--drag-x");
+        o.onDragChange?.(null);
         if (was.move && commit)
           o.onMove(was.move.id, was.move.target, was.move.after);
         if (was.move) o.onPreview(null);
@@ -393,8 +441,10 @@ export function dragReorder(node, options) {
       /** @type {HTMLElement} */ for (const el of group(press))
         if (layer) el.dataset.dragSlot = "";
         else el.dataset.dragging = "";
+      o.onDragChange?.(press.id);
       document.documentElement.dataset.reordering = "";
-      if (!autoScrollFrame) autoScrollFrame = requestAnimationFrame(autoScroll);
+      if (o.vertical && !autoScrollFrame)
+        autoScrollFrame = requestAnimationFrame(autoScroll);
     }
     drag.last = e;
     follow();

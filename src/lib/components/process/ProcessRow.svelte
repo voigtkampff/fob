@@ -16,6 +16,7 @@
   export let isHighUsage: boolean;
   export let tree: ProcessTreeRow | null = null;
   export let expansionLocked = false;
+  export let draggingCol: string | null = null;
   export let onToggleExpand: (key: string) => void = () => {};
   export let onShowDetails: (process: Process) => void;
   export let onTogglePin: (command: string) => void;
@@ -69,6 +70,7 @@
           : String(value)}
     <Table.Cell
       data-col={column.id}
+      data-dragging={draggingCol === column.id ? "" : undefined}
       class={`${column.numeric ? "text-right text-[13px]" : ""} ${column.id === "name" ? "overflow-hidden pl-4" : ""} ${tree && column.id === "name" ? "tree-name" : ""}`}
       ><div
         class={column.id === "name"

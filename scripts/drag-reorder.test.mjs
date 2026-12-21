@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dropSlot } from "../src/lib/utils/drag-reorder.js";
+import { moveNextTo } from "../src/lib/utils/layout-order.js";
 
 const CARD_W = 300;
 const CARD_H = 250;
@@ -180,5 +181,90 @@ test("a table header reads the side from X, at any height", () => {
       { index: 1, after: false },
       `backward at y=${y}`,
     );
+  }
+});
+
+test("skipping across multiple columns advances to the adjacent slot without waiting for the midpoint", () => {
+  const header = columns(5);
+  // Dragging col 0 forward into the first half of col 2 moves it past col 1.
+  assert.deepEqual(query(header, 0, { x: header[2].left + 10, y: 20 }), {
+    index: 1,
+    after: true,
+  });
+  // Dragging col 0 forward into the first half of col 4 moves it past col 3.
+  assert.deepEqual(query(header, 0, { x: header[4].left + 10, y: 20 }), {
+    index: 3,
+    after: true,
+  });
+  // Dragging col 4 backward into the second half of col 2 moves it before col 3.
+  assert.deepEqual(query(header, 4, { x: header[2].right - 10, y: 20 }), {
+    index: 3,
+    after: false,
+  });
+  // Dragging col 4 backward into the second half of col 0 moves it before col 1.
+  assert.deepEqual(query(header, 4, { x: header[0].right - 10, y: 20 }), {
+    index: 1,
+    after: false,
+  });
+  // Immediate neighbour's near half still stays put (no premature jump).
+  assert.equal(query(header, 0, { x: header[1].left + 10, y: 20 }), null);
+  assert.equal(query(header, 4, { x: header[3].right - 10, y: 20 }), null);
+});
+
+test("dropSlot converges with zero ping-pong across varied column widths and all start positions", () => {
+  const layouts = [
+    [100, 100, 100, 100, 100],
+    [60, 140, 80, 200, 90],
+    [220, 70, 70, 160, 80, 110],
+    [72, 180, 120, 64, 150, 96, 88],
+  ];
+  const boxesFrom = (widths, order) => {
+    let x = 0;
+    return order.map((id) => {
+      const w = widths[id];
+      const box = { left: x, right: x + w, top: 0, bottom: 40 };
+      x += w;
+      return box;
+    });
+  };
+  for (const widths of layouts) {
+    const n = widths.length;
+    const total = widths.reduce((a, b) => a + b, 0);
+    for (let start = 0; start < n; start += 1) {
+      for (let x = -20; x <= total + 20; x += 5) {
+        let order = Array.from({ length: n }, (_, i) => String(i));
+        const dragged = String(start);
+        const seen = new Set([order.join(",")]);
+        let steps = 0;
+        while (steps < n + 2) {
+          const from = order.indexOf(dragged);
+          const items = boxesFrom(
+            widths,
+            order.map((id) => Number(id)),
+          );
+          const slot = dropSlot({ items, from, x, y: 20 });
+          if (!slot) break;
+          const next = moveNextTo(
+            order,
+            dragged,
+            order[slot.index],
+            slot.after,
+          );
+          const key = next.join(",");
+          assert.equal(
+            seen.has(key),
+            false,
+            `ping-pong detected for widths=${widths} start=${start} x=${x}: ${order.join(",")} -> ${key}`,
+          );
+          seen.add(key);
+          order = next;
+          steps += 1;
+        }
+        assert.ok(
+          steps <= 1,
+          `expected single-step convergence for widths=${widths} start=${start} x=${x}, took ${steps}`,
+        );
+      }
+    }
   }
 });

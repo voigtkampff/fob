@@ -18,6 +18,7 @@
   export let onPreviewColumn: (
     move: { id: string; target: string; after: boolean } | null,
   ) => void;
+  export let onDragChange: (id: string | null) => void = () => {};
   export let filler = 0;
   export let onResizePreview: (
     resize: { id: string; width: number } | null,
@@ -86,6 +87,7 @@
       ids: [...shown.map((c) => (c.id === "name" ? null : c.id)), null, null],
       onMove: onMoveColumn,
       onPreview: onPreviewColumn,
+      onDragChange,
       handle: "button",
       cells: (id) => [
         ...(row

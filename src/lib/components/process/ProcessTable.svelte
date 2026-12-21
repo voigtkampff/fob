@@ -127,6 +127,7 @@
   };
   $: ({ widths, filler } = columnLayout(columns, tree, regionWidth, manual));
   let move: { id: string; target: string; after: boolean } | null = null;
+  let draggingCol: string | null = null;
   $: shownColumns = previewOrder(
     columns.map((c) => c.id),
     move,
@@ -190,6 +191,7 @@
         {onResizeColumn}
         {onResetColumn}
         onPreviewColumn={(next) => (move = next)}
+        onDragChange={(next) => (draggingCol = next)}
         treeView={tree}
         {expandedCount}
         {searchActive}
@@ -201,6 +203,7 @@
             tree={viewMode === "tree" ? row : null}
             expansionLocked={searchActive}
             {onToggleExpand}
+            {draggingCol}
             memoryTotal={systemStats?.memory_total ?? 0}
             isPinned={pinnedProcesses.has(row.process.command)}
             isHighUsage={((row.summary
