@@ -337,7 +337,11 @@ pub fn launch(app: &AppHandle) -> Result<(), String> {
         let window = app
             .get_webview_window("main")
             .ok_or("Main window unavailable")?;
-        return window.show().map_err(|e| e.to_string());
+        // A maximized state saved while the window stayed hidden lands here.
+        crate::main_window::shown(&window);
+        window.show().map_err(|e| e.to_string())?;
+        crate::main_window::fit_webview(&window, crate::main_window::Fit::Shown);
+        return Ok(());
     }
     if cfg!(debug_assertions) && std::env::var_os("WINPERF_SHOW_MINI").is_some() {
         show(app, None)?;
@@ -1099,6 +1103,7 @@ pub fn reveal_main(app: &AppHandle) -> Result<(), String> {
         .get_webview_window("main")
         .ok_or("Main window unavailable")?;
     window.unminimize().map_err(|e| e.to_string())?;
+    crate::main_window::shown(&window);
     window.show().map_err(|e| e.to_string())?;
     crate::main_window::fit_webview(&window, crate::main_window::Fit::Shown);
     window.set_focus().map_err(|e| e.to_string())
@@ -1116,7 +1121,7 @@ pub fn window_event(window: &tauri::Window, event: &WindowEvent) {
     match (window.label(), event) {
         ("overview", WindowEvent::Moved(_)) => moved(app),
         ("main", WindowEvent::Resized(_) | WindowEvent::Moved(_)) => {
-            crate::main_window::changed(app)
+            crate::main_window::changed(window)
         }
         (crate::overlay::LABEL, WindowEvent::Moved(_)) => crate::overlay::moved(app),
         (crate::overlay::LABEL, WindowEvent::CloseRequested { api, .. }) => {

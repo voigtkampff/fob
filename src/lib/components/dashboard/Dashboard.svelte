@@ -39,6 +39,7 @@
   import ChartCursor from "$lib/components/charts/ChartCursor.svelte";
   import { percentText as pct1 } from "$lib/utils/chart-cursor.js";
   import { sensorSetup, refreshSensorSetup } from "$lib/stores/sensorSetup";
+  import { settingsStore } from "$lib/stores/settings";
   import {
     Cpu,
     MemoryStick,
@@ -111,8 +112,16 @@
   function closeDetail() {
     detail = null;
   }
-  /** Trend window pills: the backend only keeps 2 minutes, so only 1/2 min. */
-  let windowMs = 60_000;
+  /** Trend window pills: the backend only keeps 2 minutes, so only 1/2 min.
+   * Saved with the other behavior settings, so switching pages (which
+   * unmounts this component) or restarting keeps the choice. */
+  $: windowMs =
+    $settingsStore.behavior.dashboardWindowMs === 120_000 ? 120_000 : 60_000;
+  function setWindow(ms: number) {
+    settingsStore.updateConfig({
+      behavior: { ...$settingsStore.behavior, dashboardWindowMs: ms },
+    });
+  }
 
   function open(kind: DetailKind) {
     if (expandable) detail = kind;
@@ -452,11 +461,11 @@
       <div class="ov-times" role="group" aria-label={$t("dash.windowAria")}>
         <button
           class:active={windowMs === 60_000}
-          onclick={() => (windowMs = 60_000)}>{$t("dash.window1")}</button
+          onclick={() => setWindow(60_000)}>{$t("dash.window1")}</button
         >
         <button
           class:active={windowMs === 120_000}
-          onclick={() => (windowMs = 120_000)}>{$t("dash.window2")}</button
+          onclick={() => setWindow(120_000)}>{$t("dash.window2")}</button
         >
       </div>
     </header>

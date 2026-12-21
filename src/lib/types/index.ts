@@ -177,6 +177,8 @@ export interface AppConfig {
     refreshRate: number;
     defaultStatusFilter: string;
     processView?: "flat" | "tree";
+    /** Overview trend window in ms; the backend keeps 2 minutes, so 1/2. */
+    dashboardWindowMs?: number;
     columnOrder?: string[];
     columnWidths?: Record<string, number>;
     dashboardCards?: string[];
