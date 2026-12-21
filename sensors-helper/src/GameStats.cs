@@ -208,24 +208,24 @@ namespace WinperfSensors
                 {
                     case GamePulse.Direct:
                         Frame(p.Direct, ref p.LastDirect, ms, MinGapMs);
-                        CompleteFor(p, ms);
+                        CompleteFor(p, ms, kind);
                         break;
                     case GamePulse.KrnlPresent:
                         if (monitor != NoMonitor) p.Monitor = monitor;
                         Frame(p.Krnl, ref p.LastKrnl, ms, MinGapMs);
-                        CompleteFor(p, ms);
+                        CompleteFor(p, ms, kind);
                         break;
                     case GamePulse.PresentHistory215:
                         Frame(p.Hist215, ref p.LastHist215, ms, MinGapMs);
-                        CompleteFor(p, ms);
+                        CompleteFor(p, ms, kind);
                         break;
                     case GamePulse.PresentHistory171:
                         Frame(p.Hist171, ref p.LastHist171, ms, MinGapMs);
-                        CompleteFor(p, ms);
+                        CompleteFor(p, ms, kind);
                         break;
                     case GamePulse.Blit:
                         Frame(p.Blt, ref p.LastBlt, ms, BlitMinGapMs);
-                        CompleteFor(p, ms);
+                        CompleteFor(p, ms, kind);
                         break;
                     case GamePulse.Input:
                         Input(p, ms);
@@ -327,10 +327,42 @@ namespace WinperfSensors
             while (q.Count > 0 && q.Peek() < cutoff) q.Dequeue();
         }
 
-        /// Completes a pending input on a frame pulse — unless the process is
-        /// in independent flip, where the actual display flips complete it.
-        void CompleteFor(Proc p, double ms)
+        static bool ExceedsDirect(int stream1, int direct1) =>
+            direct1 >= 2 && stream1 >= direct1 * PromoteFactor && stream1 - direct1 >= PromoteDelta;
+
+        bool FrameGenActive(Proc p, double nowMs)
         {
+            var from1 = nowMs - FpsWindowMs;
+            var direct1 = CountSince(p.Direct, from1);
+            if (direct1 < 2) return false;
+            if (ExceedsDirect(CountSince(p.Krnl, from1), direct1)) return true;
+            if (ExceedsDirect(CountSince(LastHistQueue(p), from1), direct1)) return true;
+            var monId = ResolveMonitor(p, nowMs);
+            if (monId != NoMonitor && monitors.TryGetValue(monId, out var mon) &&
+                nowMs - mon.LastIndependent <= FlipActiveMs)
+            {
+                var flipBest = 0;
+                foreach (var kv in mon.Flips)
+                {
+                    var c = CountSince(kv.Value, from1);
+                    if (c > flipBest) flipBest = c;
+                }
+                if (ExceedsDirect(flipBest, direct1)) return true;
+            }
+            return false;
+        }
+
+        /// Completes a pending input on a frame pulse. During frame generation,
+        /// only the app's real Direct presents complete it so generated frames
+        /// never shorten the reported latency. Otherwise, in independent flip,
+        /// actual display flips complete it.
+        void CompleteFor(Proc p, double ms, GamePulse kind)
+        {
+            if (FrameGenActive(p, ms))
+            {
+                if (kind == GamePulse.Direct) Complete(p, ms);
+                return;
+            }
             var monId = ResolveMonitor(p, ms);
             if (monId != NoMonitor && monitors.TryGetValue(monId, out var mon) &&
                 ms - mon.LastIndependent <= FlipActiveMs)
@@ -343,7 +375,8 @@ namespace WinperfSensors
             foreach (var kv in procs)
             {
                 var p = kv.Value;
-                if (ResolveMonitor(p, ms) == mon.Id && p.Pending != None) Complete(p, ms);
+                if (ResolveMonitor(p, ms) == mon.Id && p.Pending != None && !FrameGenActive(p, ms))
+                    Complete(p, ms);
             }
         }
 
@@ -439,12 +472,11 @@ namespace WinperfSensors
                 var hist1 = CountSince(hist5, nowMs - FpsWindowMs);
                 double[] best = null;
                 string bestSource = null;
-                if (direct1 >= 2 && krnl1 >= direct1 * PromoteFactor && krnl1 - direct1 >= PromoteDelta)
+                if (ExceedsDirect(krnl1, direct1))
                 {
                     best = krnl5; bestSource = "krnl";
                 }
-                if (direct1 >= 2 && hist1 >= direct1 * PromoteFactor && hist1 - direct1 >= PromoteDelta &&
-                    (best == null || hist1 > krnl1))
+                if (ExceedsDirect(hist1, direct1) && (best == null || hist1 > krnl1))
                 {
                     best = hist5; bestSource = "hist";
                 }
@@ -573,6 +605,13 @@ namespace WinperfSensors
         }
 
         static int CountSince(double[] asc, double fromMs) => asc.Length - LowerBound(asc, fromMs);
+
+        static int CountSince(Queue<double> q, double fromMs)
+        {
+            var n = 0;
+            foreach (var t in q) if (t >= fromMs) n++;
+            return n;
+        }
 
         static int LowerBound(double[] a, double v)
         {
