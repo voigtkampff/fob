@@ -271,27 +271,8 @@ fn pump() {
     }
 }
 
-/// True while a D3D exclusive-fullscreen app owns the screen. The bar uses
-/// this to stay out of the Z-order (re-asserting TOPMOST there can
-/// disturb the game's swap chain).
-#[cfg(target_os = "windows")]
-pub fn exclusive_fullscreen() -> bool {
-    use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
-    unsafe {
-        SHQueryUserNotificationState()
-            .map(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN)
-            .unwrap_or(false)
-    }
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn exclusive_fullscreen() -> bool {
-    false
-}
-
 /// True while the shell reports a fullscreen or busy app: D3D exclusive
 /// fullscreen, or the busy state a fullscreen app raises while it starts.
-/// Broader than `exclusive_fullscreen`, which only guards the Z-order.
 #[cfg(target_os = "windows")]
 fn fullscreen_or_busy() -> bool {
     use windows::Win32::UI::Shell::{

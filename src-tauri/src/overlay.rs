@@ -9,8 +9,10 @@
 //! takes the mouse so it can be dragged — unless a game is in the foreground,
 //! in which case the bar never takes the mouse. A drag that ends near the top
 //! or bottom of the work area snaps to that edge; the spot is saved per monitor
-//! in overlay-position.json. Under exclusive fullscreen the bar also keeps
-//! out of the Z-order.
+//! in overlay-position.json. Foreground changes are tracked out-of-process
+//! (EVENT_SYSTEM_FOREGROUND) so borderless/FSO games do not leave the bar
+//! behind them, while a per-window backoff stops fighting true exclusive
+//! fullscreen windows.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +36,54 @@ const POLL: Duration = Duration::from_millis(50);
 /// Moves the app makes itself; a Moved event inside this window is not a drag.
 const OWN_MOVE: Duration = Duration::from_millis(400);
 const SETTLE: Duration = Duration::from_millis(400);
+const RAISE_COOLDOWN_MS: u64 = 350;
+const RAISE_MAX_FAILURES: u8 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RaiseAction {
+    None,
+    Raise,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct RaiseGuard {
+    fg_hwnd: isize,
+    failures: u8,
+    last_raise_ms: Option<u64>,
+}
+
+impl RaiseGuard {
+    fn reset(&mut self) {
+        self.failures = 0;
+        self.last_raise_ms = None;
+    }
+
+    fn evaluate(&mut self, fg_hwnd: isize, fob_below_fg: bool, now_ms: u64) -> RaiseAction {
+        if fg_hwnd != self.fg_hwnd {
+            self.fg_hwnd = fg_hwnd;
+            self.reset();
+        }
+        if !fob_below_fg {
+            self.reset();
+            return RaiseAction::None;
+        }
+        if let Some(last) = self.last_raise_ms {
+            if now_ms.saturating_sub(last) < RAISE_COOLDOWN_MS {
+                return RaiseAction::None;
+            }
+            self.failures = self.failures.saturating_add(1);
+            if self.failures >= RAISE_MAX_FAILURES {
+                self.last_raise_ms = None;
+                return RaiseAction::None;
+            }
+        }
+        if self.failures >= RAISE_MAX_FAILURES {
+            return RaiseAction::None;
+        }
+        self.last_raise_ms = Some(now_ms);
+        RaiseAction::Raise
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -297,6 +347,7 @@ pub struct OverlayState {
     interactive: bool,
     /// Alignment zone of the last placement, mirrored for `overlay-align`.
     align: Align,
+    raise_guard: RaiseGuard,
 }
 pub type Shared = Mutex<OverlayState>;
 static POLLING: AtomicBool = AtomicBool::new(false);
@@ -402,33 +453,70 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
         .visible(false)
         .build()
         .map_err(|e| e.to_string())?;
-    no_activate(&w);
+    apply_ex_style(&w, false);
     Ok(w)
 }
 
 /// Clicking or dragging the bar never takes focus from the game or app
-/// under it (WS_EX_NOACTIVATE on our own window).
+/// under it. On Windows we update `GWL_EXSTYLE` directly instead of going
+/// through tao's `set_ignore_cursor_events`, which overwrites the style bits
+/// and unconditionally calls `ShowWindow(SW_SHOW)`.
 #[cfg(windows)]
-fn no_activate(w: &WebviewWindow) {
+fn apply_ex_style(w: &WebviewWindow, interactive: bool) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
     if let Ok(handle) = w.hwnd() {
         // tauri's HWND is another `windows` crate version's type.
         let hwnd = HWND(handle.0 as _);
         unsafe {
-            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            SetWindowLongPtrW(
-                hwnd,
-                GWL_EXSTYLE,
-                style | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize,
-            );
+            let keep = (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0) as isize;
+            let clear = (WS_EX_APPWINDOW.0 | WS_EX_TRANSPARENT.0) as isize;
+            let mut style = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !clear) | keep;
+            if !interactive {
+                style |= WS_EX_TRANSPARENT.0 as isize;
+            }
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
         }
     }
 }
 #[cfg(not(windows))]
-fn no_activate(_: &WebviewWindow) {}
+fn apply_ex_style(_: &WebviewWindow, _: bool) {}
+
+#[cfg(windows)]
+fn show_no_activate(w: &WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+    if let Ok(handle) = w.hwnd() {
+        let hwnd = HWND(handle.0 as _);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+    }
+}
+#[cfg(not(windows))]
+fn show_no_activate(w: &WebviewWindow) {
+    let _ = w.show();
+}
+
+#[cfg(windows)]
+fn hide_window(w: &WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+    if let Ok(handle) = w.hwnd() {
+        let hwnd = HWND(handle.0 as _);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+}
+#[cfg(not(windows))]
+#[allow(dead_code)]
+fn hide_window(w: &WebviewWindow) {
+    let _ = w.hide();
+}
 
 /// Back to the top of the always-on-top windows, without taking focus. A
 /// borderless game that is itself topmost goes above the bar each time it
@@ -523,8 +611,187 @@ fn set_interactive(app: &AppHandle, w: &WebviewWindow, on: bool) {
         .map(|mut s| std::mem::replace(&mut s.interactive, on) != on)
         .unwrap_or(false);
     if changed {
+        #[cfg(windows)]
+        apply_ex_style(w, on);
+        #[cfg(not(windows))]
         let _ = w.set_ignore_cursor_events(!on);
         let _ = app.emit_to(LABEL, "overlay-interactive", on);
+    }
+}
+
+#[cfg(windows)]
+fn foreground_and_order(fob: &WebviewWindow) -> Option<(isize, bool)> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetTopWindow, GetWindow, IsWindowVisible, GW_HWNDNEXT,
+    };
+    let fob_hwnd = HWND(fob.hwnd().ok()?.0 as _);
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() || fg == fob_hwnd || !IsWindowVisible(fg).as_bool() {
+            return None;
+        }
+        let mut cur = GetTopWindow(None).ok()?;
+        let mut seen_fg = false;
+        for _ in 0..8192 {
+            if cur.is_invalid() {
+                break;
+            }
+            if cur == fob_hwnd {
+                return Some((fg.0 as isize, seen_fg));
+            }
+            if cur == fg {
+                seen_fg = true;
+            }
+            cur = GetWindow(cur, GW_HWNDNEXT).ok().unwrap_or_default();
+        }
+        None
+    }
+}
+#[cfg(not(windows))]
+fn foreground_and_order(_: &WebviewWindow) -> Option<(isize, bool)> {
+    None
+}
+
+#[cfg(windows)]
+struct ForegroundHook {
+    thread_id: u32,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(windows)]
+impl ForegroundHook {
+    fn start(tx: std::sync::mpsc::SyncSender<()>) -> Option<Self> {
+        use std::cell::RefCell;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::System::Threading::GetCurrentThreadId;
+        use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetMessageW, PeekMessageW, EVENT_SYSTEM_FOREGROUND, MSG, PM_NOREMOVE,
+            WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+        };
+
+        thread_local! {
+            static FG_TX: RefCell<Option<std::sync::mpsc::SyncSender<()>>> =
+                const { RefCell::new(None) };
+        }
+
+        unsafe extern "system" fn on_foreground_event(
+            _hook: HWINEVENTHOOK,
+            _event: u32,
+            _hwnd: HWND,
+            _id_object: i32,
+            _id_child: i32,
+            _id_event_thread: u32,
+            _event_time: u32,
+        ) {
+            FG_TX.with(|cell| {
+                if let Some(tx) = cell.borrow().as_ref() {
+                    let _ = tx.try_send(());
+                }
+            });
+        }
+
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<u32>(1);
+        let join = std::thread::Builder::new()
+            .name("fob-hud-fg".into())
+            .spawn(move || unsafe {
+                let mut msg = MSG::default();
+                let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+                FG_TX.with(|cell| *cell.borrow_mut() = Some(tx));
+                let hook = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    None,
+                    Some(on_foreground_event),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+                );
+                if hook.is_invalid() {
+                    FG_TX.with(|cell| *cell.borrow_mut() = None);
+                    let _ = ready_tx.send(0);
+                    return;
+                }
+                let _ = ready_tx.send(GetCurrentThreadId());
+                while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
+                let _ = UnhookWinEvent(hook);
+                FG_TX.with(|cell| *cell.borrow_mut() = None);
+            })
+            .ok()?;
+        let thread_id = ready_rx.recv().unwrap_or(0);
+        if thread_id == 0 {
+            let _ = join.join();
+            return None;
+        }
+        Some(Self {
+            thread_id,
+            join: Some(join),
+        })
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ForegroundHook {
+    fn drop(&mut self) {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+        if self.thread_id != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+            }
+        }
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+#[cfg(not(windows))]
+struct ForegroundHook;
+
+#[cfg(not(windows))]
+impl ForegroundHook {
+    fn start(_tx: std::sync::mpsc::SyncSender<()>) -> Option<Self> {
+        None
+    }
+}
+
+fn check_bounds_and_z_order(
+    app: &AppHandle,
+    w: &WebviewWindow,
+    last_work: &mut Vec<Rect>,
+    now_ms: u64,
+) {
+    let (list, _) = screens(w);
+    let cur_work: Vec<Rect> = list.iter().map(|m| m.work).collect();
+    let work_changed = cur_work != *last_work;
+    let outside = w
+        .outer_position()
+        .ok()
+        .zip(w.outer_size().ok())
+        .is_some_and(|(p, s)| {
+            let r = Rect {
+                x: p.x,
+                y: p.y,
+                w: s.width as i32,
+                h: s.height as i32,
+            };
+            !list.iter().any(|m| m.work.contains(r.center()))
+        });
+    if work_changed || outside {
+        place(app, w);
+        *last_work = cur_work;
+    }
+    if let Some((fg_hwnd, fob_below_fg)) = foreground_and_order(w) {
+        let action = app
+            .state::<Shared>()
+            .lock()
+            .map(|mut s| s.raise_guard.evaluate(fg_hwnd, fob_below_fg, now_ms))
+            .unwrap_or(RaiseAction::None);
+        if action == RaiseAction::Raise {
+            raise(w);
+        }
     }
 }
 
@@ -556,12 +823,15 @@ pub fn sync(app: &AppHandle, automatic: bool) {
     }
     crate::companion::set_overlay_checked(app, config.enabled);
     if !config.enabled {
-        // Destroyed, not hidden: a WebView whose page died (a renderer or
-        // GPU process lost mid-game) leaves a transparent window that shows
-        // nothing, and hiding and showing it again keeps it blank. Turning
-        // the bar back on builds a new window and page. `destroy` skips the
-        // CloseRequested handler, which would turn the setting back on.
+        // Destroyed on desktop so a dead WebView renderer can recover when
+        // toggled back on. While a game is in the foreground, only hide the
+        // window with SW_HIDE to avoid destroying/rebuilding WebView2 mid-game.
         if let Some(w) = app.get_webview_window(LABEL) {
+            #[cfg(windows)]
+            if crate::game_metrics::is_game_foreground() {
+                hide_window(&w);
+                return;
+            }
             let _ = w.destroy();
             // The destroy runs on the event loop; an on right after must not
             // find the dying window and show it.
@@ -572,17 +842,16 @@ pub fn sync(app: &AppHandle, automatic: bool) {
         }
         return;
     }
-    let existing = app.get_webview_window(LABEL);
     let Ok(w) = window(app) else { return };
     place(app, &w);
-    if existing.is_some() && !w.is_visible().unwrap_or(false) {
-        return;
-    }
-    let _ = w.show();
+    apply_ex_style(&w, false);
+    show_no_activate(&w);
     raise(&w);
-    // Showing can reset the extended style on some systems; force a resend.
+    // Reset the guard on explicit show and force a resend of the non-interactive
+    // style after ShowWindow.
     if let Ok(mut s) = app.state::<Shared>().lock() {
         s.interactive = true;
+        s.raise_guard.reset();
     }
     set_interactive(app, &w, false);
     poll(app.clone());
@@ -595,13 +864,21 @@ fn poll(app: AppHandle) {
     let _ = std::thread::Builder::new()
         .name("fob-hud".into())
         .spawn(move || {
+            let start = Instant::now();
+            let (fg_tx, fg_rx) = std::sync::mpsc::sync_channel::<()>(1);
+            let _hook = ForegroundHook::start(fg_tx);
+            let mut last_work: Vec<Rect> = app
+                .get_webview_window(LABEL)
+                .map(|w| screens(&w).0.into_iter().map(|m| m.work).collect())
+                .unwrap_or_default();
             let mut tick = 0u32;
+            let mut fg_event = false;
             loop {
                 let Some(w) = app.get_webview_window(LABEL) else {
                     break;
                 };
-                let config = match app.state::<Shared>().lock() {
-                    Ok(s) => s.config.clone(),
+                let (config, last_raise_ms) = match app.state::<Shared>().lock() {
+                    Ok(s) => (s.config.clone(), s.raise_guard.last_raise_ms),
                     Err(_) => break,
                 };
                 if !config.enabled || !w.is_visible().unwrap_or(false) {
@@ -616,27 +893,16 @@ fn poll(app: AppHandle) {
                         crate::game_metrics::is_game_foreground(),
                     ),
                 );
+                let now_ms = start.elapsed().as_millis() as u64;
+                let retry_due =
+                    last_raise_ms.is_some_and(|t| now_ms.saturating_sub(t) >= RAISE_COOLDOWN_MS);
                 tick += 1;
-                if tick.is_multiple_of(40) {
-                    // Exclusive fullscreen owns the screen.
-                    if !crate::game_metrics::exclusive_fullscreen() {
-                        raise(&w);
-                    }
-                    if let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) {
-                        let r = Rect {
-                            x: p.x,
-                            y: p.y,
-                            w: s.width as i32,
-                            h: s.height as i32,
-                        };
-                        let (list, _) = screens(&w);
-                        if !list.iter().any(|m| m.work.contains(r.center())) {
-                            place(&app, &w);
-                        }
-                    }
+                if fg_event || retry_due || tick.is_multiple_of(40) {
+                    check_bounds_and_z_order(&app, &w, &mut last_work, now_ms);
                 }
-                std::thread::sleep(POLL);
+                fg_event = fg_rx.recv_timeout(POLL).is_ok();
             }
+            drop(_hook);
             POLLING.store(false, Ordering::SeqCst);
         });
 }
@@ -1203,24 +1469,58 @@ mod tests {
         let src = include_str!("overlay.rs");
         let sync = &src[src.find("pub fn sync(").unwrap()..src.find("fn poll(").unwrap()];
         let off = sync.split_once("if !config.enabled").unwrap().1;
-        let off = off.split_once("return;").unwrap().0;
+        let off = off.split_once("let Ok(w) = window(app)").unwrap().0;
+        assert!(off.contains("is_game_foreground()"), "{off}");
+        assert!(off.contains("hide_window(&w);"), "{off}");
         assert!(off.contains("w.destroy()"), "{off}");
         assert!(!off.contains("w.hide()"), "{off}");
         // An on right after an off never gets the dying window back.
         assert!(off.contains("while app.get_webview_window(LABEL).is_some()"));
         assert!(sync.contains("SYNC.lock()"));
         assert!(!off.contains(".close()"));
+        let hide = &src[src.find("fn hide_window(").unwrap()..src.find("fn raise(").unwrap()];
+        assert!(hide.contains("SW_HIDE"), "{hide}");
     }
 
     #[test]
     fn the_bar_goes_back_on_top_while_shown() {
         let src = include_str!("overlay.rs");
         let sync = &src[src.find("pub fn sync(").unwrap()..src.find("fn poll(").unwrap()];
-        let after = &sync[sync.find("w.show();").unwrap() + "w.show();".len()..];
+        assert!(
+            sync.contains("apply_ex_style(&w, false);"),
+            "sync must apply ex style before showing: {sync}"
+        );
+        let after =
+            &sync[sync.find("show_no_activate(&w);").unwrap() + "show_no_activate(&w);".len()..];
         assert!(after.trim_start().starts_with("raise(&w);"), "{after}");
-        let poll = &src[src.find("fn poll(").unwrap()..src.find("fn ctrl_down(").unwrap()];
-        let every = &poll[poll.find("tick.is_multiple_of(40)").unwrap()..];
-        assert!(every[..200].contains("raise(&w);"), "{every}");
+        assert!(
+            !sync.contains("w.show()"),
+            "sync must not use tao's w.show(): {sync}"
+        );
+        let show =
+            &src[src.find("fn show_no_activate(").unwrap()..src.find("fn hide_window(").unwrap()];
+        assert!(show.contains("SW_SHOWNOACTIVATE"), "{show}");
+        let ex = &src
+            [src.find("fn apply_ex_style(").unwrap()..src.find("fn show_no_activate(").unwrap()];
+        assert!(
+            ex.contains("WS_EX_NOACTIVATE")
+                && ex.contains("WS_EX_TOOLWINDOW")
+                && ex.contains("WS_EX_TOPMOST")
+                && ex.contains("WS_EX_APPWINDOW")
+                && ex.contains("WS_EX_TRANSPARENT"),
+            "{ex}"
+        );
+        let interactive_fn = &src[src.find("fn set_interactive(").unwrap()
+            ..src.find("fn foreground_and_order(").unwrap()];
+        assert!(
+            interactive_fn.contains("#[cfg(windows)]\n        apply_ex_style(w, on);"),
+            "{interactive_fn}"
+        );
+        assert!(
+            interactive_fn
+                .contains("#[cfg(not(windows))]\n        let _ = w.set_ignore_cursor_events(!on);"),
+            "{interactive_fn}"
+        );
         let raise = &src[src.find("fn raise(").unwrap()..src.find("fn place(").unwrap()];
         assert!(raise.contains("HWND_TOPMOST") && raise.contains("SWP_NOACTIVATE"));
     }
@@ -1291,11 +1591,62 @@ mod tests {
     }
 
     #[test]
+    fn raise_guard_zero_writes_when_above_foreground() {
+        let mut guard = RaiseGuard::default();
+        assert_eq!(guard.evaluate(0x100, false, 1000), RaiseAction::None);
+        assert_eq!(guard.evaluate(0x100, false, 5000), RaiseAction::None);
+        assert_eq!(guard.failures, 0);
+        assert_eq!(guard.last_raise_ms, None);
+    }
+
+    #[test]
+    fn raise_guard_raises_once_immediately_and_respects_cooldown() {
+        let mut guard = RaiseGuard::default();
+        assert_eq!(guard.evaluate(0x100, true, 1000), RaiseAction::Raise);
+        assert_eq!(guard.evaluate(0x100, true, 1100), RaiseAction::None);
+        assert_eq!(guard.evaluate(0x100, true, 1349), RaiseAction::None);
+        assert_eq!(guard.evaluate(0x100, true, 1350), RaiseAction::Raise);
+    }
+
+    #[test]
+    fn raise_guard_clears_failures_after_staying_on_top() {
+        let mut guard = RaiseGuard::default();
+        assert_eq!(guard.evaluate(0x100, true, 1000), RaiseAction::Raise);
+        assert_eq!(guard.evaluate(0x100, true, 1400), RaiseAction::Raise);
+        assert_eq!(guard.failures, 1);
+        assert_eq!(guard.evaluate(0x100, false, 1500), RaiseAction::None);
+        assert_eq!(guard.failures, 0);
+        assert_eq!(guard.last_raise_ms, None);
+        // Dropping below again after a clean stay raises immediately.
+        assert_eq!(guard.evaluate(0x100, true, 2000), RaiseAction::Raise);
+    }
+
+    #[test]
+    fn raise_guard_backs_off_after_two_failures_until_foreground_changes() {
+        let mut guard = RaiseGuard::default();
+        assert_eq!(guard.evaluate(0x100, true, 1000), RaiseAction::Raise);
+        assert_eq!(guard.evaluate(0x100, true, 1400), RaiseAction::Raise);
+        assert_eq!(guard.evaluate(0x100, true, 1800), RaiseAction::None);
+        assert_eq!(guard.failures, RAISE_MAX_FAILURES);
+        assert_eq!(guard.evaluate(0x100, true, 10_000), RaiseAction::None);
+        // Alt+Tab away and back resets the backoff.
+        assert_eq!(guard.evaluate(0x200, false, 10_100), RaiseAction::None);
+        assert_eq!(guard.evaluate(0x100, true, 10_200), RaiseAction::Raise);
+        assert_eq!(guard.failures, 0);
+    }
+
+    #[test]
     fn the_poll_loop_stays_out_of_a_games_way() {
         let src = include_str!("overlay.rs");
         let poll = &src[src.find("fn poll(").unwrap()..src.find("fn ctrl_down(").unwrap()];
         assert!(poll.contains("crate::game_metrics::is_game_foreground()"));
-        let every = &poll[poll.find("tick.is_multiple_of(40)").unwrap()..];
-        assert!(every[..200].contains("exclusive_fullscreen()"), "{every}");
+        assert!(!poll.contains("exclusive_fullscreen()"));
+        assert!(poll.contains("ForegroundHook::start"));
+        assert!(poll.contains("check_bounds_and_z_order"));
+        let check = &src
+            [src.find("fn check_bounds_and_z_order(").unwrap()..src.find("pub fn sync(").unwrap()];
+        assert!(check.contains("raise_guard.evaluate("), "{check}");
+        assert!(check.contains("RaiseAction::Raise"), "{check}");
+        assert!(!check.contains("exclusive_fullscreen()"), "{check}");
     }
 }
