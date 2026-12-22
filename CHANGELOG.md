@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.4
+
+### 中文
+
+- 桌面状态栏新增鼠标悬停自动淡出消隐：在桌面模式下指针移入状态栏区域时自动淡出、移出后平滑恢复，不遮挡下方内容；按住 `Ctrl` 拖拽或游戏在前台时保持常亮显示。
+- 修复桌面状态栏点击穿透样式在部分窗口状态更新后失效的问题：恢复 `WS_EX_LAYERED` 扩展样式并补充 `SWP_FRAMECHANGED` 刷新。
+
+### English
+
+- Fade the desktop status bar out automatically when the pointer hovers over it and restore it smoothly when the pointer leaves, keeping underlying content unobstructed; stay visible while dragging with `Ctrl` or while a game is in the foreground.
+- Fix status bar click-through breaking after window style updates by restoring `WS_EX_LAYERED` and applying `SWP_FRAMECHANGED`.
+
+### Download
+
+Download the Windows 10/11 x64 portable ZIP, extract the entire archive, and run `fob.exe`. The release includes the ZIP's SHA256 under **Verify the download**.
+
 ## 0.9.3
 
 ### 中文
