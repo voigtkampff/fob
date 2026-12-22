@@ -99,7 +99,9 @@ The main window has three tabs: **Dashboard**, **Processes**, and **Space map**.
   for the mini window across all themes, including TauCeti, while keeping text
   readable.
 - **Status bar.** An always-on-top, click-through row of readings, off by
-  default. Hold `Ctrl` to drag it and snap near the top or bottom edge; smart
+  default. It fades out of the way when the pointer enters its area and back
+  when the pointer leaves; a `Ctrl` drag keeps it visible. Hold `Ctrl` to drag
+  it and snap near the top or bottom edge; smart
   left/center/right edge-anchored alignment keeps it from drifting across
   monitors and virtual desktops when toggling metrics or changing height. Three
   presets — **Daily**, **Compact**, and **Gaming** — each save their own

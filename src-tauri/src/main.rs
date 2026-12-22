@@ -123,6 +123,7 @@ fn main() {
             hotkey::suspend_hotkey,
             overlay::overlay_fit,
             overlay::overlay_interactive,
+            overlay::overlay_hover,
             overlay::overlay_reading,
             overlay::overlay_align,
         ])

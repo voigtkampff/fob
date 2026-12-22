@@ -345,6 +345,8 @@ pub struct OverlayState {
     moved: Option<Instant>,
     saving: bool,
     interactive: bool,
+    /// Pointer over the bar with Ctrl up, mirrored for `overlay-hover`.
+    hover: bool,
     /// Alignment zone of the last placement, mirrored for `overlay-align`.
     align: Align,
     raise_guard: RaiseGuard,
@@ -629,6 +631,19 @@ fn set_interactive(app: &AppHandle, w: &WebviewWindow, on: bool) {
     }
 }
 
+/// Mirrors the hover-fade state to the page: the bar animates its opacity
+/// between the configured value and nothing while the pointer is over it.
+fn set_hover(app: &AppHandle, on: bool) {
+    let changed = app
+        .state::<Shared>()
+        .lock()
+        .map(|mut s| std::mem::replace(&mut s.hover, on) != on)
+        .unwrap_or(false);
+    if changed {
+        let _ = app.emit_to(LABEL, "overlay-hover", on);
+    }
+}
+
 #[cfg(windows)]
 fn foreground_and_order(fob: &WebviewWindow) -> Option<(isize, bool)> {
     use windows::Win32::Foundation::HWND;
@@ -861,6 +876,8 @@ pub fn sync(app: &AppHandle, automatic: bool) {
     // style after ShowWindow.
     if let Ok(mut s) = app.state::<Shared>().lock() {
         s.interactive = true;
+        // The bar re-shows un-faded; the poll thread re-arms the hover fade.
+        s.hover = false;
         s.raise_guard.reset();
     }
     set_interactive(app, &w, false);
@@ -894,15 +911,20 @@ fn poll(app: AppHandle) {
                 if !config.enabled || !w.is_visible().unwrap_or(false) {
                     break;
                 }
+                let ctrl = ctrl_down();
                 set_interactive(
                     &app,
                     &w,
                     interactive(
                         config.locked,
-                        ctrl_down(),
+                        ctrl,
                         crate::game_metrics::is_game_foreground(),
                     ),
                 );
+                // The bar is click-through, so only this thread can see the
+                // pointer: fade it out of the way while the pointer is over,
+                // unless Ctrl is held for dragging.
+                set_hover(&app, hover_fades(cursor_in_bar(&w), ctrl));
                 let now_ms = start.elapsed().as_millis() as u64;
                 let retry_due =
                     last_raise_ms.is_some_and(|t| now_ms.saturating_sub(t) >= RAISE_COOLDOWN_MS);
@@ -927,11 +949,46 @@ fn ctrl_down() -> bool {
     false
 }
 
+/// Whether the physical pointer sits inside the bar's window rect. The bar is
+/// click-through, so the page never receives mouse events; only this poll can
+/// answer. Off Windows there is no way to read the pointer here (the Ctrl
+/// drag does not exist there either), so the bar simply never fades.
+#[cfg(windows)]
+fn cursor_in_bar(w: &WebviewWindow) -> bool {
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+    let Ok(handle) = w.hwnd() else { return false };
+    let hwnd = HWND(handle.0 as _);
+    let mut cursor = POINT { x: 0, y: 0 };
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let ok = unsafe { GetCursorPos(&mut cursor).is_ok() && GetWindowRect(hwnd, &mut rect).is_ok() };
+    ok && cursor.x >= rect.left
+        && cursor.x < rect.right
+        && cursor.y >= rect.top
+        && cursor.y < rect.bottom
+}
+#[cfg(not(windows))]
+fn cursor_in_bar(_: &WebviewWindow) -> bool {
+    false
+}
+
 /// Whether the bar may take the mouse: unlocked, Ctrl held, and no game in
 /// the foreground (a game reading Ctrl — crouch, hotkeys — must never lose
 /// clicks to the bar).
 fn interactive(locked: bool, ctrl: bool, game: bool) -> bool {
     !locked && ctrl && !game
+}
+
+/// Whether the bar fades out of the way: the pointer is over it and Ctrl is
+/// not held. Ctrl is the drag modifier — a bar that vanished mid-drag would
+/// leave the user dragging something they cannot see.
+fn hover_fades(inside: bool, ctrl: bool) -> bool {
+    inside && !ctrl
 }
 
 pub fn moved(app: &AppHandle) {
@@ -1058,6 +1115,14 @@ pub fn enabled(app: &AppHandle) -> bool {
 #[tauri::command]
 pub async fn overlay_interactive(app: AppHandle) -> bool {
     app.state::<Shared>().lock().is_ok_and(|s| s.interactive)
+}
+
+/// Whether the pointer currently sits over the bar with Ctrl up, so a freshly
+/// mounted page can start in the right fade state instead of waiting for the
+/// next change.
+#[tauri::command]
+pub async fn overlay_hover(app: AppHandle) -> bool {
+    app.state::<Shared>().lock().is_ok_and(|s| s.hover)
 }
 
 /// The alignment zone the bar currently sits in (left/center/right), so the
@@ -1601,6 +1666,15 @@ mod tests {
         assert!(!interactive(false, true, true));
         assert!(!interactive(true, true, false));
         assert!(!interactive(false, false, false));
+    }
+
+    #[test]
+    fn the_bar_fades_only_when_the_pointer_is_on_it_and_ctrl_is_up() {
+        assert!(hover_fades(true, false));
+        // Ctrl means the user is about to drag: the bar must stay visible.
+        assert!(!hover_fades(true, true));
+        assert!(!hover_fades(false, false));
+        assert!(!hover_fades(false, true));
     }
 
     #[test]
