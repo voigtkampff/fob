@@ -26,6 +26,10 @@
   let throttle: "package" | "thermal" | null = $state(null);
   let throttleTimer: ReturnType<typeof setTimeout> | undefined;
   let interactive = $state(false);
+  // Rust tracks the pointer over the bar — the bar is click-through, so the
+  // page never sees the mouse itself. Ctrl held means drag, and a game in
+  // front keeps the readout; then Rust reports false and the bar stays up.
+  let hover = $state(false);
   // Alignment zone of the placement Rust made; the bar justifies its row
   // the same way so content never drifts from the anchored edge.
   let align = $state<"left" | "center" | "right">("center");
@@ -226,6 +230,13 @@
         () => "center",
       );
     });
+    void listen<boolean>("overlay-hover", (e) => {
+      hover = e.payload;
+    }).then(async (stop) => {
+      if (destroyed) return stop();
+      stops.push(stop);
+      hover = await invoke<boolean>("overlay_hover").catch(() => false);
+    });
   });
   onDestroy(() => {
     destroyed = true;
@@ -245,7 +256,7 @@
   data-theme={theme.name}
   data-align={align}
   style:--ob-height={`${config.height}px`}
-  style:opacity={config.opacity / 100}
+  style:opacity={hover ? 0 : config.opacity / 100}
   onmousedown={(e) => {
     if (interactive && e.button === 0) void getCurrentWindow().startDragging();
   }}
@@ -436,6 +447,10 @@
     --ob-font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC";
     font-family: var(--ob-font-latin), var(--ob-font-cjk), sans-serif;
     line-height: 1;
+    /* Fade out of the way when the pointer enters the bar and back when it
+       leaves; a Ctrl-held drag and a game in front never fade (Rust keeps
+       hover false). */
+    transition: opacity 220ms ease;
   }
   .bar.interactive {
     cursor: move;
